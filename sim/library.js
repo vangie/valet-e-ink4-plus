@@ -16,8 +16,10 @@ const LIB_BOOKS = [
     desc: "红岸基地向宇宙发出的第一声啼鸣，引来了四光年外的三体舰队。" },
   { id: 7, lib: "custom", title: "长安的荔枝", author: "马伯庸", py: "cadlz mabaiyong", fmt: "EPUB", size: "860 KB", status: "reading", progress: 0.18, wish: true, recent: true,
     desc: "唐天宝十四年，上林署监事李善德接到一桩任务：在贵妃诞日之前，从岭南运来新鲜荔枝。" },
-  { id: 103, lib: "weread", title: "置身事内", author: "兰小欢", py: "zssn lanxiaohuan", fmt: "EPUB", size: "1.5 MB", status: "unread", progress: 0, wish: true, recent: true,
+  { id: 103, lib: "weread", title: "置身事内", author: "兰小欢", py: "zssn lanxiaohuan", fmt: "EPUB", size: "1.5 MB", status: "reading", progress: 0.30, wish: true, recent: true,
     desc: "中国政府与经济发展：地方政府如何推动土地财政与产业投资。" },
+  { id: 104, lib: "weread", title: "白鹿原", author: "陈忠实", py: "bly chenzhongshi", fmt: "EPUB", size: "2.9 MB", status: "reading", progress: 0.37, wish: false, recent: true,
+    desc: "渭河平原五十年变迁的雄奇史诗，白嘉轩与鹿子霖两大家族的恩怨沉浮。" },
   { id: 9, lib: "custom", title: "活着", author: "余华", py: "hz yuhua", fmt: "EPUB", size: "420 KB", status: "finished", progress: 1, wish: false, recent: false,
     desc: "地主少爷福贵的一生。" },
   { id: 12, lib: "custom", title: "小王子", author: "圣埃克苏佩里", py: "xwz", fmt: "EPUB", size: "1.6 MB", status: "unread", progress: 0, wish: true, recent: true,
@@ -386,8 +388,9 @@ function renderSearchKbOverlay() {
         </div>
         <div style="display:flex;gap:3px">
           <button data-kb-sym="1" style="width:42px;height:26px;border:1px solid #000;border-radius:4px;background:#fff;font-size:10px;cursor:pointer">?123</button>
-          <button data-kb-lang="1" style="position:relative;width:50px;height:26px;border:1.5px solid #000;border-radius:4px;background:#fff;padding:0;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:space-around">
+          <button data-kb-lang="1" style="position:relative;width:50px;height:26px;border:1px solid #000;border-radius:4px;background:#fff;padding:0;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:space-around">
             <span style="position:absolute;inset:0;background:#000;clip-path:${zh ? "polygon(0 0, 58% 0, 42% 100%, 0 100%)" : "polygon(58% 0, 100% 0, 100% 100%, 42% 100%)"}"></span>
+            <svg viewBox="0 0 50 26" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"><line x1="29" y1="0" x2="21" y2="26" stroke="#000" stroke-width="1"/></svg>
             <span style="position:relative;z-index:1;color:${zh ? "#fff" : "#000"};font-size:${zh ? "12px" : "9.5px"};font-weight:${zh ? "800" : "600"};line-height:1">中</span>
             <span style="position:relative;z-index:1;color:${zh ? "#000" : "#fff"};font-size:${zh ? "9.5px" : "12px"};font-weight:${zh ? "600" : "800"};line-height:1">英</span>
           </button>
@@ -519,6 +522,25 @@ const OPDS_BOOKS = LIB_BOOKS.filter((b) => !b.via);
 
 function opdsEntries(nav) {
   if (!nav) return OPDS_NAV.map((e) => ({ title: e.title, nav: e.nav, files: [] }));
+  if (nav === "weread") {
+    const wrBooks = LIB_BOOKS.filter((b) => b.lib === "weread");
+    const unsyncedReading = wrBooks.filter((b) => b.status === "reading" && b.progress > 0 && state.libGot[b.id] !== true);
+    const items = [];
+    if (unsyncedReading.length) {
+      items.push({
+        title: L(`一键同步在读书籍到本地书架（${unsyncedReading.length} 本）`, `Sync in-progress books to shelf (${unsyncedReading.length})`),
+        author: L("将微信读书读了一半的书及阅读进度同步到本地书架", "Download in-progress WeRead books with reading progress"),
+        nav: "weread:sync_reading",
+        files: [],
+      });
+    }
+    for (const b of wrBooks) {
+      const pct = Math.round((b.progress || 0) * 100);
+      const progTxt = pct >= 100 ? L(" · 已读完", " · Finished") : pct > 0 ? L(` · 已读 ${pct}%`, ` · ${pct}% read`) : "";
+      items.push({ title: b.title, author: (b.author || "") + progTxt, fmt: b.fmt, size: b.size, id: b.id, files: [{}] });
+    }
+    return items;
+  }
   if (nav === "new" || nav === "hot" || nav === "rated" || nav === "readbooks" || nav === "unreadbooks" || nav === "discover")
     return OPDS_BOOKS.map((b) => ({ title: b.title, author: b.author, fmt: b.fmt, size: b.size, id: b.id, files: [{}] }));
   if (nav === "author") return [...new Set(OPDS_BOOKS.map((b) => b.author))].map((a) => ({ title: a, nav: "author:" + a, files: [] }));
@@ -528,6 +550,7 @@ function opdsEntries(nav) {
 
 function opdsNavTitle(nav) {
   if (!nav) return L("书库", "Library");
+  if (nav === "weread") return L("微信读书 · 书架", "WeRead · Shelf");
   const e = OPDS_NAV.find((x) => x.nav === nav);
   if (e) return e.title;
   if (nav.startsWith("author:")) return nav.slice(7);
@@ -580,7 +603,7 @@ function v2OpdsScreen() {
     const lib = e.id ? LIB_BOOKS.find((b) => b.id === e.id) : null;
     const got = lib && state.libGot[lib.id] === true;
     const tail = !book ? "›" : got ? L("在本机", "Here") : "";
-    const meta = book ? `${e.author ? esc(e.author) + " · " : ""}${e.fmt || ""} · ${e.size || ""}` : "";
+    const meta = book ? `${e.author ? esc(e.author) + " · " : ""}${e.fmt || ""} · ${e.size || ""}` : (e.author ? esc(e.author) : "");
     return `<button class="v-opds-row" data-opds-entry="${i}"><span><b>${esc(e.title)}</b>${meta ? `<em>${meta}</em>` : ""}</span>${tail ? `<small>${tail}</small>` : ""}</button>`;
   });
   const searchBtn = `<button class="v-ltag-btn" data-opds-search="1">${L("换个词", "Search")}</button>`;
@@ -757,13 +780,20 @@ panel.addEventListener("click", (e) => {
     flash();
     return render();
   }
-  if (hit("[data-weread-shelf]")) { state.libOpdsBrowse = "new"; flash(); return render(); }
+  if (hit("[data-weread-shelf]")) { state.libOpdsBrowse = "weread"; flash(); return render(); }
   if ((el = hit("[data-opds-lib]"))) { state.libOpdsBrowse = "new"; flash(); return render(); }
   if ((el = hit("[data-opds-entry]"))) {
     const idx = Number(el.dataset.opdsEntry);
     const entries = state.libOpdsBrowse === "search" ? opdsSearchEntries(state.libOpdsQuery) : opdsEntries(state.libOpdsBrowse);
     const e = entries[idx];
     if (!e) return;
+    if (e.nav === "weread:sync_reading") {
+      const wrBooks = LIB_BOOKS.filter((b) => b.lib === "weread" && b.status === "reading" && b.progress > 0 && state.libGot[b.id] !== true);
+      for (const b of wrBooks) state.libGot[b.id] = true;
+      toast(L(`已同步 ${wrBooks.length} 本在读书籍及进度到本地书架`, `Synced ${wrBooks.length} in-progress books to shelf`));
+      flash();
+      return render();
+    }
     if (e.files && e.files.length && e.id) {
       const b = LIB_BOOKS.find((x) => x.id === e.id);
       if (b) { state.libOpds = false; state.libBook = b.id; flash(); return render(); }
