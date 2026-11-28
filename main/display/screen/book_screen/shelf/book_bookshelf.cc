@@ -273,14 +273,14 @@ lv_obj_t* CreateBookshelfScreen() {
     lv_obj_clear_flag(title_lbl, LV_OBJ_FLAG_CLICKABLE);
     st.shelf.shelf_title_lbl = title_lbl;
 
-    // 书架一级入口：「搜书」直接跨书库搜书；「书库」用于配置与管理各书库源
+    // 书架一级入口：只保留「搜书」与「设定」（不再出现「书库」二级概念，展现形式封面/列表收进「设定」）
     if (OpdsHasLibraries()) {
-        auto make_head_btn = [&](const char* text, lv_event_cb_t cb) {
+        auto make_head_btn = [&](const char* text, lv_event_cb_t cb, bool mr) {
             lv_obj_t* btn = lv_obj_create(header);
             lv_obj_remove_style_all(btn);
             lv_obj_set_size(btn, LV_SIZE_CONTENT, kShelfViewToggleH);
-            lv_obj_set_style_pad_hor(btn, UiSx(10), 0);
-            lv_obj_set_style_margin_right(btn, UiSx(8), 0);
+            lv_obj_set_style_pad_hor(btn, UiSx(12), 0);
+            if (mr) lv_obj_set_style_margin_right(btn, UiSx(8), 0);
             lv_obj_set_style_border_width(btn, 2, 0);
             lv_obj_set_style_border_color(btn, lv_color_black(), 0);
             lv_obj_set_style_radius(btn, 4, 0);
@@ -297,50 +297,9 @@ lv_obj_t* CreateBookshelfScreen() {
             return btn;
         };
         const bool zh = std::strcmp(Lang::Current(), "zh-CN") == 0;
-        make_head_btn(zh ? "搜书" : "Search", OnShelfSearchClicked);
-        make_head_btn(zh ? "书库" : "Libraries", OnShelfLibraryClicked);
+        make_head_btn(zh ? "搜书" : "Search", OnShelfSearchClicked, true);
+        make_head_btn(zh ? "设定" : "Settings", OnShelfLibraryClicked, false);
     }
-
-    lv_obj_t* toggle = lv_obj_create(header);
-    lv_obj_remove_style_all(toggle);
-    lv_obj_set_height(toggle, kShelfViewToggleH);
-    lv_obj_set_width(toggle, LV_SIZE_CONTENT);
-    lv_obj_set_style_border_width(toggle, 2, 0);
-    lv_obj_set_style_border_color(toggle, lv_color_black(), 0);
-    lv_obj_set_style_radius(toggle, 4, 0);
-    lv_obj_set_flex_flow(toggle, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(toggle, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
-                          LV_FLEX_ALIGN_CENTER);
-    Book_DisableScroll(toggle);
-    lv_obj_clear_flag(toggle, LV_OBJ_FLAG_CLICKABLE);
-
-    auto make_view_btn = [&](const char* text, lv_event_cb_t cb) {
-        lv_obj_t* btn = lv_obj_create(toggle);
-        lv_obj_remove_style_all(btn);
-        lv_obj_set_size(btn, kShelfViewBtnW, kShelfViewBtnH);
-        lv_obj_set_style_bg_opa(btn, LV_OPA_TRANSP, 0);
-        lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
-        Book_DisableScroll(btn);
-        HapticAttachClick(btn);
-        lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, nullptr);
-        lv_obj_t* lbl = lv_label_create(btn);
-        lv_label_set_text(lbl, text);
-        lv_obj_set_style_text_font(lbl, Book_ItemFont(), 0);
-        lv_obj_set_style_text_color(lbl, lv_color_black(), 0);
-        lv_obj_center(lbl);
-        lv_obj_clear_flag(lbl, LV_OBJ_FLAG_CLICKABLE);
-        return btn;
-    };
-    st.shelf.shelf_view_cover_btn = make_view_btn(Lang::Strings::BOOK_VIEW_COVER, OnShelfViewCoverClicked);
-    st.shelf.shelf_view_list_btn = make_view_btn(Lang::Strings::BOOK_VIEW_LIST, OnShelfViewListClicked);
-    // 中间竖线
-    lv_obj_t* sep = lv_obj_create(toggle);
-    lv_obj_remove_style_all(sep);
-    lv_obj_set_size(sep, 1, 20);
-    lv_obj_set_style_bg_color(sep, lv_color_black(), 0);
-    lv_obj_set_style_bg_opa(sep, LV_OPA_COVER, 0);
-    lv_obj_clear_flag(sep, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_move_to_index(sep, 1);
 
     lv_obj_t* list_body = lv_obj_create(body);
     lv_obj_remove_style_all(list_body);

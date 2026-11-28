@@ -376,7 +376,7 @@ function renderSearchKbOverlay() {
         <button data-kb-close="1" style="color:#fff;text-decoration:underline;background:none;border:0;cursor:pointer;font-size:11px">${L("取消", "Cancel")}</button>
       </div>
       <div style="padding:8px 12px">
-        <div style="font-size:10px;color:#333;margin-bottom:6px">${L("同时搜索微信读书与已配置书库，支持书名、作者或拼音首字母。", "Searches WeRead and every configured library.")}</div>
+        <div style="font-size:10px;color:#333;margin-bottom:6px">${L("同时搜索微信读书与所有书架来源，支持书名、作者或拼音首字母。", "Searches WeRead and every shelf source.")}</div>
         <div style="border:1.5px solid #000;height:30px;display:flex;align-items:center;padding:0 8px;font-size:12px;font-weight:600;margin-bottom:6px">${esc(state.kbText || "") || `<span style="color:#666">${L("书名、作者", "Title or author")}</span>`}</div>
         ${candBar}
         ${row("qwertyuiop")}
@@ -491,15 +491,14 @@ function v2Shelf() {
   const all = shelfItems(q);
   const count = q.trim() ? L(`找到 ${all.length} 本`, `${all.length} found`) : L(`${all.length} 本`, `${all.length} books`);
   const searchBtn = `<button class="v-ltag-btn" data-shelf-search="1">${L("搜书", "Search")}</button>`;
-  const libBtn = `<button class="v-ltag-btn" data-opds="1">${L("书库", "Libraries")}</button>`;
-  const view = `<div class="seg tiny v-lview"><button data-shelf="cover" class="${state.shelfView === "cover" ? "on" : ""}">${t("covers")}</button><button data-shelf="list" class="${state.shelfView === "list" ? "on" : ""}">${t("list")}</button></div>`;
+  const libBtn = `<button class="v-ltag-btn" data-opds="1">${L("设定", "Settings")}</button>`;
   const search = `<label class="v-lsearch">${ic("search")}<input data-lib-q value="${esc(q)}" placeholder="${L("书名、作者或拼音首字母", "Title or author")}">${q ? `<button data-lib-clear>${L("清空", "Clear")}</button>` : ""}</label>`;
   const body = !all.length ? `<p class="v-lhint">${L("没找到。换个词，或者只打拼音首字母试试。", "Nothing. Try other words.")}</p>`
     : state.shelfView === "list"
       ? renderShelfList(all)
       : renderShelfGrid(all, "gallery");
-  const rightAct = `<div class="v-lhead-acts">${searchBtn}${libBtn}${view}</div>`;
-  return `${bar()}<main class="v-page" style="position:relative">${v2Head(L("书架", "Shelf"), count, rightAct)}<div class="v-pane v-lib">${search}${body}</div>${renderSearchKbOverlay()}</main>`;
+  const rightAct = `<div class="v-lhead-acts">${searchBtn}${libBtn}</div>`;
+  return `${bar()}<main class="v-page" style="position:relative">${v2Head(L("我的书架", "My Shelf"), count, rightAct)}<div class="v-pane v-lib">${search}${body}</div>${renderSearchKbOverlay()}</main>`;
 }
 
 // ── 书库浏览页（对应固件 kScreenOpds）──────────────────────────────────────
@@ -549,7 +548,7 @@ function opdsEntries(nav) {
 }
 
 function opdsNavTitle(nav) {
-  if (!nav) return L("书库", "Library");
+  if (!nav) return L("书架设定", "Shelf Settings");
   if (nav === "weread") return L("微信读书 · 书架", "WeRead · Shelf");
   const e = OPDS_NAV.find((x) => x.nav === nav);
   if (e) return e.title;
@@ -568,17 +567,19 @@ function opdsSearchEntries(q) {
 function v2OpdsScreen() {
   const nav = state.libOpdsBrowse;
   if (!nav) {
-    // 书库配置主页：微信读书扫码登录 + 已订阅 OPDS 书库 + 添加/管理书库
+    // 书架设定主页：(1) 展现形式（封面/列表）；(2) 书架来源（微信读书 + 自定义来源）
+    const isList = state.shelfView === "list";
+    const viewRow = `<button class="v-opds-row" data-shelf="${isList ? "cover" : "list"}"><span><b>${isList ? L("展现形式：列表视图", "Display: List View") : L("展现形式：封面视图", "Display: Cover View")}</b><em>${isList ? L("点此切换为封面画廊展现", "Tap to switch to Cover Gallery view") : L("点此切换为双行列表展现", "Tap to switch to List view")}</em></span><small>›</small></button>`;
     const wrRow = state.wereadLoggedIn
-      ? `<button class="v-opds-row" data-weread-shelf="1"><span><b>${L("微信读书 · 我的书架", "WeRead · My Shelf")}</b><em>${L("已登录 · 同步云端书架、已购书籍与阅读进度", "Signed in · Syncs shelf, purchases & progress")}</em></span><small>›</small></button>`
-      : `<button class="v-opds-row" data-weread-qr="1"><span><b>${L("微信读书 · 扫码登录", "WeRead · Sign In")}</b><em>${L("未登录 · 扫码同步微信读书书架与已购书籍", "Sign in to sync your WeRead shelf & purchases")}</em></span><small>›</small></button>`;
+      ? `<button class="v-opds-row" data-weread-shelf="1"><span><b>${L("来源：微信读书（我的书架）", "Source: WeRead (My Shelf)")}</b><em>${L("已登录 · 点此同步云端在读书籍、已购书籍与阅读进度", "Signed in · Sync shelf, purchases & progress")}</em></span><small>›</small></button>`
+      : `<button class="v-opds-row" data-weread-qr="1"><span><b>${L("来源：微信读书（扫码登录）", "Source: WeRead (Sign In)")}</b><em>${L("未登录 · 扫码同步微信读书书架与在读进度", "Sign in to sync your WeRead shelf & progress")}</em></span><small>›</small></button>`;
     const customLibs = state.libs.filter((id) => id !== "weread").map((id) => LIB_SOURCES[id]).filter(Boolean);
     const libRows = customLibs.map((s) => {
       const host = (() => { try { return new URL(s.url).host; } catch { return s.url; } })();
       const meta = `${host} · ${s.rich ? L("进度同步", "Syncs progress") : "OPDS"}${s.auth || s.rich ? L(" · 已认证", " · Authenticated") : ""}`;
-      return `<button class="v-opds-row" data-opds-lib="${s.id}"><span><b>${esc(s.name)}</b><em>${esc(meta)}</em></span><small>›</small></button>`;
+      return `<button class="v-opds-row" data-opds-lib="${s.id}"><span><b>${L("来源：", "Source: ")}${esc(s.name)}</b><em>${esc(meta)}</em></span><small>›</small></button>`;
     }).join("");
-    const addRow = `<button class="v-opds-row" data-lib-phone="1"><span><b>${L("+ 添加 / 管理书库订阅", "+ Add or Manage Libraries")}</b><em>${L("手机扫码粘贴 OPDS 公网地址与认证口令", "Scan with phone to add OPDS URL & password")}</em></span><small>›</small></button>`;
+    const addRow = `<button class="v-opds-row" data-lib-phone="1"><span><b>${L("+ 添加 / 管理书架来源", "+ Add or Manage Shelf Sources")}</b><em>${L("手机扫码粘贴公网地址与认证口令", "Scan with phone to add source URL & password")}</em></span><small>›</small></button>`;
     const qrModal = state.wereadQrOpen ? `
       <div class="v-sheet-mask" style="position:absolute;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;z-index:20">
         <div style="width:100%;background:#fff;border-top:2px solid #000">
@@ -594,7 +595,7 @@ function v2OpdsScreen() {
           </div>
         </div>
       </div>` : "";
-    return `${bar()}<main class="v-page" style="position:relative">${v2Head("")}<div class="v-pane v-lib"><div class="v-lhead-row"><b>${L("书库", "Libraries")}</b></div><div class="v-opds-list">${wrRow}${libRows}${addRow}</div></div>${qrModal}</main>`;
+    return `${bar()}<main class="v-page" style="position:relative">${v2Head("")}<div class="v-pane v-lib"><div class="v-lhead-row"><b>${L("书架设定", "Shelf Settings")}</b></div><div class="v-opds-list">${viewRow}${wrRow}${libRows}${addRow}</div></div>${qrModal}</main>`;
   }
   const title = opdsNavTitle(nav);
   const entries = nav === "search" ? opdsSearchEntries(state.libOpdsQuery) : opdsEntries(nav);

@@ -106,8 +106,8 @@ void UpdateShelfTitleLabel() {
     const std::string title = ShelfDirIsRoot() ? Lang::Strings::BOOK_SHELF_TITLE :
         "~" + st.shelf.shelf_dir.substr(std::strlen(reader::kDefaultBooksDir));
     const char* raw = title.c_str();
-    // 留给右侧「搜书」「书库」与封面|列表切换
-    const lv_coord_t toggle_w = kShelfViewBtnW * 2 + 1 + UiSx(188);
+    // 留给右侧「搜书」「设定」
+    const lv_coord_t toggle_w = UiSx(192);
     const lv_coord_t max_w = Book_ContentWidth() - toggle_w;
     const lv_coord_t budget = max_w > 40 ? max_w : 40;
     lv_obj_set_width(st.shelf.shelf_title_lbl, budget);

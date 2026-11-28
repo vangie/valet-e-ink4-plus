@@ -360,6 +360,15 @@ void OnRowClicked(lv_event_t* e) {
     const auto& entry = top->entries[static_cast<size_t>(index)];
     if (!entry.files.empty()) { OpenDetail(index); return; }
     if (entry.nav.empty()) return;
+    if (entry.nav == "shelf://view_toggle") {
+        BookReaderPrefsEnsureLoaded();
+        const int cur = BookReaderPrefsShelfView();
+        const int next = (cur == kBookReaderShelfViewList) ? kBookReaderShelfViewCover : kBookReaderShelfViewList;
+        BookReaderPrefsSetShelfView(next);
+        Book_State().shelf.shelf_view = next;
+        StartRoot();
+        return;
+    }
     if (entry.nav == "weread://sync_reading") {
         StartBatchSyncReading();
         return;
@@ -403,8 +412,12 @@ void SetFooter(const char* text) {
 void Render() {
     if (s_ui.list == nullptr) return;
     Level* top = Top();
-    const bool at_root = (s_stack.size() <= 1 && (!top || top->url.empty()) && (!top || top->title == Text("书库", "Libraries")));
-    if (s_ui.title) lv_label_set_text(s_ui.title, top && !top->title.empty() ? top->title.c_str() : Text("书库", "Libraries"));
+    const bool at_root = (s_stack.size() <= 1 && (!top || top->url.empty()) &&
+                          (!top || top->title == Text("书架设定", "Shelf Settings")));
+    if (s_ui.title) {
+        const char* fallback = s_opened_from_search ? Text("搜书", "Search") : Text("书架设定", "Shelf Settings");
+        lv_label_set_text(s_ui.title, top && !top->title.empty() ? top->title.c_str() : fallback);
+    }
     if (s_ui.head_btn) {
         if (at_root) lv_obj_add_flag(s_ui.head_btn, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_clear_flag(s_ui.head_btn, LV_OBJ_FLAG_HIDDEN);
@@ -841,8 +854,10 @@ void RunSearch() {
         const auto it = s_lib_meta.find(lib.url);
         job->libs.push_back({lib.url, lib.name, it == s_lib_meta.end() ? std::string() : it->second.first});
     }
-    // 搜索结果是独立的一层，压在当前位置上面；返回键回到原来那层
-    if (!s_stack.empty() && s_stack.back().url.empty() && s_stack.size() > 1) s_stack.pop_back();
+    // 搜索结果是独立的一层；若是从书架一级「搜书」进来的，直接替换占位层，使「我的书架 -> 搜书结果 -> 返回我的书架」只有一层
+    if (!s_stack.empty() && s_stack.back().url.empty() && (s_stack.size() > 1 || s_opened_from_search)) {
+        s_stack.pop_back();
+    }
     Level level;
     level.title = std::string(Text("搜「", "Search \"")) + s_query + Text("」", "\"");
     s_stack.push_back(std::move(level));
@@ -873,7 +888,7 @@ void OpenEditor() {
                         [](lv_event_t*) {
                             lv_async_call([](void*) {
                                 CloseEditor();
-                                if (s_opened_from_search && s_stack.size() <= 1) {
+                                if (s_opened_from_search && (s_stack.empty() || s_stack.back().entries.empty())) {
                                     OpenBookshelfAsync(nullptr);
                                 }
                             }, nullptr);
@@ -888,8 +903,8 @@ void OpenEditor() {
     lv_obj_set_style_pad_row(panel, 16, 0);
     lv_obj_set_flex_flow(panel, LV_FLEX_FLOW_COLUMN);
     lv_obj_clear_flag(panel, LV_OBJ_FLAG_SCROLLABLE);
-    auto* hint = AddLabel(panel, Text("同时搜索微信读书与已配置书库，支持书名、作者或拼音首字母。",
-                                      "Searches WeRead and every configured library."), Small());
+    auto* hint = AddLabel(panel, Text("同时搜索微信读书与所有书架来源，支持书名、作者或拼音首字母。",
+                                      "Searches WeRead and every shelf source."), Small());
     lv_obj_set_width(hint, lv_pct(100));
     lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
     auto* box = lv_obj_create(panel);
@@ -1212,7 +1227,7 @@ void GoBack() {
     if (s_ui.detail) { CloseDetail(); return; }
     if (s_ui.editor) {
         CloseEditor();
-        if (s_opened_from_search && s_stack.size() <= 1) {
+        if (s_opened_from_search && (s_stack.empty() || s_stack.back().entries.empty())) {
             s_gate.RequestStop();
             lv_async_call(OpenBookshelfAsync, nullptr);
         }
@@ -1266,26 +1281,37 @@ void StartRoot() {
     s_stack.clear();
     ++s_gen;
     s_error.clear();
-    // 书库配置页：管理微信读书账号与各 OPDS 书库订阅
+    BookReaderPrefsEnsureLoaded();
+    const bool is_list = (BookReaderPrefsShelfView() == kBookReaderShelfViewList);
+    // 书架设定页：(1) 展现形式（封面/列表）；(2) 书架来源（微信读书 + 自定义来源）
     Level level;
-    level.title = Text("书库", "Libraries");
+    level.title = Text("书架设定", "Shelf Settings");
+    {
+        valet::opds::Entry view_entry;
+        view_entry.title = is_list ? Text("展现形式：列表视图", "Display: List View")
+                                   : Text("展现形式：封面视图", "Display: Cover View");
+        view_entry.author = is_list ? Text("点此切换为封面画廊展现", "Tap to switch to Cover Gallery view")
+                                    : Text("点此切换为双行列表展现", "Tap to switch to List view");
+        view_entry.nav = "shelf://view_toggle";
+        level.entries.push_back(std::move(view_entry));
+    }
     {
         valet::opds::Entry wr;
         if (valet::weread::IsLoggedIn()) {
-            wr.title = Text("微信读书 · 我的书架", "WeRead · My Shelf");
-            wr.author = Text("已登录 · 同步云端书架、已购书籍与阅读进度", "Signed in · Syncs shelf, purchases & progress");
+            wr.title = Text("来源：微信读书（我的书架）", "Source: WeRead (My Shelf)");
+            wr.author = Text("已登录 · 点此同步云端在读书籍、已购书籍与阅读进度", "Signed in · Sync shelf, purchases & progress");
             wr.nav = "weread://shelf";
         } else {
-            wr.title = Text("微信读书 · 扫码登录", "WeRead · Sign In");
-            wr.author = Text("未登录 · 扫码同步微信读书书架与已购书籍",
-                             "Sign in to sync your WeRead shelf & purchases");
+            wr.title = Text("来源：微信读书（扫码登录）", "Source: WeRead (Sign In)");
+            wr.author = Text("未登录 · 扫码同步微信读书书架与在读进度",
+                             "Sign in to sync your WeRead shelf & progress");
             wr.nav = "weread://login";
         }
         level.entries.push_back(std::move(wr));
     }
     for (const auto& lib : libs) {
         valet::opds::Entry entry;
-        entry.title = lib.name;
+        entry.title = std::string(Text("来源：", "Source: ")) + lib.name;
         std::string host = valet::LibraryNameFromUrl(lib.url);
         std::string desc = host.empty() ? lib.url : host;
         if (lib.rich) desc += Text(" · 进度同步", " · Syncs progress");
@@ -1299,8 +1325,8 @@ void StartRoot() {
     }
     {
         valet::opds::Entry add;
-        add.title = Text("+ 添加 / 管理书库订阅", "+ Add or Manage Libraries");
-        add.author = Text("手机扫码粘贴 OPDS 公网地址与认证口令", "Scan with phone to add OPDS URL & password");
+        add.title = Text("+ 添加 / 管理书架来源", "+ Add or Manage Shelf Sources");
+        add.author = Text("手机扫码粘贴公网地址与认证口令", "Scan with phone to add source URL & password");
         add.nav = "setup://library";
         level.entries.push_back(std::move(add));
     }
@@ -1406,7 +1432,14 @@ lv_obj_t* CreateOpdsScreen() {
         s_open_search_immediately = false;
         s_opened_from_search = true;
         s_signature = sig;
-        StartRoot();
+        s_stack.clear();
+        ++s_gen;
+        s_error.clear();
+        Level level;
+        level.title = Text("搜书", "Search");
+        s_stack.push_back(std::move(level));
+        s_loading = false;
+        Render();
         OpenEditor();
     } else {
         s_opened_from_search = false;
