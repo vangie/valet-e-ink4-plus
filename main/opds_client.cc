@@ -145,6 +145,11 @@ void ParseEntry(const std::string& xml, const std::string& base, Entry& entry, s
         if (href.empty()) continue;
         if (rel == kImage) { entry.cover = ResolveUrl(base, href); continue; }
         if (rel == kThumb) { entry.thumbnail = ResolveUrl(base, href); continue; }
+        if (rel == "urn:valet:opds:convert-pdf" && type == "application/json") {
+            const auto url = ResolveUrl(base, reader::DecodeHtmlEntities(href));
+            if (SameHttpOrigin(base, url)) entry.conversion_url = url;
+            continue;
+        }
         if (rel.compare(0, std::strlen(kAcquisition), kAcquisition) == 0) {
             AddAcquisition(entry, ResolveUrl(base, href), type, length, base);
             continue;
@@ -173,6 +178,19 @@ const Acquisition* Entry::Best() const {
         for (const auto& file : files) if (file.ext == want) return &file;
     }
     return nullptr;
+}
+
+bool SameHttpOrigin(const std::string& left, const std::string& right) {
+    const auto origin = [](const std::string& url) -> std::string {
+        const size_t start = url.rfind("https://", 0) == 0 ? 8 : url.rfind("http://", 0) == 0 ? 7 : 0;
+        if (!start || url.find_first_of("\\\r\n\t #") != std::string::npos) return {};
+        const auto end = url.find_first_of("/?", start);
+        const auto host = url.substr(start, end - start);
+        if (host.empty() || host.find('@') != std::string::npos) return {};
+        return url.substr(0, end);
+    };
+    const auto base = origin(left);
+    return !base.empty() && base == origin(right);
 }
 
 std::string ResolveUrl(const std::string& base, const std::string& href) {

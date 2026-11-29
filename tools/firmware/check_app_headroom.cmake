@@ -1,0 +1,7 @@
+file(SIZE "${IMAGE}" image_size)
+math(EXPR headroom_primary "${OTA_PRIMARY} - ${image_size}")
+math(EXPR headroom_secondary "${OTA_SECONDARY} - ${image_size}")
+message(STATUS "OTA headroom: ${headroom_primary} bytes (ota_0), ${headroom_secondary} bytes (ota_1)")
+if(headroom_primary LESS 98304 OR headroom_secondary LESS 98304)
+    message(FATAL_ERROR "Each Valet OTA slot must retain at least 96 KiB of app headroom")
+endif()

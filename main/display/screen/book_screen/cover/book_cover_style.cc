@@ -158,13 +158,10 @@ const lv_image_dsc_t* GetSourceCornerRibbon(reader::BookSource src) {
                 const float a11 = strip[static_cast<size_t>(iv + 1) * tw + (iu + 1)];
                 const float a = (1.0f - fu) * (1.0f - fv) * a00 + fu * (1.0f - fv) * a10 +
                                 (1.0f - fu) * fv * a01 + fu * fv * a11;
-                if (a > 36.0f) {
+                // 书架页只画纯黑白：灰色笔画会被转成白色（白底黑字就看不见了），所以字直接写成纯黑或纯白。
+                if (a > 80.0f) {
                     const size_t off = (static_cast<size_t>(y) * kSide + x) * 2;
-                    const uint8_t bg = slot.pixels[off];
-                    const uint8_t fg = white_text ? 255 : 0;
-                    const int blended = (static_cast<int>(fg) * static_cast<int>(a) +
-                                         static_cast<int>(bg) * (255 - static_cast<int>(a))) / 255;
-                    slot.pixels[off] = static_cast<uint8_t>(std::clamp(blended, 0, 255));
+                    slot.pixels[off] = white_text ? 255 : 0;
                 }
             }
         }

@@ -273,13 +273,76 @@ lv_obj_t* CreateBookshelfScreen() {
     lv_obj_clear_flag(title_lbl, LV_OBJ_FLAG_CLICKABLE);
     st.shelf.shelf_title_lbl = title_lbl;
 
-    // 书架一级入口：只保留「搜书」与「设定」（不再出现「书库」二级概念，展现形式封面/列表收进「设定」）
+    // 书架一级入口：只保留「搜书」（带放大镜图标）与「设定」（带滑块图标，直达全局设置→书架设定）
     if (OpdsHasLibraries()) {
-        auto make_head_btn = [&](const char* text, lv_event_cb_t cb, bool mr) {
+        auto draw_head_icon = [](lv_event_t* e) {
+            if (lv_event_get_code(e) != LV_EVENT_DRAW_MAIN) return;
+            auto* layer = lv_event_get_layer(e);
+            lv_area_t a;
+            lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
+            const int size = a.x2 - a.x1 + 1;
+            const int w = 2;
+            const intptr_t kind = reinterpret_cast<intptr_t>(lv_event_get_user_data(e));
+            auto X = [&](int tenths) { return a.x1 + tenths * size / 240; };
+            auto Y = [&](int tenths) { return a.y1 + tenths * size / 240; };
+            auto L = [&](int x1, int y1, int x2, int y2) {
+                lv_draw_line_dsc_t ld;
+                lv_draw_line_dsc_init(&ld);
+                ld.color = lv_color_black();
+                ld.width = w;
+                ld.opa = LV_OPA_COVER;
+                ld.round_start = ld.round_end = 1;
+                ld.p1 = {static_cast<lv_value_precise_t>(X(x1)), static_cast<lv_value_precise_t>(Y(y1))};
+                ld.p2 = {static_cast<lv_value_precise_t>(X(x2)), static_cast<lv_value_precise_t>(Y(y2))};
+                lv_draw_line(layer, &ld);
+            };
+            auto Circle = [&](int cx, int cy, int r, bool fill_white) {
+                if (fill_white) {
+                    lv_draw_rect_dsc_t rd;
+                    lv_draw_rect_dsc_init(&rd);
+                    rd.bg_color = lv_color_white();
+                    rd.bg_opa = LV_OPA_COVER;
+                    rd.border_color = lv_color_black();
+                    rd.border_width = w;
+                    rd.border_opa = LV_OPA_COVER;
+                    rd.radius = LV_RADIUS_CIRCLE;
+                    const int px = X(cx), py = Y(cy), pr = std::max(3, r * size / 240);
+                    lv_area_t ca = {static_cast<lv_coord_t>(px - pr), static_cast<lv_coord_t>(py - pr),
+                                    static_cast<lv_coord_t>(px + pr), static_cast<lv_coord_t>(py + pr)};
+                    lv_draw_rect(layer, &rd, &ca);
+                } else {
+                    lv_draw_arc_dsc_t arc;
+                    lv_draw_arc_dsc_init(&arc);
+                    arc.color = lv_color_black();
+                    arc.width = w;
+                    arc.opa = LV_OPA_COVER;
+                    arc.center = {static_cast<lv_value_precise_t>(X(cx)), static_cast<lv_value_precise_t>(Y(cy))};
+                    arc.radius = r * size / 240 + w / 2;
+                    arc.start_angle = 0;
+                    arc.end_angle = 360;
+                    lv_draw_arc(layer, &arc);
+                }
+            };
+            if (kind == 0) {
+                // 放大镜 (search)
+                Circle(105, 105, 62, false);
+                L(152, 152, 202, 202);
+            } else {
+                // 双滑块设定 (sliders)
+                L(35, 72, 205, 72);
+                L(35, 168, 205, 168);
+                Circle(90, 72, 24, true);
+                Circle(150, 168, 24, true);
+            }
+        };
+        auto make_head_btn = [&](const char* text, intptr_t icon_kind, lv_event_cb_t cb, bool mr) {
             lv_obj_t* btn = lv_obj_create(header);
             lv_obj_remove_style_all(btn);
             lv_obj_set_size(btn, LV_SIZE_CONTENT, kShelfViewToggleH);
-            lv_obj_set_style_pad_hor(btn, UiSx(12), 0);
+            lv_obj_set_style_pad_hor(btn, UiSx(10), 0);
+            lv_obj_set_style_pad_column(btn, UiSx(5), 0);
+            lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
+            lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
             if (mr) lv_obj_set_style_margin_right(btn, UiSx(8), 0);
             lv_obj_set_style_border_width(btn, 2, 0);
             lv_obj_set_style_border_color(btn, lv_color_black(), 0);
@@ -288,17 +351,22 @@ lv_obj_t* CreateBookshelfScreen() {
             lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
             HapticAttachClick(btn);
             lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, nullptr);
+            lv_obj_t* ic_obj = lv_obj_create(btn);
+            lv_obj_remove_style_all(ic_obj);
+            lv_obj_set_size(ic_obj, UiSx(19), UiSx(19));
+            Book_DisableScroll(ic_obj);
+            lv_obj_clear_flag(ic_obj, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_add_event_cb(ic_obj, draw_head_icon, LV_EVENT_DRAW_MAIN, reinterpret_cast<void*>(icon_kind));
             lv_obj_t* lbl = lv_label_create(btn);
             lv_label_set_text(lbl, text);
             lv_obj_set_style_text_font(lbl, Book_ItemFont(), 0);
             lv_obj_set_style_text_color(lbl, lv_color_black(), 0);
-            lv_obj_center(lbl);
             lv_obj_clear_flag(lbl, LV_OBJ_FLAG_CLICKABLE);
             return btn;
         };
         const bool zh = std::strcmp(Lang::Current(), "zh-CN") == 0;
-        make_head_btn(zh ? "搜书" : "Search", OnShelfSearchClicked, true);
-        make_head_btn(zh ? "设定" : "Settings", OnShelfLibraryClicked, false);
+        make_head_btn(zh ? "搜书" : "Search", 0, OnShelfSearchClicked, true);
+        make_head_btn(zh ? "设定" : "Settings", 1, OnShelfLibraryClicked, false);
     }
 
     lv_obj_t* list_body = lv_obj_create(body);

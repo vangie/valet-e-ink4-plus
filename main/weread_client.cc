@@ -1042,7 +1042,7 @@ bool SearchBooks(const std::string& query, std::vector<valet::opds::Entry>& out,
     HttpSession sess;
     HttpResp resp;
     const std::string url = std::string(kHost) + "/web/search/global?keyword=" + UrlEncode(query) + "&maxIdx=0&count=25";
-    if (!sess.Request("GET", url, {}, "https://weread.qq.com/", resp, true)) {
+    if (!sess.Request("GET", url, {}, "https://weread.qq.com/", resp, false)) {
         err = "微信读书搜索连接失败";
         return false;
     }

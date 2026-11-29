@@ -13,6 +13,19 @@ set(FT_DISABLE_PNG ON CACHE BOOL "No PNG glyphs in FreeType" FORCE)
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(Metalio-E-Ink4-Plus)
 
+if(CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS)
+    partition_table_get_partition_info(ota_primary_size "--partition-name ota_0" "size")
+    partition_table_get_partition_info(ota_secondary_size "--partition-name ota_1" "size")
+    idf_build_get_property(project_bin EXECUTABLE_NAME)
+    add_custom_target(valet_app_headroom
+        COMMAND ${CMAKE_COMMAND}
+            -DIMAGE=${CMAKE_BINARY_DIR}/${project_bin}.bin
+            -DOTA_PRIMARY=${ota_primary_size} -DOTA_SECONDARY=${ota_secondary_size}
+            -P ${CMAKE_SOURCE_DIR}/tools/firmware/check_app_headroom.cmake
+        DEPENDS gen_project_binary VERBATIM)
+    add_dependencies(app valet_app_headroom)
+endif()
+
 # 随 app 一并烧录 fontpack 到 font_data（替换 epd_font24）
 set(FONTPACK_FILE "${CMAKE_SOURCE_DIR}/main/assets/fonts/font.fontpack")
 if(EXISTS "${FONTPACK_FILE}")

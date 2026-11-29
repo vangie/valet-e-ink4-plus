@@ -270,7 +270,7 @@ void ScreenShowToast(const char* text) {
     lv_obj_delete_delayed(notice, 3000);
 }
 
-EpdStatusBar ScreenCreateStatusBar(lv_obj_t* scr) {
+EpdStatusBar ScreenCreateStatusBar(lv_obj_t* scr, bool show_rule) {
     EpdStatusBar out;
 
     const lv_font_t* ui_font = fontpack_lv_font_ui();
@@ -307,6 +307,7 @@ EpdStatusBar ScreenCreateStatusBar(lv_obj_t* scr) {
     lv_obj_align(rule, LV_ALIGN_BOTTOM_MID, 0, kStatusPadV);
     lv_obj_clear_flag(rule, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(rule, LV_OBJ_FLAG_SCROLLABLE);
+    if (!show_rule) lv_obj_add_flag(rule, LV_OBJ_FLAG_HIDDEN);
 
     lv_obj_t* net_hit = lv_obj_create(out.bar);
     lv_obj_remove_style_all(net_hit);

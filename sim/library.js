@@ -26,6 +26,12 @@ const LIB_BOOKS = [
     desc: "一个住在小行星上的王子，离开他的玫瑰去旅行。" },
   { id: 15, lib: "custom", title: "明朝那些事儿", author: "当年明月", py: "mcnxse dangnianmingyue", fmt: "MOBI", size: "5.1 MB", status: "unread", progress: 0, wish: false, recent: true, convert: true,
     desc: "从朱元璋出生讲到明朝灭亡，讲人，也讲制度。" },
+  { id: 19, lib: "custom", title: "PDF 示例书", author: "示例作者", py: "pdf", fmt: "PDF", size: "8.4 MB", status: "unread", progress: 0, wish: false, recent: true, convert: "pdf",
+    desc: "这本书有可提取的文字，可转换后阅读。" },
+  { id: 20, lib: "custom", title: "PDF 扫描示例", author: "示例作者", py: "pdf", fmt: "PDF", size: "5.2 MB", convert: "pdf", noText: true,
+    desc: "这本书只有扫描图像。" },
+  { id: 21, lib: "gutenberg", title: "PDF 普通书源示例", author: "示例作者", py: "pdf", fmt: "PDF", size: "4.2 MB",
+    desc: "此来源未提供服务器转换。" },
   { id: 18, lib: "custom", title: "人间词话", author: "王国维", py: "rjch wangguowei", fmt: "EPUB", size: "340 KB", status: "reading", progress: 0.08, wish: false, recent: false,
     desc: "以「境界」论词，从李白、温庭筠一路讲到纳兰性德。" },
   { id: 9001, lib: "wikisource", via: "custom", title: "The Art of War", author: "Sun Tzu", py: "", fmt: "EPUB", size: "210 KB",
@@ -49,6 +55,7 @@ Object.assign(state, {
   libBook: null,          // 正在看详情的那本
   libGot: { 101: true, 3: true, 102: true, 7: true }, // 已下载到本机：id → true；正在下：id → 0..1
   libConvert: {},         // 正在转 EPUB：id → true
+  libError: {},
   libTake: {},            // 正在从上游收这本：id → true
   libAdding: false,       // 设置里正在填新订阅
   libOpds: false,         // 是否在看书库配置/浏览页（固件 kScreenOpds）
@@ -70,7 +77,7 @@ function libStatus(b) {
   const got = state.libGot[b.id];
   if (got === true) return L("在本机", "On device");
   if (typeof got === "number") return L(`下载中 ${Math.round(got * 100)}%`, `Downloading ${Math.round(got * 100)}%`);
-  if (state.libConvert[b.id]) return L("书库在转 EPUB…", "Converting…");
+  if (state.libConvert[b.id]) return L("正在转换 PDF…", "Converting PDF…");
   if (state.libTake[b.id]) return L("书库在收录…", "Adding…");
   if (b.via) return L("书库可收", "Can add");
   if (b.status === "reading") return L(`在读 ${Math.round(b.progress * 100)}%`, `Reading ${Math.round(b.progress * 100)}%`);
@@ -182,16 +189,19 @@ function libDetail(b) {
   else if (typeof got === "number") main = `<button class="v-solid" disabled>${L(`下载中 ${Math.round(got * 100)}%`, `Downloading ${Math.round(got * 100)}%`)}</button>`;
   else if (state.libTake[b.id]) main = `<button class="v-solid" disabled>${L("书库在收录…", "Adding to the library…")}</button>`;
   else if (b.via) main = `<button class="v-solid" data-lib-get="${b.id}">${L("收进书库，再下载", "Add to library, then download")}</button>`;
-  else if (state.libConvert[b.id]) main = `<button class="v-solid" disabled>${L("书库在转 EPUB…", "Converting…")}</button>`;
+  else if (state.libConvert[b.id]) main = `<button class="v-solid" disabled>${L("正在转换 PDF…", "Converting PDF…")}</button>`;
+  else if (state.libError[b.id]) main = `<button class="v-solid" data-lib-get="${b.id}">${esc(state.libError[b.id])}</button>`;
+  else if (b.convert === "pdf") main = `<button class="v-solid" data-lib-get="${b.id}">${L("转换为 EPUB 并下载", "Convert to EPUB & download")}</button>`;
   else if (b.convert) main = `<button class="v-solid" data-lib-get="${b.id}">${L("转成 EPUB 再下载", "Convert, then download")}</button>`;
-  else main = `<button class="v-solid" data-lib-get="${b.id}">${L("下载到书架", "Download")} · ${b.size}</button>`;
+  else if (b.fmt === "PDF") main = `<button class="v-solid" disabled>${L("设备读不了这个格式", "Format not supported")}</button>`;
+  else main = `<button class="v-solid" data-lib-get="${b.id}">${L("下载到书架", "Download")}${b.size ? ` · ${b.size}` : ""}</button>`;
   const wish = src.rich && !b.via && b.status !== "finished"
     ? `<button class="v-line${b.wish ? " on" : ""}" data-lib-wish="${b.id}">${b.wish ? L("已在想读 · 取消", "In list · remove") : L("加到想读", "Want to read")}</button>` : "";
   const prog = src.rich && b.progress ? `<p class="v-lhint">${L(`读到 ${Math.round(b.progress * 100)}%，在这台设备或网页上读都会接着。`, "Progress syncs with your other devices.")}</p>` : "";
   return `<div class="v-lbook">
       <div class="v-lbook-top">${libCover(b, " big")}<div><h3>${esc(b.title)}</h3><p>${esc(b.author)}</p>
         <p class="v-lmeta">${L("来自", "From")}「${esc(src.short)}」${b.via ? L("，经自建书库", " via library") : ""} · ${b.fmt} · ${b.size}</p>${libStatus(b) ? `<p class="v-lmeta"><b>${libStatus(b)}</b></p>` : ""}</div></div>
-      <p class="v-ldesc">${esc(b.desc)}</p>${prog}${b.via ? `<p class="v-lhint">${L("书库里还没有这本。点下面从上游书源收进书库，收好自动下载；以后进度照常同步。", "Not in library yet. It is added first, then downloaded.")}</p>` : ""}${b.convert ? `<p class="v-lhint">${L("书库里只有 MOBI，设备读不了。点下面让书库先转成 EPUB，转好自动下载。", "Only MOBI here; the library converts it first.")}</p>` : ""}
+      <p class="v-ldesc">${esc(b.desc)}</p>${prog}${b.via ? `<p class="v-lhint">${L("书库里还没有这本。点下面从上游书源收进书库，收好自动下载；以后进度照常同步。", "Not in library yet. It is added first, then downloaded.")}</p>` : ""}${b.convert ? `<p class="v-lhint">${b.convert === "pdf" ? L("书库会先转换 PDF 的文字，再下载 EPUB。扫描版不支持。", "Converts PDF text to EPUB before downloading. Scans are not supported.") : L("书库会先转成 EPUB，转好自动下载。", "The library converts it to EPUB first.")}</p>` : ""}
       <div class="v-lacts">${main}${wish}</div></div>`;
 }
 
@@ -329,11 +339,61 @@ const SIM_PY_ASSOC = {
   "心": "理学态情", "管": "理学道", "人": "工智能生类", "计": "算机划", "小": "说王子",
 };
 
+const SIM_EN_WORDS = [
+  "https://", "http://", "/opds", ".com", ".org", ".net", ".cn", ".io", ".local",
+  "books", "book", "library", "calibre", "gutenberg", "opds", "feed", "catalog",
+  "reader", "shelf", "admin", "user", "pass", "token", "auth", "api", "www.",
+  "pride", "prejudice", "moby", "dick", "art", "war", "analects", "history",
+  "science", "fiction", "philosophy", "classic", "novel", "poetry", "english",
+];
+
+function simGetEnCandidates() {
+  const text = state.kbText || "";
+  const isUrl = state.kbTarget && state.kbTarget.startsWith("lib-");
+  if (state.kbTarget === "lib-url") {
+    if (!text) return ["https://", "http://", "books.", "opds.", "/opds", ".com", ".org"];
+    if (/^https?:\/\/$/i.test(text)) return ["books.", "opds.", "library.", "www.", "gutenberg.org"];
+    const m = text.match(/([a-zA-Z0-9._-]+)$/);
+    const tail = m ? m[1].toLowerCase() : "";
+    const out = [];
+    if (tail && !tail.includes(".")) {
+      for (const w of SIM_EN_WORDS) {
+        if (w.startsWith(tail) && w !== tail && !w.startsWith(".") && !w.startsWith("/")) out.push(w);
+      }
+      for (const sfx of [".com", ".org", ".cn", ".local", "/opds", ":"]) {
+        if (!out.includes(sfx)) out.push(sfx);
+      }
+    } else {
+      for (const sfx of ["/opds", ".com", ".org", ".cn", ".net", "/feed", ":"]) {
+        if (!text.endsWith(sfx)) out.push(sfx);
+      }
+    }
+    return out;
+  }
+  const m = text.match(/([a-zA-Z]+)$/);
+  const prefix = m ? m[1].toLowerCase() : "";
+  if (!prefix) {
+    return isUrl ? ["books", "library", "opds", "calibre", "reader"] : ["the", "art", "moby", "pride", "book", "history"];
+  }
+  const out = [];
+  for (const w of SIM_EN_WORDS) {
+    const clean = w.replace(/[^a-zA-Z]/g, "").toLowerCase();
+    if (clean.startsWith(prefix) && clean !== prefix && !out.includes(clean)) out.push(clean);
+  }
+  for (const b of LIB_BOOKS) {
+    for (const raw of (b.title + " " + b.author).split(/[^a-zA-Z]+/)) {
+      const w = raw.toLowerCase();
+      if (w.length > 2 && w.startsWith(prefix) && w !== prefix && !out.includes(w)) out.push(w);
+    }
+  }
+  return out;
+}
+
 function simGetKbCandidates() {
   const zh = state.kbZh !== false;
+  if (!zh) return simGetEnCandidates();
   const py = state.kbPy || "";
   const cands = [];
-  if (!zh) return cands;
   if (py) {
     if (SIM_PY_PHRASES[py]) cands.push(SIM_PY_PHRASES[py]);
     if (py.length >= 4) {
@@ -360,44 +420,35 @@ function renderSearchKbOverlay() {
   const py = state.kbPy || "";
   const page = state.kbCandPage || 0;
   const cands = simGetKbCandidates();
-  const slots = cands.slice(page * 7, page * 7 + 7);
-  const barTitle = py ? py : (state.kbAssoc && cands.length ? "联想" : "拼音");
-  const candBar = zh ? `<div style="display:flex;align-items:center;border:1px solid #000;border-radius:4px;height:26px;padding:0 6px;margin-bottom:4px;font-size:11px;gap:4px">
-    <span style="width:42px;font-weight:700;overflow:hidden">${esc(barTitle)}</span>
-    <div style="flex:1;display:flex;justify-content:space-around">${slots.map((ch, i) => `<button data-kb-cand="${i}" style="border:0;background:none;font-size:12px;font-weight:700;cursor:pointer;padding:2px 4px">${ch}</button>`).join("")}</div>
+  const perPage = zh ? 7 : 4;
+  const slots = cands.slice(page * perPage, page * perPage + perPage);
+  const barTitle = zh ? (py ? py : (state.kbAssoc && cands.length ? "联想" : "拼音")) : "提示";
+  const candBar = `<div style="display:flex;align-items:center;border:1px solid #000;border-radius:4px;height:26px;padding:0 6px;margin-bottom:4px;font-size:11px;gap:4px">
+    <span style="width:36px;font-weight:700;overflow:hidden;color:#444">${esc(barTitle)}</span>
+    <div style="flex:1;display:flex;justify-content:space-around;overflow:hidden">${slots.map((ch, i) => `<button data-kb-cand="${i}" style="border:0;background:none;font-size:${zh ? "12px" : "11px"};font-weight:700;cursor:pointer;padding:2px 4px;white-space:nowrap">${esc(ch)}</button>`).join("")}</div>
     ${page > 0 ? `<button data-kb-page="-1" style="border:1px solid #000;border-radius:3px;background:#fff;font-size:10px;padding:0 4px;cursor:pointer">&lt;</button>` : ""}
-    ${(page + 1) * 7 < cands.length ? `<button data-kb-page="1" style="border:1px solid #000;border-radius:3px;background:#fff;font-size:10px;padding:0 4px;cursor:pointer">&gt;</button>` : ""}
-  </div>` : "";
+    ${(page + 1) * perPage < cands.length ? `<button data-kb-page="1" style="border:1px solid #000;border-radius:3px;background:#fff;font-size:10px;padding:0 4px;cursor:pointer">&gt;</button>` : ""}
+  </div>`;
   const row = (chars) => `<div style="display:flex;gap:3px;justify-content:center;margin-bottom:3px">${[...chars].map((c) => `<button data-kb-char="${c}" style="flex:1;height:26px;border:1px solid #000;border-radius:4px;background:#fff;font-size:11px;font-weight:600;cursor:pointer">${c}</button>`).join("")}</div>`;
-  return `<div class="v-sheet-mask" style="position:absolute;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;z-index:25">
-    <div style="width:100%;background:#fff;border-top:2px solid #000">
-      <div style="background:#000;color:#fff;padding:6px 12px;display:flex;justify-content:space-between;align-items:center;font-size:12px">
-        <b>${L("搜书", "Search")}</b>
-        <button data-kb-close="1" style="color:#fff;text-decoration:underline;background:none;border:0;cursor:pointer;font-size:11px">${L("取消", "Cancel")}</button>
-      </div>
-      <div style="padding:8px 12px">
-        <div style="font-size:10px;color:#333;margin-bottom:6px">${L("同时搜索微信读书与所有书架来源，支持书名、作者或拼音首字母。", "Searches WeRead and every shelf source.")}</div>
-        <div style="border:1.5px solid #000;height:30px;display:flex;align-items:center;padding:0 8px;font-size:12px;font-weight:600;margin-bottom:6px">${esc(state.kbText || "") || `<span style="color:#666">${L("书名、作者", "Title or author")}</span>`}</div>
-        ${candBar}
-        ${row("qwertyuiop")}
-        ${row("asdfghjkl")}
-        <div style="display:flex;gap:3px;margin-bottom:3px">
-          <button data-kb-shift="1" style="width:34px;height:26px;border:1px solid #000;border-radius:4px;background:#fff;font-size:11px;cursor:pointer">⇧</button>
-          ${[..."zxcvbnm"].map((c) => `<button data-kb-char="${c}" style="flex:1;height:26px;border:1px solid #000;border-radius:4px;background:#fff;font-size:11px;font-weight:600;cursor:pointer">${c}</button>`).join("")}
-          <button data-kb-bs="1" style="width:34px;height:26px;border:1px solid #000;border-radius:4px;background:#fff;font-size:11px;cursor:pointer">⌫</button>
-        </div>
-        <div style="display:flex;gap:3px">
-          <button data-kb-sym="1" style="width:42px;height:26px;border:1px solid #000;border-radius:4px;background:#fff;font-size:10px;cursor:pointer">?123</button>
-          <button data-kb-lang="1" style="position:relative;width:50px;height:26px;border:1px solid #000;border-radius:4px;background:#fff;padding:0;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:space-around">
-            <span style="position:absolute;inset:0;background:#000;clip-path:${zh ? "polygon(0 0, 58% 0, 42% 100%, 0 100%)" : "polygon(58% 0, 100% 0, 100% 100%, 42% 100%)"}"></span>
-            <svg viewBox="0 0 50 26" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"><line x1="29" y1="0" x2="21" y2="26" stroke="#000" stroke-width="1"/></svg>
-            <span style="position:relative;z-index:1;color:${zh ? "#fff" : "#000"};font-size:${zh ? "12px" : "9.5px"};font-weight:${zh ? "800" : "600"};line-height:1">中</span>
-            <span style="position:relative;z-index:1;color:${zh ? "#000" : "#fff"};font-size:${zh ? "9.5px" : "12px"};font-weight:${zh ? "600" : "800"};line-height:1">英</span>
-          </button>
-          <button data-kb-space="1" style="flex:1;height:26px;border:1px solid #000;border-radius:4px;background:#fff;font-size:10px;cursor:pointer">${zh ? "空格" : "Space"}</button>
-          <button data-kb-ok="1" style="width:46px;height:26px;border:1.5px solid #000;border-radius:4px;background:#fff;font-size:12px;font-weight:700;cursor:pointer">✓</button>
-        </div>
-      </div>
+  return `<div style="position:absolute;left:0;right:0;bottom:0;background:#fff;border-top:1.5px solid #000;padding:8px 12px;z-index:25">
+    ${candBar}
+    ${row("qwertyuiop")}
+    ${row("asdfghjkl")}
+    <div style="display:flex;gap:3px;margin-bottom:3px">
+      <button data-kb-shift="1" style="width:34px;height:26px;border:1px solid #000;border-radius:4px;background:#fff;font-size:11px;cursor:pointer">⇧</button>
+      ${[..."zxcvbnm"].map((c) => `<button data-kb-char="${c}" style="flex:1;height:26px;border:1px solid #000;border-radius:4px;background:#fff;font-size:11px;font-weight:600;cursor:pointer">${c}</button>`).join("")}
+      <button data-kb-bs="1" style="width:34px;height:26px;border:1px solid #000;border-radius:4px;background:#fff;font-size:11px;cursor:pointer">⌫</button>
+    </div>
+    <div style="display:flex;gap:3px">
+      <button data-kb-sym="1" style="width:42px;height:26px;border:1px solid #000;border-radius:4px;background:#fff;font-size:10px;cursor:pointer">?123</button>
+      <button data-kb-lang="1" style="position:relative;width:50px;height:26px;border:1px solid #000;border-radius:4px;background:#fff;padding:0;overflow:hidden;cursor:pointer;display:flex;align-items:center;justify-content:space-around">
+        <span style="position:absolute;inset:0;background:#000;clip-path:${zh ? "polygon(0 0, 58% 0, 42% 100%, 0 100%)" : "polygon(58% 0, 100% 0, 100% 100%, 42% 100%)"}"></span>
+        <svg viewBox="0 0 50 26" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none"><line x1="29" y1="0" x2="21" y2="26" stroke="#000" stroke-width="1"/></svg>
+        <span style="position:relative;z-index:1;color:${zh ? "#fff" : "#000"};font-size:${zh ? "12px" : "9.5px"};font-weight:${zh ? "800" : "600"};line-height:1">中</span>
+        <span style="position:relative;z-index:1;color:${zh ? "#000" : "#fff"};font-size:${zh ? "9.5px" : "12px"};font-weight:${zh ? "600" : "800"};line-height:1">英</span>
+      </button>
+      <button data-kb-space="1" style="flex:1;height:26px;border:1px solid #000;border-radius:4px;background:#fff;font-size:10px;cursor:pointer">${zh ? "空格" : "Space"}</button>
+      <button data-kb-ok="1" style="width:46px;height:26px;border:1.5px solid #000;border-radius:4px;background:#fff;font-size:12px;font-weight:700;cursor:pointer">✓</button>
     </div>
   </div>`;
 }
@@ -490,15 +541,15 @@ function v2Shelf() {
   const q = state.libQuery;
   const all = shelfItems(q);
   const count = q.trim() ? L(`找到 ${all.length} 本`, `${all.length} found`) : L(`${all.length} 本`, `${all.length} books`);
-  const searchBtn = `<button class="v-ltag-btn" data-shelf-search="1">${L("搜书", "Search")}</button>`;
-  const libBtn = `<button class="v-ltag-btn" data-opds="1">${L("设定", "Settings")}</button>`;
+  const searchBtn = `<button class="v-ltag-btn" data-shelf-search="1">${ic("search")}<span>${L("搜书", "Search")}</span></button>`;
+  const libBtn = `<button class="v-ltag-btn" data-setting="library">${ic("sliders")}<span>${L("设定", "Settings")}</span></button>`;
   const search = `<label class="v-lsearch">${ic("search")}<input data-lib-q value="${esc(q)}" placeholder="${L("书名、作者或拼音首字母", "Title or author")}">${q ? `<button data-lib-clear>${L("清空", "Clear")}</button>` : ""}</label>`;
   const body = !all.length ? `<p class="v-lhint">${L("没找到。换个词，或者只打拼音首字母试试。", "Nothing. Try other words.")}</p>`
     : state.shelfView === "list"
       ? renderShelfList(all)
       : renderShelfGrid(all, "gallery");
   const rightAct = `<div class="v-lhead-acts">${searchBtn}${libBtn}</div>`;
-  return `${bar()}<main class="v-page" style="position:relative">${v2Head(L("我的书架", "My Shelf"), count, rightAct)}<div class="v-pane v-lib">${search}${body}</div>${renderSearchKbOverlay()}</main>`;
+  return `${bar()}<main class="v-page" style="position:relative">${v2Head(L("我的书架", "My Shelf"), count, rightAct)}<div class="v-pane v-lib">${body}</div>${renderSearchKbOverlay()}</main>`;
 }
 
 // ── 书库浏览页（对应固件 kScreenOpds）──────────────────────────────────────
@@ -560,8 +611,34 @@ function opdsNavTitle(nav) {
 function opdsSearchEntries(q) {
   const k = q.trim().toLowerCase();
   if (!k) return [];
-  return OPDS_BOOKS.filter((b) => b.title.toLowerCase().includes(k) || b.author.toLowerCase().includes(k) || (b.py && b.py.includes(k)))
-    .map((b) => ({ title: b.title, author: b.author, fmt: b.fmt, size: b.size, id: b.id, files: [{}] }));
+  const loc = [];
+  for (let i = 0; i < BOOKS.length; i++) {
+    const b = BOOKS[i];
+    const py = LOCAL_PY[b.title] || "";
+    if (b.title.toLowerCase().includes(k) || b.author.toLowerCase().includes(k) || (py && py.includes(k))) {
+      loc.push({ title: b.title, author: b.author, fmt: b.format, size: b.size, src: L("已在本机", "On device"), localIndex: i, files: [{}] });
+    }
+  }
+  const wr = [];
+  const other = [];
+  for (const b of OPDS_BOOKS) {
+    if (!state.libs.includes(b.lib)) continue;
+    if (b.title.toLowerCase().includes(k) || b.author.toLowerCase().includes(k) || (b.py && b.py.includes(k))) {
+      const got = state.libGot[b.id] === true;
+      const rawSrc = (LIB_SOURCES[b.lib] && LIB_SOURCES[b.lib].name) || "";
+      const src = got ? L("已在本机", "On device") : rawSrc;
+      const item = { title: b.title, author: b.author, fmt: b.fmt, size: b.size, src, onDevice: got, id: b.id, files: [{}] };
+      if (b.lib === "weread") wr.push(item);
+      else other.push(item);
+    }
+  }
+  const merged = [...loc];
+  const maxLen = Math.max(wr.length, other.length);
+  for (let i = 0; i < maxLen; i++) {
+    if (i < wr.length) merged.push(wr[i]);
+    if (i < other.length) merged.push(other[i]);
+  }
+  return merged;
 }
 
 function v2OpdsScreen() {
@@ -595,41 +672,119 @@ function v2OpdsScreen() {
           </div>
         </div>
       </div>` : "";
-    return `${bar()}<main class="v-page" style="position:relative">${v2Head("")}<div class="v-pane v-lib"><div class="v-lhead-row"><b>${L("书架设定", "Shelf Settings")}</b></div><div class="v-opds-list">${viewRow}${wrRow}${libRows}${addRow}</div></div>${qrModal}</main>`;
+    return `${bar()}<main class="v-page" style="position:relative">${v2Head(L("书架设定", "Shelf Settings"))}<div class="v-pane v-lib"><div class="v-opds-list" style="border-top:0">${viewRow}${wrRow}${libRows}${addRow}</div></div>${qrModal}</main>`;
   }
   const title = opdsNavTitle(nav);
+  const detail = LIB_BOOKS.find((b) => b.id === state.libBook);
   const entries = nav === "search" ? opdsSearchEntries(state.libOpdsQuery) : opdsEntries(nav);
   const rows = entries.map((e, i) => {
     const book = e.files && e.files.length;
-    const lib = e.id ? LIB_BOOKS.find((b) => b.id === e.id) : null;
-    const got = lib && state.libGot[lib.id] === true;
-    const tail = !book ? "›" : got ? L("在本机", "Here") : "";
-    const meta = book ? `${e.author ? esc(e.author) + " · " : ""}${e.fmt || ""} · ${e.size || ""}` : (e.author ? esc(e.author) : "");
-    return `<button class="v-opds-row" data-opds-entry="${i}"><span><b>${esc(e.title)}</b>${meta ? `<em>${meta}</em>` : ""}</span>${tail ? `<small>${tail}</small>` : ""}</button>`;
+    const tail = !book ? "›" : "";
+    const meta = (book ? [e.author, e.fmt, e.size, !e.onDevice && e.src] : [e.author]).filter(Boolean).join(" · ");
+    const line = e.onDevice ? `<em class="v-opds-meta"><span>${esc(meta)}</span><span> · ${esc(e.src)}</span></em>` : meta ? `<em>${esc(meta)}</em>` : "";
+    return `<button class="v-opds-row" data-opds-entry="${i}"><span style="width:100%"><b>${esc(e.title)}</b>${line}</span>${tail ? `<small>${tail}</small>` : ""}</button>`;
   });
-  const searchBtn = `<button class="v-ltag-btn" data-opds-search="1">${L("换个词", "Search")}</button>`;
-  const searchBar = `<div class="v-lhead-row"><b>${esc(title)}</b>${searchBtn}</div>`;
-  const body = rows.length ? `<div class="v-opds-list">${rows.join("")}</div>`
-    : `<p class="v-lhint">${L("这里没有书。换个词，或回上一层看看。", "Nothing here.")}</p>`;
-  const pg = entries.length ? `<div class="v-lbar"><span>${L(`${entries.length} 项`, `${entries.length} items`)}</span></div>` : "";
-  return `${bar()}<main class="v-page" style="position:relative">${v2Head("")}<div class="v-pane v-lib">${searchBar}${pg}${body}</div>${renderSearchKbOverlay()}</main>`;
+  const searchBar = nav === "search"
+    ? `<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
+        <button data-opds-search="1" style="flex:1;height:28px;border:1.5px solid #000;border-radius:4px;background:#fff;padding:0 10px;text-align:left;font-size:11px;font-weight:600;cursor:pointer">${esc(state.kbOpen ? state.kbText : state.libOpdsQuery) || `<span style="color:#666">${L("书名、作者或拼音首字母", "Title, author or pinyin")}</span>`}</button>
+        <button data-search-back="1" style="height:28px;border:1.5px solid #000;border-radius:4px;background:#fff;padding:0 10px;font-size:11px;font-weight:600;cursor:pointer">${L("返回", "Back")}</button>
+      </div>`
+    : "";
+  const emptyHint = nav === "search" && !(state.libOpdsQuery || "").trim()
+    ? L("在顶部输入框输入书名、作者或拼音首字母，同时搜索微信读书与所有书架来源。", "Type a title or author above to search WeRead and all shelf sources.")
+    : L("这里没有找到书。点顶部输入框换个词试试。", "Nothing found. Tap the search box above to try another word.");
+  const body = rows.length ? `<div class="v-opds-list" style="border-top:0">${rows.join("")}</div>`
+    : `<p class="v-lhint">${emptyHint}</p>`;
+  const headHtml = nav === "search" ? "" : v2Head(esc(title), entries.length ? L(`${entries.length} 项`, `${entries.length} items`) : "");
+  const sheet = detail ? `<div class="v-opds-detail-mask"><section class="v-opds-detail" role="dialog" aria-label="${L("书的详情", "Book")}">
+    <header><b>${L("书的详情", "Book")}</b><button data-lib-detail-close>${L("关闭", "Close")}</button></header>
+    ${libDetail(detail)}</section></div>` : "";
+  return `${bar()}<main class="v-page" style="position:relative">${headHtml}<div class="v-pane v-lib">${searchBar}${body}</div>${renderSearchKbOverlay()}${sheet}</main>`;
 }
+function libAddSourcePane() {
+  const mode = state.libAddMode || "inline";
+  const modeSeg = v2Fld(
+    L("添加方式", "Method"),
+    v2Seg([["inline", L("直接内联填", "Type inline")], ["qr", L("手机扫码填", "Scan QR")]], mode, "data-lib-add-mode")
+  );
+  if (mode === "qr") {
+    return `${modeSeg}
+      <div class="v-pairing" style="padding-top:4px">
+        <div class="v-pair-top">${SetupPage.qr(SetupPage.deviceUrl(), 76)}<div class="v-pair-address"><small>${L("手机扫码，或在浏览器打开", "Scan, or open in browser")}</small><code>${esc(SetupPage.deviceUrl())}</code></div></div>
+        <p class="v-tip">${L("手机与设备连接同一个 Wi-Fi，在网页里粘贴 OPDS 链接与口令，保存后书架自动同步。", "On the same Wi-Fi, paste the OPDS URL and token on your phone.")}</p>
+        <button class="v-line" data-lib-phone-sim="1">${SetupPage.isOpen() ? L("手机配置页已打开（模拟）", "Phone page open (demo)") : L("模拟：在手机上打开配置页", "Simulate opening on phone")}</button>
+      </div>`;
+  }
+  const activeField = state.kbOpen ? state.kbTarget : "";
+  const urlVal = activeField === "lib-url" ? state.kbText : (state.libDraftUrl || "");
+  const nameVal = activeField === "lib-name" ? state.kbText : (state.libDraftName || "");
+  const passVal = activeField === "lib-pass" ? state.kbText : (state.libDraftPass || "");
+  const boxStyle = (on) => `width:100%;height:28px;border:${on ? "2px" : "1.5px"} solid #000;border-radius:4px;background:#fff;padding:0 10px;text-align:left;font-size:11px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:space-between`;
+  return `${modeSeg}
+    <div class="v-fld">
+      <label>${L("服务地址（OPDS）", "OPDS URL")}</label>
+      <button data-lib-field="lib-url" style="${boxStyle(activeField === "lib-url")}">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${urlVal ? esc(urlVal) : `<span style="color:#666">https://…/opds</span>`}</span>
+      </button>
+    </div>
+    <div class="v-fld">
+      <label>${L("名称与口令（可选）", "Name & Token (Optional)")}</label>
+      <div style="display:flex;gap:6px">
+        <button data-lib-field="lib-name" style="${boxStyle(activeField === "lib-name")};flex:1">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${nameVal ? esc(nameVal) : `<span style="color:#666">${L("显示名称", "Name")}</span>`}</span>
+        </button>
+        <button data-lib-field="lib-pass" style="${boxStyle(activeField === "lib-pass")};flex:1">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${passVal ? esc(passVal) : `<span style="color:#666">${L("认证口令", "Token")}</span>`}</span>
+        </button>
+      </div>
+    </div>
+    <div class="v-two" style="margin-top:4px">
+      <button class="v-line" data-lib-add-cancel="1">${L("取消", "Cancel")}</button>
+      <button class="v-solid" data-lib-add-save="1">${L("保存来源", "Save Source")}</button>
+    </div>`;
+}
+
 function libSettingsPane() {
-  const rows = libOn().map((s) => `<div class="v-row"><span><b>${esc(s.name)}</b><em>${esc(new URL(s.url).host)}${s.auth || s.rich ? L(" · 已认证", " · Auth") : ""}</em></span>
-      <small class="v-lok">${s.rich ? L("带进度", "Syncs progress") : "OPDS"}</small><button class="v-line" data-lib-remove="${s.id}">${L("移除", "Remove")}</button></div>`).join("");
-  const add = state.libAdding
-    ? `<div class="v-fld"><label>${L("订阅链接", "Link")}</label><div class="v-inputs one"><input data-lib-url placeholder="https://…/opds"></div>
-        <div class="v-two"><button class="v-line" data-lib-add-cancel>${L("取消", "Cancel")}</button><button class="v-solid" data-lib-add-save>${L("订阅", "Subscribe")}</button></div></div>`
-    : `<div class="v-two"><button class="v-line" data-lib-phone>${L("在手机上填", "From your phone")}</button><button class="v-line" data-lib-add>${L("在这里打", "Type it here")}</button></div>
-      <p class="v-tip">${L("链接和认证口令用手机或电脑粘贴更省事：同一个 Wi-Fi 下扫码打开配置页，在「书库订阅」里填写。", "Long links and passwords are easier to paste from a phone.")}</p>`;
-  const fake = state.libs.includes("gutenberg") ? "" : `<button class="v-line dashed" data-lib-fake="gutenberg">${L("假的：再订一个古登堡（看多个书库）", "Fake: add Gutenberg")}</button>`;
-  return `${rows ? `<nav class="v-rows">${rows}</nav>` : `<div class="v-card bad">${ic("x")}<span><b>${L("还没有订阅书库", "No library yet")}</b><em>${L("订了以后，书库里的书和本机的书放在一个书架上", "Subscribed books join the shelf")}</em></span></div>`}
-    <p class="v-tip">${L("填公网 OPDS 链接与认证口令，可以订好几个。书库的书和本机的书放在一个书架上，封面角上斜贴着来自哪个书库；搜书时一起搜。", "Add OPDS links. Their books join the shelf, tagged on the corner.")}</p>
-    ${add}${fake}`;
+  if (state.libAddOpen) return libAddSourcePane();
+  const viewFld = v2Fld(
+    L("展现形式", "Display"),
+    v2Seg([["cover", L("封面", "Covers")], ["list", L("列表", "List")]], state.shelfView, "data-shelf")
+  );
+  const wrBooks = LIB_BOOKS.filter((b) => b.lib === "weread");
+  const unsyncedReading = wrBooks.filter((b) => b.status === "reading" && b.progress > 0 && state.libGot[b.id] !== true);
+  const wrRow = state.wereadLoggedIn
+    ? `<div class="v-row"><span><b>${L("微信读书", "WeRead")}</b><em>${unsyncedReading.length ? L(`已登录 · ${unsyncedReading.length} 本在读可同步`, `Signed in · ${unsyncedReading.length} to sync`) : L("已登录 · 在读书籍已同步", "Signed in · Synced")}</em></span>
+        ${unsyncedReading.length ? `<button class="v-line" data-weread-sync="1">${L("同步", "Sync")}</button>` : `<button class="v-line" data-weread-shelf="1">${L("书架", "Shelf")}</button>`}</div>`
+    : `<div class="v-row"><span><b>${L("微信读书", "WeRead")}</b><em>${L("未登录", "Not signed in")}</em></span>
+        <button class="v-line" data-weread-qr="1">${L("扫码登录", "Sign In")}</button></div>`;
+  const customRows = state.libs.filter((id) => id !== "weread").map((id) => LIB_SOURCES[id]).filter(Boolean).map((s) => {
+    const host = (() => { try { return new URL(s.url).host; } catch { return s.url; } })();
+    return `<div class="v-row"><span><b>${esc(s.name)}</b><em>${esc(host)}</em></span>
+      <button class="v-line" data-lib-remove="${s.id}">${L("移除", "Remove")}</button></div>`;
+  }).join("");
+  const addRow = `<button class="v-row" data-lib-open-add="1"><span><b>${L("+ 添加书架来源", "+ Add shelf source")}</b><em>${L("支持直接内联输入或手机扫码填写", "Type inline with keyboard or scan QR")}</em></span>${ic("go", "chev")}</button>`;
+  const qrModal = state.wereadQrOpen ? `
+    <div class="v-sheet-mask" style="position:absolute;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:flex-end;z-index:20">
+      <div style="width:100%;background:#fff;border-top:2px solid #000">
+        <div style="background:#000;color:#fff;padding:8px 14px;display:flex;justify-content:space-between;align-items:center">
+          <b>${L("微信读书扫码登录", "WeRead Sign In")}</b>
+          <button data-weread-qr-close="1" style="color:#fff;text-decoration:underline;background:none;border:0;cursor:pointer">${L("关闭", "Close")}</button>
+        </div>
+        <div style="padding:18px 16px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center">
+          <div class="qr" style="width:120px;height:120px;border:2px solid #000;border-radius:8px;display:grid;place-items:center;font-weight:700">QR</div>
+          <b style="font-size:12px">${L("请用手机微信扫码确认登录", "Scan with WeChat to sign in")}</b>
+          <span style="font-size:10px;color:#333">${L("扫码同步微信读书书架、已购书籍与阅读进度", "Sign in to sync your shelf, purchases and progress.")}</span>
+          <button class="v-line" data-weread-login-ok="1" style="margin-top:4px">${L("模拟：手机已扫码确认", "Simulate scan confirm")}</button>
+        </div>
+      </div>
+    </div>` : "";
+  return `${viewFld}<div class="v-fld"><label>${L("书架来源", "Sources")}</label><nav class="v-rows">${wrRow}${customRows}${addRow}</nav></div>${qrModal}`;
 }
 
 function libDownload(id) {
   const b = LIB_BOOKS.find((x) => x.id === id);
+  if (!b || (b.fmt === "PDF" && !b.convert)) return;
+  delete state.libError[id];
   const start = () => {
     state.libGot[id] = 0;
     const step = () => {
@@ -647,10 +802,33 @@ function libDownload(id) {
     later(`libt-${id}`, 2000, () => { delete state.libTake[id]; b.lib = "custom"; b.via = undefined; b.status = "unread"; start(); });
   } else if (b.convert) {
     state.libConvert[id] = true;
-    log(`《${b.title}》只有 MOBI：请书库转成 EPUB，转好再下。`);
+    log(b.convert === "pdf"
+      ? `《${b.title}》只有 PDF：跟随 OPDS 提供的转换链接，转成 EPUB 后按返回地址保存。`
+      : `《${b.title}》只有 MOBI：请书库转成 EPUB，转好再下。`);
     render();
-    later(`libc-${id}`, 1600, () => { delete state.libConvert[id]; b.convert = false; b.fmt = "EPUB"; b.size = "3.8 MB"; start(); });
+    later(`libc-${id}`, b.convert === "pdf" ? 2600 : 1600, () => {
+      delete state.libConvert[id];
+      if (b.noText) {
+        state.libError[id] = L("PDF 没有可提取的文字（不支持 OCR）", "PDF has no extractable text (no OCR)");
+        return render();
+      }
+      b.convert = false;
+      b.fmt = "EPUB";
+      b.size = b.id === 19 ? "180 KB" : "3.8 MB";
+      start();
+    });
   } else start();
+}
+
+function closeLibDetail() {
+  const id = state.libBook;
+  cancel(`libc-${id}`);
+  cancel(`lib-${id}`);
+  delete state.libConvert[id];
+  delete state.libError[id];
+  if (typeof state.libGot[id] === "number") delete state.libGot[id];
+  state.libBook = null;
+  render();
 }
 
 panel.addEventListener("input", (e) => {
@@ -666,6 +844,7 @@ panel.addEventListener("click", (e) => {
   if (!isV2() || blocked()) return;
   const hit = (sel) => e.target.closest(sel);
   let el;
+  if (hit("[data-lib-detail-close]")) return closeLibDetail();
   if (hit("[data-lib-clear]")) { state.libQuery = ""; return render(); }
   if ((el = hit("[data-shelf-style]"))) {
     state.shelfStyle = el.dataset.shelfStyle;
@@ -689,11 +868,72 @@ panel.addEventListener("click", (e) => {
   }
   // 书架一级「搜书」按钮与软键盘中英拼音输入
   if (hit("[data-shelf-search]") || hit("[data-opds-search]")) {
+    state.libOpds = true;
+    state.libOpdsBrowse = "search";
+    state.kbTarget = "search";
     state.kbOpen = true;
     state.kbZh = state.kbZh !== false;
     state.kbPy = "";
     state.kbCandPage = 0;
     state.kbText = state.libOpdsQuery || "";
+    flash();
+    return render();
+  }
+  if (hit("[data-lib-open-add]")) {
+    state.libAddOpen = true;
+    state.libAddMode = "inline";
+    state.libDraftUrl = state.libDraftUrl || "";
+    state.libDraftName = state.libDraftName || "";
+    state.libDraftPass = state.libDraftPass || "";
+    state.kbTarget = "lib-url";
+    state.kbOpen = true;
+    state.kbZh = false;
+    state.kbPy = "";
+    state.kbCandPage = 0;
+    state.kbText = state.libDraftUrl;
+    flash();
+    return render();
+  }
+  if ((el = hit("[data-lib-add-mode]"))) {
+    if (state.kbOpen && state.kbTarget === "lib-url") state.libDraftUrl = state.kbText;
+    if (state.kbOpen && state.kbTarget === "lib-name") state.libDraftName = state.kbText;
+    if (state.kbOpen && state.kbTarget === "lib-pass") state.libDraftPass = state.kbText;
+    state.libAddMode = el.dataset.libAddMode;
+    if (state.libAddMode === "inline") {
+      state.kbTarget = "lib-url";
+      state.kbOpen = true;
+      state.kbZh = false;
+      state.kbPy = "";
+      state.kbCandPage = 0;
+      state.kbText = state.libDraftUrl || "";
+    } else {
+      state.kbOpen = false;
+    }
+    flash();
+    return render();
+  }
+  if ((el = hit("[data-lib-field]"))) {
+    if (state.kbOpen && state.kbTarget === "lib-url") state.libDraftUrl = state.kbText;
+    if (state.kbOpen && state.kbTarget === "lib-name") state.libDraftName = state.kbText;
+    if (state.kbOpen && state.kbTarget === "lib-pass") state.libDraftPass = state.kbText;
+    const f = el.dataset.libField;
+    state.kbTarget = f;
+    state.kbOpen = true;
+    state.kbZh = f === "lib-name";
+    state.kbPy = "";
+    state.kbCandPage = 0;
+    state.kbText = f === "lib-url" ? (state.libDraftUrl || "") : f === "lib-name" ? (state.libDraftName || "") : (state.libDraftPass || "");
+    return render();
+  }
+  if (hit("[data-lib-phone-sim]")) {
+    SetupPage.open("library");
+    return render();
+  }
+  if (hit("[data-search-back]")) {
+    state.kbOpen = false;
+    state.kbPy = "";
+    state.libOpds = false;
+    state.libOpdsBrowse = null;
     flash();
     return render();
   }
@@ -712,17 +952,34 @@ panel.addEventListener("click", (e) => {
       state.kbCandPage = 0;
     } else {
       state.kbText = (state.kbText || "") + ch;
+      state.kbCandPage = 0;
     }
     return render();
   }
   if ((el = hit("[data-kb-cand]"))) {
     const idx = Number(el.dataset.kbCand);
+    const zh = state.kbZh !== false;
+    const perPage = zh ? 7 : 4;
     const cands = simGetKbCandidates();
-    const picked = cands[(state.kbCandPage || 0) * 7 + idx];
+    const picked = cands[(state.kbCandPage || 0) * perPage + idx];
     if (picked) {
-      state.kbText = (state.kbText || "") + picked;
-      state.kbPy = "";
-      state.kbAssoc = [...picked].slice(-1)[0] || "";
+      if (zh) {
+        state.kbText = (state.kbText || "") + picked;
+        state.kbPy = "";
+        state.kbAssoc = [...picked].slice(-1)[0] || "";
+      } else {
+        const cur = state.kbText || "";
+        if (picked.startsWith("http") || picked.startsWith("/") || picked.startsWith(".") || picked === ":") {
+          state.kbText = cur + picked;
+        } else {
+          const m = cur.match(/([a-zA-Z]+)$/);
+          if (m && picked.toLowerCase().startsWith(m[1].toLowerCase())) {
+            state.kbText = cur.slice(0, -m[1].length) + picked;
+          } else {
+            state.kbText = cur + picked;
+          }
+        }
+      }
       state.kbCandPage = 0;
     }
     return render();
@@ -738,6 +995,7 @@ panel.addEventListener("click", (e) => {
     } else {
       state.kbAssoc = "";
       state.kbText = [...(state.kbText || "")].slice(0, -1).join("");
+      state.kbCandPage = 0;
     }
     return render();
   }
@@ -751,6 +1009,7 @@ panel.addEventListener("click", (e) => {
       state.kbCandPage = 0;
     } else {
       state.kbText = (state.kbText || "") + " ";
+      state.kbCandPage = 0;
     }
     return render();
   }
@@ -759,6 +1018,14 @@ panel.addEventListener("click", (e) => {
       const first = (SIM_PY_DICT[state.kbPy] || "")[0] || state.kbPy;
       state.kbText = (state.kbText || "") + first;
       state.kbPy = "";
+    }
+    if (state.kbTarget && state.kbTarget.startsWith("lib-")) {
+      if (state.kbTarget === "lib-url") state.libDraftUrl = state.kbText;
+      if (state.kbTarget === "lib-name") state.libDraftName = state.kbText;
+      if (state.kbTarget === "lib-pass") state.libDraftPass = state.kbText;
+      state.kbOpen = false;
+      flash();
+      return render();
     }
     const q = (state.kbText || "").trim();
     if (!q) return;
@@ -769,9 +1036,9 @@ panel.addEventListener("click", (e) => {
     flash();
     return render();
   }
-  // 书架 → 书库配置页
-  if (hit("[data-opds]")) { state.libOpds = true; state.libOpdsBrowse = null; state.libOpdsQuery = ""; flash(); return render(); }
-  // 书库配置页内部
+  // 书架 → 全局设置（阅读与字库 → 书架设定）快捷入口
+  if (hit("[data-opds]")) return openSetting("library");
+  // 书架设定内部
   if (hit("[data-weread-qr]")) { state.wereadQrOpen = true; flash(); return render(); }
   if (hit("[data-weread-qr-close]")) { state.wereadQrOpen = false; flash(); return render(); }
   if (hit("[data-weread-login-ok]")) {
@@ -781,7 +1048,14 @@ panel.addEventListener("click", (e) => {
     flash();
     return render();
   }
-  if (hit("[data-weread-shelf]")) { state.libOpdsBrowse = "weread"; flash(); return render(); }
+  if (hit("[data-weread-sync]")) {
+    const wrBooks = LIB_BOOKS.filter((b) => b.lib === "weread" && b.status === "reading" && b.progress > 0 && state.libGot[b.id] !== true);
+    for (const b of wrBooks) state.libGot[b.id] = true;
+    toast(L(`已同步 ${wrBooks.length} 本在读书籍及进度到本地书架`, `Synced ${wrBooks.length} in-progress books to shelf`));
+    flash();
+    return render();
+  }
+  if (hit("[data-weread-shelf]")) { state.screen = "shelf"; state.libOpds = true; state.libOpdsBrowse = "weread"; flash(); return render(); }
   if ((el = hit("[data-opds-lib]"))) { state.libOpdsBrowse = "new"; flash(); return render(); }
   if ((el = hit("[data-opds-entry]"))) {
     const idx = Number(el.dataset.opdsEntry);
@@ -795,9 +1069,14 @@ panel.addEventListener("click", (e) => {
       flash();
       return render();
     }
+    if (typeof e.localIndex === "number") {
+      state.libOpds = false;
+      state.bookIndex = e.localIndex;
+      return go("book");
+    }
     if (e.files && e.files.length && e.id) {
       const b = LIB_BOOKS.find((x) => x.id === e.id);
-      if (b) { state.libOpds = false; state.libBook = b.id; flash(); return render(); }
+      if (b) { state.libBook = b.id; flash(); return render(); }
     } else if (e.nav) {
       state.libOpdsBrowse = e.nav;
       flash();
@@ -836,14 +1115,29 @@ panel.addEventListener("click", (e) => {
     return render();
   }
   if (hit("[data-lib-add]")) { state.libAdding = true; render(); const i = panel.querySelector("[data-lib-url]"); if (i) i.focus(); return; }
-  if (hit("[data-lib-add-cancel]")) { state.libAdding = false; return render(); }
+  if (hit("[data-lib-add-cancel]")) {
+    state.libAddOpen = false;
+    state.kbOpen = false;
+    flash();
+    return render();
+  }
   if (hit("[data-lib-add-save]")) {
-    const v = (panel.querySelector("[data-lib-url]") || {}).value || "";
-    state.libAdding = false;
-    if (!/^https?:\/\/\S+$/i.test(v.trim())) { toast(L("要填 http 或 https 开头的链接", "Needs an http(s) link")); return; }
+    if (state.kbOpen && state.kbTarget === "lib-url") state.libDraftUrl = state.kbText;
+    if (state.kbOpen && state.kbTarget === "lib-name") state.libDraftName = state.kbText;
+    if (state.kbOpen && state.kbTarget === "lib-pass") state.libDraftPass = state.kbText;
+    const v = (state.libDraftUrl || "").trim();
+    if (!/^https?:\/\/\S+$/i.test(v)) { toast(L("请填写 http:// 或 https:// 开头的地址", "Needs an http(s) URL")); return; }
     const id = v.includes("gutenberg") ? "gutenberg" : "custom";
+    if (id === "custom") {
+      const host = (() => { try { return new URL(v).host; } catch { return v; } })();
+      const name = (state.libDraftName || "").trim() || L("自建书库", "Custom Library");
+      LIB_SOURCES.custom = { id: "custom", name, short: name.slice(0, 2), url: v, rich: true, auth: !!(state.libDraftPass || "").trim() };
+    }
     if (!state.libs.includes(id)) state.libs.push(id);
-    toast(L(`已订阅「${LIB_SOURCES[id].short}」`, "Subscribed"));
-    return;
+    state.libAddOpen = false;
+    state.kbOpen = false;
+    toast(L(`已添加「${LIB_SOURCES[id].name}」`, "Added"));
+    flash();
+    return render();
   }
 });

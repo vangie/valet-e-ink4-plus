@@ -1058,6 +1058,10 @@ BookSession::ProgressPeek BookSession::PeekProgress(const char* book_path) {
     if (LoadPosFile(ProgressPath(book_path).c_str(), data) != PosLoadStatus::kOk) {
         return out;
     }
+    if (data.chapter < INT32_MAX && data.page < INT32_MAX) {
+        out.display_chapter = static_cast<int>(data.chapter) + 1;
+        out.display_page = static_cast<int>(data.page) + 1;
+    }
     if (data.has_pct) {
         uint32_t pct_x10 = data.pct_x10;
         if (pct_x10 > 1000) {

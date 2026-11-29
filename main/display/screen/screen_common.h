@@ -21,7 +21,7 @@ struct EpdStatusBar {
 lv_coord_t ScreenStatusBarHeight();
 
 /** @brief 创建通用状态栏 */
-EpdStatusBar ScreenCreateStatusBar(lv_obj_t* scr);
+EpdStatusBar ScreenCreateStatusBar(lv_obj_t* scr, bool show_rule = true);
 /**
  * @brief 创建统一的顶部居中提示，由调用方管理内容和生命周期
  * @note 须在 LVGL 线程或持有 UI 锁时调用

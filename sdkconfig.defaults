@@ -18,10 +18,16 @@ CONFIG_BT_NIMBLE_NVS_PERSIST=y
 
 CONFIG_LV_CONF_SKIP=y
 CONFIG_LV_COLOR_DEPTH_1=y
+# LVGL demos/examples are not used by product code and may reference disabled widgets.
+# CONFIG_LV_BUILD_EXAMPLES is not set
+# CONFIG_LV_BUILD_DEMOS is not set
 # CONFIG_LV_FONT_MONTSERRAT_28 is not set
 # 正式版省空间（2026-11-22，app 分区只剩 2 KB 时）：只编进 Warn 及以上的日志（约 104 KB），
-# 断言不带文字、错误码不带名字（约 70 KB）。测试版在 sdkconfig.devtest 里把日志和错误名放回来。
+# 断言不带文字、错误码不带名字（约 70 KB）。测试版沿用同样的日志和错误名设置。
 CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+# Log v2 stores tag/format strings once; lowers flash usage without changing
+# runtime logging policy. Devtest already uses v2 for the same reason.
+CONFIG_LOG_VERSION_2=y
 CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_SILENT=y
 # CONFIG_ESP_ERR_TO_NAME_LOOKUP is not set
 CONFIG_LV_DRAW_SW_I1_LUM_THRESHOLD=16
@@ -31,6 +37,28 @@ CONFIG_LV_USE_CLIB_SPRINTF=y
 CONFIG_LV_OS_NONE=y
 CONFIG_LV_USE_DRAW_SW=y
 CONFIG_LV_DRAW_SW_SUPPORT_I1=y
+# Disable LVGL widgets unused by the firmware; keep bar/canvas/msgbox/slider,
+# which are used by progress, QR, bookmark, and front-light controls.
+# CONFIG_LV_USE_ANIMIMG is not set
+# CONFIG_LV_USE_ARC is not set
+# CONFIG_LV_USE_ARCLABEL is not set
+# CONFIG_LV_USE_CALENDAR is not set
+# CONFIG_LV_USE_CHECKBOX is not set
+# CONFIG_LV_USE_CHART is not set
+# CONFIG_LV_USE_DROPDOWN is not set
+# CONFIG_LV_USE_IMAGEBUTTON is not set
+# CONFIG_LV_USE_LED is not set
+# CONFIG_LV_USE_LIST is not set
+# CONFIG_LV_USE_MENU is not set
+# CONFIG_LV_USE_ROLLER is not set
+# CONFIG_LV_USE_SCALE is not set
+# CONFIG_LV_USE_SPINBOX is not set
+# CONFIG_LV_USE_SPINNER is not set
+# CONFIG_LV_USE_SWITCH is not set
+# CONFIG_LV_USE_TABLE is not set
+# CONFIG_LV_USE_TABVIEW is not set
+# CONFIG_LV_USE_TILEVIEW is not set
+# CONFIG_LV_USE_WIN is not set
 # LVGL 自带的 PNG 解码（lodepng，约 27 KB）不要：esp_lv_decoder 后注册、先被问到，已经用 libpng 解 PNG；
 # 书里的插图走 reader/image_stream.cc 自己的解码。留着它永远轮不到。
 # CONFIG_LV_USE_LODEPNG is not set
@@ -80,5 +108,5 @@ CONFIG_COMPILER_CXX_RTTI=y
 # AP 文件上传和设备进度使用 WebSocket。
 CONFIG_HTTPD_WS_SUPPORT=y
 
-# WorkBuddy 设备授权二维码
+# QR codes are used for WeRead, assistant and source pairing screens.
 CONFIG_LV_USE_QRCODE=y

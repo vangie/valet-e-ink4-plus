@@ -68,11 +68,13 @@ struct Keyboard {
     lv_obj_t* keys[kKbKeysCap] = {}; // 按键对象。
     KbMode mode = KbMode::kEn; // 当前字符布局。
     bool upper = false; // 大写状态。
-    bool allow_zh = false; // 是否显示中/英切换。
+    bool allow_zh = false; // 是否显示中/英切换及顶部提示候选栏。
     bool zh_mode = false; // 当前是否为中文拼音模式。
+    bool url_hint_mode = false; // 英文模式下是否启用 URL 前缀/后缀连续补全。
     bool is_assoc = false; // 当前候选栏展示的是否为选字后的联想字。
     std::string py_buf; // 当前正在输入的拼音串。
-    std::vector<std::string> cands; // 当前匹配的候选字列表。
+    std::string ctx_text; // 当前外部输入框的文本（用于英文单词/URL 连续补全）。
+    std::vector<std::string> cands; // 当前匹配的候选字/词列表。
     int cand_page = 0; // 当前候选字页码。
     lv_obj_t* cand_bar = nullptr; // 顶部拼音与候选词栏。
     lv_obj_t* py_label = nullptr; // 拼音字母显示。
@@ -96,6 +98,8 @@ struct Keyboard {
     static void AddIcon(lv_obj_t* btn, KbAction action);
     void UpdatePinyinCandidates();
     void UpdateAssocCandidates(const std::string& last_utf8_word);
+    void UpdateEnglishCandidates();
+    int SlotsPerPage() const { return zh_mode ? kCandSlots : 4; }
     void RefreshCandBar();
     void PickCandidate(int slot);
     void ClearPinyin();
@@ -242,15 +246,91 @@ void Keyboard::UpdateAssocCandidates(const std::string& last_utf8_word) {
     }
 }
 
+void Keyboard::UpdateEnglishCandidates() {
+    cands.clear();
+    cand_page = 0;
+    is_assoc = false;
+    static const char* const kEnWords[] = {
+        "books", "book", "library", "calibre", "gutenberg", "opds", "feed", "catalog",
+        "reader", "shelf", "admin", "user", "pass", "token", "auth", "api", "www.",
+        "pride", "prejudice", "moby", "dick", "art", "war", "analects", "history",
+        "science", "fiction", "philosophy", "classic", "novel", "poetry", "english",
+        "world", "time", "life", "story", "love", "human", "nature", "future",
+    };
+    if (url_hint_mode) {
+        if (ctx_text.empty()) {
+            cands = {"https://", "http://", "books.", "opds.", "/opds", ".com", ".org", ".cn"};
+            return;
+        }
+        if (ctx_text == "https://" || ctx_text == "http://") {
+            cands = {"books.", "opds.", "library.", "www.", "gutenberg.org", "/opds", ".com", ".org"};
+            return;
+        }
+        // 提取末尾连续的字母/数字/点/横线片段
+        size_t pos = ctx_text.size();
+        while (pos > 0) {
+            const char c = ctx_text[pos - 1];
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_') {
+                --pos;
+            } else {
+                break;
+            }
+        }
+        std::string tail = ctx_text.substr(pos);
+        for (char& c : tail) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        if (!tail.empty() && tail.find('.') == std::string::npos) {
+            for (const char* w : kEnWords) {
+                if (std::strncmp(w, tail.c_str(), tail.size()) == 0 && tail != w) {
+                    cands.emplace_back(w);
+                }
+            }
+            static const char* const kSfx[] = {".com", ".org", ".cn", ".local", "/opds", ":"};
+            for (const char* s : kSfx) {
+                if (std::find(cands.begin(), cands.end(), s) == cands.end()) cands.emplace_back(s);
+            }
+        } else {
+            static const char* const kUrlSfx[] = {"/opds", ".com", ".org", ".cn", ".net", "/feed", ":"};
+            for (const char* s : kUrlSfx) {
+                const size_t slen = std::strlen(s);
+                if (ctx_text.size() < slen || ctx_text.compare(ctx_text.size() - slen, slen, s) != 0) {
+                    cands.emplace_back(s);
+                }
+            }
+        }
+        return;
+    }
+
+    // 普通英文单词前缀连打补全
+    size_t pos = ctx_text.size();
+    while (pos > 0) {
+        const char c = ctx_text[pos - 1];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) --pos;
+        else break;
+    }
+    std::string prefix = ctx_text.substr(pos);
+    for (char& c : prefix) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    if (prefix.empty()) {
+        cands = {"the", "book", "art", "history", "science", "world", "story", "novel"};
+        return;
+    }
+    for (const char* w : kEnWords) {
+        if (std::strncmp(w, prefix.c_str(), prefix.size()) == 0 && prefix != w) {
+            cands.emplace_back(w);
+        }
+    }
+}
+
 void Keyboard::RefreshCandBar() {
     if (!cand_bar) return;
-    if (!allow_zh || !zh_mode || mode != KbMode::kEn) {
+    if (!allow_zh || mode != KbMode::kEn) {
         lv_obj_add_flag(cand_bar, LV_OBJ_FLAG_HIDDEN);
         return;
     }
     lv_obj_clear_flag(cand_bar, LV_OBJ_FLAG_HIDDEN);
     if (py_label) {
-        if (!py_buf.empty()) {
+        if (!zh_mode) {
+            lv_label_set_text(py_label, "提示");
+        } else if (!py_buf.empty()) {
             lv_label_set_text(py_label, py_buf.c_str());
         } else if (is_assoc && !cands.empty()) {
             lv_label_set_text(py_label, "联想");
@@ -258,12 +338,13 @@ void Keyboard::RefreshCandBar() {
             lv_label_set_text(py_label, "拼音");
         }
     }
+    const int slots = SlotsPerPage();
     const int total = static_cast<int>(cands.size());
-    const int start = cand_page * kCandSlots;
+    const int start = cand_page * slots;
     for (int i = 0; i < kCandSlots; ++i) {
         if (!cand_btns[i]) continue;
         auto* lbl = lv_obj_get_child(cand_btns[i], 0);
-        if (start + i < total) {
+        if (i < slots && start + i < total) {
             if (lbl) lv_label_set_text(lbl, cands[static_cast<size_t>(start + i)].c_str());
             lv_obj_clear_flag(cand_btns[i], LV_OBJ_FLAG_HIDDEN);
         } else {
@@ -276,16 +357,43 @@ void Keyboard::RefreshCandBar() {
         else lv_obj_add_flag(prev_btn, LV_OBJ_FLAG_HIDDEN);
     }
     if (next_btn) {
-        if (start + kCandSlots < total) lv_obj_clear_flag(next_btn, LV_OBJ_FLAG_HIDDEN);
+        if (start + slots < total) lv_obj_clear_flag(next_btn, LV_OBJ_FLAG_HIDDEN);
         else lv_obj_add_flag(next_btn, LV_OBJ_FLAG_HIDDEN);
     }
 }
 
 void Keyboard::PickCandidate(int slot) {
-    const int idx = cand_page * kCandSlots + slot;
+    const int slots = SlotsPerPage();
+    const int idx = cand_page * slots + slot;
     if (idx < 0 || idx >= static_cast<int>(cands.size())) return;
     const std::string chosen = cands[static_cast<size_t>(idx)];
+    if (!zh_mode) {
+        // 英文提示补全：若 chosen 是以当前末尾字母前缀开头的完整单词，则只补全剩余后缀；若是 http:// 或 .com /opds 则直接追加
+        std::string to_insert = chosen;
+        if (!chosen.empty() && chosen[0] != '.' && chosen[0] != '/' && chosen[0] != ':' &&
+            chosen.rfind("http", 0) != 0) {
+            size_t pos = ctx_text.size();
+            while (pos > 0) {
+                const char c = ctx_text[pos - 1];
+                if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) --pos;
+                else break;
+            }
+            std::string prefix = ctx_text.substr(pos);
+            std::string lower_prefix = prefix;
+            for (char& c : lower_prefix) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+            if (!lower_prefix.empty() && chosen.size() >= lower_prefix.size() &&
+                std::strncmp(chosen.c_str(), lower_prefix.c_str(), lower_prefix.size()) == 0) {
+                to_insert = chosen.substr(lower_prefix.size());
+            }
+        }
+        ctx_text += to_insert;
+        UpdateEnglishCandidates();
+        RefreshCandBar();
+        if (!to_insert.empty()) callback(ScreenKeyboardEvent::kInsert, to_insert.c_str(), context);
+        return;
+    }
     py_buf.clear();
+    ctx_text += chosen;
     UpdateAssocCandidates(chosen);
     RefreshCandBar();
     callback(ScreenKeyboardEvent::kInsert, chosen.c_str(), context);
@@ -358,6 +466,15 @@ void Keyboard::Pressed(lv_event_t* e) {
                 RefreshCandBar();
             } else {
                 if (is_assoc) ClearPinyin();
+                while (!ctx_text.empty()) {
+                    const unsigned char c = static_cast<unsigned char>(ctx_text.back());
+                    ctx_text.pop_back();
+                    if ((c & 0xC0) != 0x80) break;
+                }
+                if (allow_zh && !zh_mode) {
+                    UpdateEnglishCandidates();
+                    RefreshCandBar();
+                }
                 callback(ScreenKeyboardEvent::kBackspace, "", context);
             }
             break;
@@ -368,9 +485,15 @@ void Keyboard::Pressed(lv_event_t* e) {
                 } else {
                     const std::string raw = py_buf;
                     ClearPinyin();
+                    ctx_text += raw;
                     callback(ScreenKeyboardEvent::kInsert, raw.c_str(), context);
                 }
             } else {
+                ctx_text += " ";
+                if (allow_zh && !zh_mode) {
+                    UpdateEnglishCandidates();
+                    RefreshCandBar();
+                }
                 callback(ScreenKeyboardEvent::kInsert, " ", context);
             }
             break;
@@ -383,6 +506,11 @@ void Keyboard::Pressed(lv_event_t* e) {
                         RefreshCandBar();
                     }
                 } else {
+                    ctx_text += label;
+                    if (allow_zh && !zh_mode) {
+                        UpdateEnglishCandidates();
+                        RefreshCandBar();
+                    }
                     callback(ScreenKeyboardEvent::kInsert, label, context);
                 }
             }
@@ -423,10 +551,13 @@ void Keyboard::Apply(KbAction action) {
             if (!py_buf.empty()) {
                 const std::string raw = py_buf;
                 ClearPinyin();
+                ctx_text += raw;
                 callback(ScreenKeyboardEvent::kInsert, raw.c_str(), context);
             }
             zh_mode = !zh_mode;
             upper = false;
+            if (!zh_mode) UpdateEnglishCandidates();
+            else ClearPinyin();
             Rebuild();
             break;
         case KbAction::kModeEn:
@@ -502,7 +633,7 @@ void Keyboard::Layout() {
     }
     const int w = lv_obj_get_content_width(root);
     const int h = lv_obj_get_content_height(root);
-    const bool has_bar = allow_zh && zh_mode && mode == KbMode::kEn;
+    const bool has_bar = allow_zh && mode == KbMode::kEn;
     const int top_off = has_bar ? (kCandBarH + kKbGap) : 0;
     // 4 行按键始终保持恒定高度（不因候选栏显隐而挤压按键），仅在有候选栏时整体把弹窗往上顶
     const int avail_h = h - top_off;
@@ -575,8 +706,9 @@ void Keyboard::Rebuild() {
     const lv_font_t* small_font = fontpack_lv_font_get(25, 2);
     if (small_font == nullptr) small_font = font;
 
-    // 拼音候选词栏
-    if (allow_zh && zh_mode && mode == KbMode::kEn) {
+    // 拼音 / 英文连续提示候选词栏
+    if (allow_zh && mode == KbMode::kEn) {
+        if (!zh_mode && cands.empty()) UpdateEnglishCandidates();
         cand_bar = lv_obj_create(root);
         Strip(cand_bar);
         lv_obj_set_style_bg_color(cand_bar, lv_color_white(), 0);
@@ -592,7 +724,7 @@ void Keyboard::Rebuild() {
         py_label = lv_label_create(cand_bar);
         lv_obj_set_style_text_font(py_label, small_font, 0);
         lv_obj_set_style_text_color(py_label, lv_color_black(), 0);
-        lv_obj_set_width(py_label, UiSx(96));
+        lv_obj_set_width(py_label, zh_mode ? UiSx(96) : UiSx(72));
         lv_label_set_long_mode(py_label, LV_LABEL_LONG_CLIP);
 
         for (int i = 0; i < kCandSlots; ++i) {
@@ -611,7 +743,7 @@ void Keyboard::Rebuild() {
                 kb->PickCandidate(slot);
             }, LV_EVENT_CLICKED, this);
             auto* clbl = lv_label_create(cbtn);
-            lv_obj_set_style_text_font(clbl, font, 0);
+            lv_obj_set_style_text_font(clbl, zh_mode ? font : small_font, 0);
             lv_obj_set_style_text_color(clbl, lv_color_black(), 0);
             lv_obj_center(clbl);
             lv_obj_clear_flag(clbl, LV_OBJ_FLAG_CLICKABLE);
@@ -630,7 +762,8 @@ void Keyboard::Rebuild() {
             lv_obj_add_event_cb(pbtn, [](lv_event_t* e) {
                 auto* kb = static_cast<Keyboard*>(lv_event_get_user_data(e));
                 const int d = static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(lv_event_get_target_obj(e))));
-                const int max_page = (static_cast<int>(kb->cands.size()) - 1) / kCandSlots;
+                const int slots = kb->SlotsPerPage();
+                const int max_page = (static_cast<int>(kb->cands.size()) - 1) / slots;
                 kb->cand_page = std::clamp(kb->cand_page + d, 0, std::max(0, max_page));
                 kb->RefreshCandBar();
             }, LV_EVENT_CLICKED, this);
@@ -651,9 +784,9 @@ void Keyboard::Rebuild() {
     KbKeyDesc layout[kKbKeysCap];
     Fill(layout);
 
-    // 4 行按键区域固定高度 UiSx(260)；当中文候选栏显示时，root 高度向上扩展 (kCandBarH + kKbGap)，
-    // 使 4 行按键的宽高与间距在中/英切换时完全不变，只把上方弹窗往上顶一段。
-    const bool has_bar = allow_zh && zh_mode && mode == KbMode::kEn;
+    // 4 行按键区域固定高度 UiSx(260)；当候选栏显示时，root 高度向上扩展 (kCandBarH + kKbGap)，
+    // 使 4 行按键的宽高与间距在中/英切换时完全不变。
+    const bool has_bar = allow_zh && mode == KbMode::kEn;
     lv_obj_set_height(root, UiSx(260) + (has_bar ? (kCandBarH + kKbGap) : 0));
 
     for (int i = 0; i < nkeys; ++i) {
@@ -688,6 +821,11 @@ void Keyboard::Rebuild() {
             lv_obj_add_event_cb(btn, [](lv_event_t* e) {
                 auto* kb = static_cast<Keyboard*>(lv_event_get_user_data(e));
                 kb->ClearPinyin();
+                kb->ctx_text.clear();
+                if (kb->allow_zh && !kb->zh_mode) {
+                    kb->UpdateEnglishCandidates();
+                    kb->RefreshCandBar();
+                }
                 kb->callback(ScreenKeyboardEvent::kClear, "", kb->context);
             }, LV_EVENT_LONG_PRESSED, this);
         }
@@ -848,13 +986,34 @@ void ScreenKeyboardEnableChinese(lv_obj_t* root, bool default_zh) {
     kb->py_buf.clear();
     kb->cands.clear();
     kb->cand_page = 0;
+    if (!default_zh) kb->UpdateEnglishCandidates();
     kb->Rebuild();
+}
+
+void ScreenKeyboardSetUrlHintMode(lv_obj_t* root, bool url_mode) {
+    if (root == nullptr) return;
+    auto* kb = static_cast<Keyboard*>(lv_obj_get_user_data(root));
+    kb->url_hint_mode = url_mode;
+    if (kb->allow_zh && !kb->zh_mode) {
+        kb->UpdateEnglishCandidates();
+        kb->RefreshCandBar();
+    }
+}
+
+void ScreenKeyboardSetContextText(lv_obj_t* root, const char* current_text) {
+    if (root == nullptr) return;
+    auto* kb = static_cast<Keyboard*>(lv_obj_get_user_data(root));
+    kb->ctx_text = current_text ? current_text : "";
+    if (kb->allow_zh && !kb->zh_mode) {
+        kb->UpdateEnglishCandidates();
+        kb->RefreshCandBar();
+    }
 }
 
 bool ScreenKeyboardHasCandidateBar(lv_obj_t* root) {
     if (root == nullptr) return false;
     auto* kb = static_cast<Keyboard*>(lv_obj_get_user_data(root));
-    return kb != nullptr && kb->allow_zh && kb->zh_mode && kb->mode == KbMode::kEn;
+    return kb != nullptr && kb->allow_zh && kb->mode == KbMode::kEn;
 }
 
 void ScreenKeyboardShowSymbols(lv_obj_t* root) {

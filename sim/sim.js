@@ -181,6 +181,14 @@ if (urlParams.get("list")) state.shelfListStyle = urlParams.get("list");
 if (urlParams.get("style")) state.shelfStyle = urlParams.get("style");
 if (urlParams.get("prog")) state.shelfProg = urlParams.get("prog");
 if (urlParams.get("tpl")) state.coverTpl = urlParams.get("tpl");
+if (urlParams.get("recent")) state.recentCount = Number(urlParams.get("recent"));
+if (urlParams.get("demo") === "pdf") {
+  state.screen = "shelf";
+  state.libs.push("custom", "gutenberg");
+  state.libOpds = true;
+  state.libOpdsBrowse = "search";
+  state.libOpdsQuery = "pdf";
+}
 renderAbout();
 render();
 

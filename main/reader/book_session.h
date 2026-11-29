@@ -217,6 +217,8 @@ public:
         int progress_x10 = -1;       // -1=无有效百分比
         uint32_t reading_seconds = 0;
         uint32_t daily_seconds = 0;  // 已按「是否今日」过滤
+        int display_chapter = 0;
+        int display_page = 0;
     };
     static ProgressPeek PeekProgress(const char* book_path);
 

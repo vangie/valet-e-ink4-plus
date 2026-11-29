@@ -7,12 +7,12 @@
 # "@DEV" commands on the USB console: screenshots and injected input.
 CONFIG_VALET_DEV_LINK=y
 
-# Keep Info logs and error names on the desk (release drops them to save ~110 KB).
-# CONFIG_LOG_DEFAULT_LEVEL_WARN is not set
-CONFIG_LOG_DEFAULT_LEVEL_INFO=y
-CONFIG_ESP_ERR_TO_NAME_LOOKUP=y
+# Match release log level to keep debug tooling from consuming the remaining app partition.
+CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+# CONFIG_LOG_DEFAULT_LEVEL_INFO is not set
+# Match release error formatting; keep the dev image inside the OTA partition.
+# CONFIG_ESP_ERR_TO_NAME_LOOKUP is not set
 
-# Log v2 stores tags and formats once: keeps the test image inside the 5 MB app
-# partition with Info logs on (release keeps v1 at Warn level).
+# Use the same compact log format as release.
 # CONFIG_LOG_VERSION_1 is not set
 CONFIG_LOG_VERSION_2=y

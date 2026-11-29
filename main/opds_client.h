@@ -30,6 +30,7 @@ struct Entry {
     std::string cover;    // 封面绝对地址（可能为空）
     std::string thumbnail;// 缩略图绝对地址（可能为空）
     std::string nav;      // 没有下载格式时：点进去的下一级目录（绝对地址）
+    std::string conversion_url; // 服务端格式转换接口（绝对地址）
     std::string library;  // 来自哪个书库（订了多个时列表里标出来）
     bool wish = false;    // 服务端「想读」（通过 /api/u/<key>/books?status=wish 时填）
     float progress = 0;  // 服务端进度 0–1（书单里带回来的；打开时用 pull 再刷新）
@@ -48,6 +49,7 @@ struct Feed {
 
 /** @brief 把 feed 里的相对地址补成绝对地址；base 是这次请求的地址 */
 std::string ResolveUrl(const std::string& base, const std::string& href);
+bool SameHttpOrigin(const std::string& left, const std::string& right);
 /** @brief 解析一页 feed；xml 不合法或不是 feed 时返回 false，feed 里能解析多少算多少 */
 bool ParseFeed(const std::string& xml, const std::string& base, Feed& out);
 /** @brief 用搜索词填搜索模板；模板为空或词为空时返回空串 */

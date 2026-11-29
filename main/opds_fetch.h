@@ -5,6 +5,8 @@
 
 #include "opds_client.h"
 
+struct DownloadGate;
+
 namespace valet::opds {
 
 struct FetchResult {
@@ -14,6 +16,9 @@ struct FetchResult {
     bool truncated = false; // 太大，只收了前 kMaxFeedBytes
     std::string error;    // 失败原因（已本地化，可直接显示）
 };
+
+/** @brief Ask a rich OPDS source to convert its PDF to EPUB, then return the EPUB URL. */
+bool ConvertPdfToEpub(const std::string& conversion_url, Acquisition& epub, std::string& error, DownloadGate& gate);
 
 /** @brief 拉一页 feed；超过 kMaxFeedBytes 只留前面的（truncated），超时算失败 */
 FetchResult FetchFeed(const std::string& url, int timeout_ms = 15000);

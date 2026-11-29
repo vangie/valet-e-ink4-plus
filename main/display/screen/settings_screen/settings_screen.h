@@ -14,6 +14,8 @@ public:
     static lv_obj_t* CreateAssistant();
     /** @brief 创建设置→翻页器子页入口 */
     static lv_obj_t* CreatePager();
+    /** @brief 创建设置→书架设定子页入口（书架右上角「设定」快捷进入，返回时直回书架） */
+    static lv_obj_t* CreateShelf();
     /** @brief 创建设置→蓝牙子页入口 */
     static lv_obj_t* CreateBluetooth();
     /** @brief 设置 → 设备 → 存储与 U 盘 (where coming back from Transfer lands) */

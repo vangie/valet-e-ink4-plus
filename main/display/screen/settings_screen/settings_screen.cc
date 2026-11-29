@@ -18,6 +18,7 @@
 #include "settings_network_tab.h"
 #include "settings_power_tab.h"
 #include "settings_proxy_page.h"
+#include "settings_shelf_page.h"
 #include "settings_storage_page.h"
 #include "sdkconfig.h"
 #include "settings_charging_tab.h"
@@ -136,13 +137,16 @@ struct SettingsShellUi {
     lv_obj_t* heading = nullptr;
     int group = -1;
     bool direct = false; // the open page is the whole group, with no list in between
+    bool direct_exit = false; // opened via shortcut from another screen (e.g. Shelf -> [设定]); back exits Settings directly
     bool proxy = false;  // the proxy page (网络 → 代理) is showing
+    bool shelf = false;  // the shelf settings page (阅读与字库 → 书架设定) is showing
 };
 
 static SettingsShellUi s_ui;
 static lv_obj_t* s_status_battery = nullptr; // the status bar's battery text, kept current by the display
 static SettingsTab s_pending_tab = SettingsTab::kNetwork;
 static bool s_open_overview = true;
+static bool s_open_shelf_direct = false;
 static lv_obj_t* s_settings_scr = nullptr;
 static uint32_t s_settings_generation = 0;
 
@@ -559,7 +563,9 @@ static void AddTab(SettingsTab tab, const char* detail = nullptr) {
 static void ClearContent() {
     TearDownActiveTab();
     if (s_ui.proxy) { SettingsProxyPage_Reset(); s_ui.proxy = false; }
+    if (s_ui.shelf) { SettingsShelfPage_Reset(); s_ui.shelf = false; }
     s_ui.direct = false;
+    s_ui.direct_exit = false;
     // 分组列表自身也有控件（不归旧页签生命周期管理）。
     lv_obj_clean(s_ui.content_page);
     lv_obj_set_style_pad_row(s_ui.content_page, 0, 0);
@@ -621,6 +627,21 @@ static void ShowProxy() {
     s_ui.proxy = true;
     lv_label_set_text(s_ui.heading, Text("代理", "Proxy"));
     SettingsProxyPage_Build(s_ui.content_page);
+}
+static void ShowShelf(bool from_shortcut = false) {
+    ClearContent();
+    s_ui.group = 3;
+    s_ui.shelf = true;
+    s_ui.direct_exit = from_shortcut;
+    SettingsShelfPage_SetHeadingLabel(s_ui.heading);
+    lv_label_set_text(s_ui.heading, SettingsShelfPage_Title());
+    SettingsShelfPage_Build(s_ui.content_page);
+    if (from_shortcut) {
+        VkKey_SetScreenFactory(kScreenId, SettingsScreen::CreateShelf);
+    }
+}
+static void OpenShelfRow(lv_event_t*) {
+    ShowShelf(false);
 }
 void SettingsScreen_OpenProxy() {
     if (s_settings_scr && s_ui.content_page) ShowProxy();
@@ -725,6 +746,8 @@ static void ShowGroup(int group) {
                 "字号、字体、边距、行距在正文里点屏幕中间改，改了当场能看到。",
                 "Font, size, margins and spacing are changed from the reading card, where you can see the result."));
             SettingsValetGap(s_ui.content_page, 20);
+            const std::string shelf_sum = SettingsShelfPage_Summary();
+            AddRow(Text("书架设定", "Shelf & sources"), shelf_sum.c_str(), OpenShelfRow, 0);
             AddRow(Text("打开阅读", "Open reading"), Text("回到书架或上次读的书", "Shelf or the last book"), OpenReading, 0);
             AddTab(SettingsTab::kPager, Text("正文里加 / 减音量键也能翻页", "Volume keys also turn pages"));
             break;
@@ -820,6 +843,12 @@ static void ShowOverview() {
 static bool NavigateUp() {
     // The proxy page: first out of its text editor, then back to the network page.
     if (s_ui.proxy) { if (!SettingsProxyPage_CloseEditor()) ShowGroup(1); return true; }
+    if (s_ui.shelf) {
+        if (SettingsShelfPage_NavigateUp()) return true;
+        if (s_ui.direct_exit) return false; // 书架快捷入口进来的，直接退回书架
+        ShowGroup(3);
+        return true;
+    }
     // A page opened directly from the overview goes back to the overview.
     if (s_ui.content_built && s_ui.direct) { ShowOverview(); return true; }
     if (s_ui.content_built) { ShowGroup(s_ui.group < 0 ? 5 : s_ui.group); return true; }
@@ -839,6 +868,7 @@ static void OnScreenDeleted(lv_event_t* e) {
     SettingsLogUpload_Teardown();
     TearDownActiveTab();
     if (s_ui.proxy) SettingsProxyPage_Reset();
+    if (s_ui.shelf) SettingsShelfPage_Reset();
     s_ui = {};
     s_settings_scr = nullptr;
     s_status_battery = nullptr;
@@ -881,6 +911,7 @@ static lv_obj_t* CreateInternal() {
         SettingsLogUpload_Teardown();
         TearDownActiveTab();
         if (s_ui.proxy) SettingsProxyPage_Reset();
+        if (s_ui.shelf) SettingsShelfPage_Reset();
     }
     s_ui = {};
 
@@ -959,7 +990,10 @@ static lv_obj_t* CreateInternal() {
     keys.on_key = OnSettingsKey;
     keys.on_key_long_press = OnSettingsLongKey;
     VkKey_AttachScreen(scr, kScreenId, keys);
-    if (s_open_overview) ShowOverview();
+    if (s_open_shelf_direct) {
+        s_open_shelf_direct = false;
+        ShowShelf(true);
+    } else if (s_open_overview) ShowOverview();
     else {
         s_ui.group = open_tab == SettingsTab::kConversation ? 0 : open_tab == SettingsTab::kNetwork ? 1 :
             open_tab == SettingsTab::kPager ? 3 : open_tab == SettingsTab::kBluetooth ? 4 : 5;
@@ -1002,6 +1036,12 @@ lv_obj_t* SettingsScreen::CreateProxy() {
 lv_obj_t* SettingsScreen::CreatePager() {
     s_open_overview = false;
     s_pending_tab = SettingsTab::kPager;
+    return CreateInternal();
+}
+
+lv_obj_t* SettingsScreen::CreateShelf() {
+    s_open_overview = false;
+    s_open_shelf_direct = true;
     return CreateInternal();
 }
 
