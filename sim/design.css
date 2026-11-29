@@ -417,7 +417,7 @@ div.v-row { box-sizing: border-box; }
 .v-rh-shelf { flex: none; margin: 6px 12px 0; height: 33px; padding: 0 10px; border: 0; background: var(--ink); color: var(--paper); display: flex; align-items: center; gap: 8px; text-align: left; }
 .v-rh-shelf .ic { width: 14px; height: 14px; }
 .v-rh-shelf b { font-size: 12px; font-weight: 600; }
-.v-rh-shelf span { flex: 1; font-size: 9px; opacity: .8; }
+.v-rh-shelf span { flex: 1; font-size: 9px; opacity: .8; text-align: right; }
 .v-rh-shelf .chev { width: 9px; height: 9px; }
 .panel.v2 .seg { border: 1.2px solid var(--ink); }
 .panel.v2 .seg.pill { border-radius: 0; align-self: stretch; }

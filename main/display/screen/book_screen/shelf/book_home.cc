@@ -490,10 +490,13 @@ void BuildShelfLink(lv_obj_t* button, lv_coord_t width, const lv_font_t* strong,
     const auto white = lv_color_white();
     const char* title = Lang::Strings::BOOK_HOME_SHELF;
     lv_obj_align(Label(button, title, strong, white), LV_ALIGN_LEFT_MID, title_x, 0);
+    // 小字靠右，贴着右边的箭头
     const lv_coord_t hint_x = title_x + Book_MeasureTextWidth(strong, title) + UiSx(15);
+    const lv_coord_t hint_right = inset + UiSx(16) + UiSx(12);
     auto* hint = Label(button, Lang::Strings::BOOK_HOME_SHELF_HINT, small, white);
-    SingleLine(hint, width - hint_x - inset - UiSx(24));
-    lv_obj_align(hint, LV_ALIGN_LEFT_MID, hint_x, 0);
+    SingleLine(hint, width - hint_x - hint_right);
+    lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_align(hint, LV_ALIGN_RIGHT_MID, -hint_right, 0);
 
     auto* chevron = Box(button, UiSx(16), UiSx(18));
     lv_obj_align(chevron, LV_ALIGN_RIGHT_MID, -inset, 0);
