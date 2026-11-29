@@ -81,6 +81,8 @@ extern const char* TTF_BACK_TO_LIST;
 extern const char* BOOK_VIEW_COVER;
 extern const char* BOOK_VIEW_LIST;
 extern const char* BOOK_WEEK_READING;
+extern const char* BOOK_HOME_SHELF;
+extern const char* BOOK_HOME_SHELF_HINT;
 extern const char* BOOK_MINUTES_FMT;
 extern const char* BOOK_WEEK_MON;
 extern const char* BOOK_WEEK_TUE;

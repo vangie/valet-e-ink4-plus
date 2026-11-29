@@ -221,7 +221,9 @@
     X(TTF_BACK_TO_LIST, "返回导入列表", "Back to imports") \
     X(BOOK_VIEW_COVER, "封面", "Covers") \
     X(BOOK_VIEW_LIST, "列表", "List") \
-    X(BOOK_WEEK_READING, "本周阅读", "This week") \
+    X(BOOK_WEEK_READING, "本周", "This week") \
+    X(BOOK_HOME_SHELF, "书架", "Shelf") \
+    X(BOOK_HOME_SHELF_HINT, "全部的书", "All books") \
     X(BOOK_MINUTES_FMT, "%.1f 分钟", "%.1f min") \
     X(BOOK_WEEK_MON, "一", "M") \
     X(BOOK_WEEK_TUE, "二", "T") \

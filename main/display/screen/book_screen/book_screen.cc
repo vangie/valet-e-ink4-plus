@@ -1,5 +1,6 @@
 #include "book_screen/book_screen.h"
 #include "book_screen/book_screen_priv.h"
+#include "book_screen/cover/book_cover_loader.h"
 #include "book_screen/shelf/book_bookshelf.h"
 #include "book_screen/book_font_runtime.h"
 #include "book_screen/book_geom.h"
@@ -17,6 +18,7 @@
 #include "book_screen/settings/book_font_multi.h"
 
 #include <lvgl.h>
+#include <algorithm>
 #include <atomic>
 #include <string>
 
@@ -27,9 +29,13 @@
 #include "reader/book_home_snapshot.h"
 #include "book_screen/shelf/book_shelf_ops.h"
 #include "reader/book_progress_cache.h"
+#include "reader/list_thumbnail_cache.h"
+#include <sys/stat.h>
 #include "sd_access.h"
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <freertos/idf_additions.h>
+#include <esp_heap_caps.h>
 #include <new>
 #include <esp_log.h>
 #include "application.h"
@@ -38,6 +44,7 @@
 #include <unistd.h>
 #include <cerrno>
 #include "screen_common.h"
+#include "settings_screen/settings_common.h"
 #include "vk_key_handler.h"
 
 ScreenPaintCoalesce s_reader_paint{};
@@ -56,7 +63,12 @@ static std::atomic<unsigned> s_recent_generation{0};
 struct RecentProgressWork {
     unsigned generation = 0; // 阅读首页代次
     lv_obj_t* screen = nullptr; // 仅在 UI 回调中比较，不由后台访问
-    std::vector<std::string> paths; // 最多两本可见最近阅读
+    std::vector<std::string> paths;
+    std::vector<std::pair<std::string, std::string>> meta; // 每本书 OPF/ebook 里的书名、作者（空 = 没读到）
+    int cover_w = 0, cover_h = 0;      // 最上面那本封面的尺寸（UI 线程排版时定的）
+    reader::RasterImage top_cover;     // 最上面那本的原书封面；空 = 没有封面
+    std::vector<std::string> missing;  // 文件已经不在了（比如在电脑上删了），要从最近阅读里去掉
+    bool top_checked = false;
 };
 
 static void LoadRecentProgress(void* arg) {
@@ -68,18 +80,78 @@ static void LoadRecentProgress(void* arg) {
                 if (work->generation != s_recent_generation.load() || sd_access::IsQuiescing()) break;
                 reader::book_progress_cache::Upsert(path.c_str(), reader::BookSession::PeekProgress(path.c_str()));
             }
+            // 最近阅读的书脊要写书名和作者：首页只知道文件名，这里补读元数据。
+            for (const auto& path : work->paths) {
+                if (work->generation != s_recent_generation.load() || sd_access::IsQuiescing()) break;
+                struct stat exists{};
+                if (stat(path.c_str(), &exists) != 0 && errno == ENOENT) {
+                    work->missing.push_back(path);
+                    work->meta.emplace_back();
+                    continue;
+                }
+                reader::BookInfo info;
+                info.path = path;
+                info.format = reader::DetectFormatByPath(path.c_str());
+                BookCoverLoader_PeekBookMetadata(info);
+                work->meta.emplace_back(std::move(info.title), std::move(info.author));
+            }
+            // 最上面那本（最近读的）：有原书封面就用封面，没有就和别的书一样画成线装书。
+            if (!work->paths.empty() && std::find(work->missing.begin(), work->missing.end(), work->paths[0]) == work->missing.end() &&
+                work->cover_w > 0 && work->cover_h > 0 &&
+                work->generation == s_recent_generation.load() && !sd_access::IsQuiescing()) {
+                reader::BookInfo info;
+                info.path = work->paths[0];
+                info.format = reader::DetectFormatByPath(info.path.c_str());
+                struct stat status{};
+                if (stat(info.path.c_str(), &status) == 0) {
+                    info.file_size = status.st_size;
+                    info.mtime = status.st_mtime;
+                    if (!reader::GetListThumbnail(info.path.c_str(), work->cover_w, work->cover_h, info.file_size,
+                                                  info.mtime, work->top_cover) || work->top_cover.empty()) {
+                        work->top_cover.Reset();
+                        if (BookCoverLoader_LoadBookDetailCover(info, work->cover_w, work->cover_h, work->top_cover) &&
+                            !work->top_cover.empty()) {
+                            reader::CacheListThumbnail(info.path.c_str(), work->cover_w, work->cover_h, info.file_size,
+                                                       info.mtime, work->top_cover);
+                        } else {
+                            work->top_cover.Reset();
+                        }
+                    }
+                    work->top_checked = true;
+                }
+            }
         }
     }
     if (!ScreenLvAsync([](void* arg) {
         auto* work = static_cast<RecentProgressWork*>(arg);
         if (work->generation == s_recent_generation.load() && Book_State().shelf.list_scr == work->screen &&
-            lv_screen_active() == work->screen) RenderReadingHome();
+            lv_screen_active() == work->screen) {
+            auto& books = Book_State().shelf.books;
+            for (const auto& gone : work->missing) {
+                reader::book_home_snapshot::RemoveBook(gone.c_str());
+                books.erase(std::remove_if(books.begin(), books.end(),
+                                           [&](const reader::BookInfo& b) { return b.path == gone; }),
+                            books.end());
+            }
+            for (size_t i = 0; i < work->meta.size() && i < work->paths.size(); ++i) {
+                for (auto& book : books) {
+                    if (book.path != work->paths[i]) continue;
+                    // 书名照旧用文件名（有的书 OPF 里的书名带下载编号）；只补作者。
+                    if (!work->meta[i].second.empty()) book.author = work->meta[i].second;
+                }
+            }
+            if (work->top_checked && !work->paths.empty()) {
+                const bool has = !work->top_cover.empty();
+                ReadingHome_SetTopCover(work->paths[0], std::move(work->top_cover), has);
+            }
+            RenderReadingHome();
+        }
         delete work;
     }, work)) {
         ESP_LOGW("BookHome", "recent progress UI delivery unavailable");
         delete work;
     }
-    vTaskDelete(nullptr);
+    vTaskDeleteWithCaps(nullptr);
 }
 
 static std::string s_boot_resume_path;
@@ -143,7 +215,7 @@ static lv_obj_t* CreateBookHome(bool continue_latest, const std::string& resume_
         },
         LV_EVENT_DELETE, nullptr);
 
-    EpdStatusBar status = ScreenCreateStatusBar(scr);
+    EpdStatusBar status = ScreenCreateStatusBar(scr, false);
     st.reader.status_label = status.status_label;
     if (status.notification_label) {
         lv_obj_add_flag(status.notification_label, LV_OBJ_FLAG_HIDDEN);
@@ -156,23 +228,22 @@ static lv_obj_t* CreateBookHome(bool continue_latest, const std::string& resume_
     lv_obj_set_size(body, LV_HOR_RES, body_h);
     lv_obj_align(body, LV_ALIGN_TOP_MID, 0, status.height);
     lv_obj_set_style_bg_opa(body, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_pad_left(body, kListPad, 0);
-    lv_obj_set_style_pad_right(body, kListPad, 0);
-    lv_obj_set_style_pad_top(body, kListPad, 0);
+    lv_obj_set_style_pad_top(body, 0, 0);
     lv_obj_set_style_pad_bottom(body, kListPad + kHomeBottomPad, 0);
     lv_obj_set_flex_flow(body, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(body, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(body, kHomeGap, 0);
+    lv_obj_set_style_pad_row(body, UiSy(20), 0);
     Book_DisableScroll(body);
     lv_obj_clear_flag(body, LV_OBJ_FLAG_CLICKABLE);
+
+    auto* heading = SettingsValetHeader(body, Lang::Strings::HOME_APP_BOOK,
+                                       [](lv_event_t*) { ScreenNavigateBack(); });
+    lv_obj_clear_flag(lv_obj_get_parent(heading), LV_OBJ_FLAG_CLICKABLE);
 
     lv_obj_t* list_body = lv_obj_create(body);
     lv_obj_remove_style_all(list_body);
     lv_obj_set_width(list_body, Book_ContentWidth());
     lv_obj_set_flex_grow(list_body, 1);
-    lv_obj_set_flex_flow(list_body, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(list_body, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(list_body, 0, 0);
     Book_DisableScroll(list_body);
     st.shelf.list_body = list_body;
     st.shelf.list_footer = nullptr;
@@ -194,7 +265,6 @@ static lv_obj_t* CreateBookHome(bool continue_latest, const std::string& resume_
         info.title = reader::TitleFromPath(path.c_str());
         info.format = reader::DetectFormatByPath(path.c_str());
         st.shelf.books.push_back(std::move(info));
-        if (st.shelf.books.size() >= reader::book_home_snapshot::kRecentDisplayMax) break;
     }
     RenderReadingHome();
     if (!st.shelf.books.empty()) {
@@ -202,9 +272,11 @@ static lv_obj_t* CreateBookHome(bool continue_latest, const std::string& resume_
         if (work) {
             work->screen = scr;
             work->generation = s_recent_generation.load();
+            ReadingHome_TopCoverSize(work->cover_w, work->cover_h);
             for (const auto& info : st.shelf.books) work->paths.push_back(info.path);
-            if (xTaskCreatePinnedToCore(LoadRecentProgress, "recent_progress", 6144, work,
-                    tskIDLE_PRIORITY + 1, nullptr, 0) != pdPASS) {
+            // 开 EPUB 读元数据要大栈；放 PSRAM（只读 SD，不碰 Flash），和书架的 list_cover 一样。
+            if (xTaskCreatePinnedToCoreWithCaps(LoadRecentProgress, "recent_progress", 16 * 1024, work,
+                    tskIDLE_PRIORITY + 1, nullptr, 0, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
                 delete work;
                 ESP_LOGE("BookHome", "recent progress task creation failed");
             }

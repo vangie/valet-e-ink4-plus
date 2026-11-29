@@ -73,48 +73,30 @@ HomeStats CollectHomeStats(const std::vector<reader::BookInfo>& books) {
         return out;
     }
 
-    int recent_n = 0;
-    auto push_recent = [&](int idx) {
-        if (idx < 0 || recent_n >= 2) {
-            return;
-        }
-        for (int k = 0; k < recent_n; ++k) {
-            if (out.recent_indices[k] == idx) {
-                return;
-            }
-        }
-        out.recent_indices[recent_n++] = idx;
-    };
-
     for (const std::string& path : recent_abs) {
-        int found = -1;
-        for (int i = 0; i < static_cast<int>(books.size()); ++i) {
-            if (books[static_cast<size_t>(i)].path == path) {
-                found = i;
+        for (size_t index = 0; index < books.size(); ++index) {
+            if (books[index].path == path) {
+                out.recent_indices[out.recent_count++] = static_cast<int>(index);
                 break;
             }
         }
-        if (found < 0) {
-            continue;
-        }
-        push_recent(found);
-        if (recent_n >= 2) {
+        if (out.recent_count == reader::book_home_snapshot::kRecentMax) {
             break;
         }
     }
 
-    if (recent_n <= 0) {
+    if (out.recent_count == 0) {
         return out;
     }
 
-    out.has_recent = true;
     out.continue_index = out.recent_indices[0];
     {
         reader::BookSession::ProgressPeek peek;
         const char* path = books[static_cast<size_t>(out.continue_index)].path.c_str();
         reader::book_progress_cache::TryGet(path, peek);
-        out.continue_seconds = peek.reading_seconds;
         out.continue_progress_x10 = peek.progress_x10;
+        out.continue_chapter = peek.display_chapter;
+        out.continue_page = peek.display_page;
     }
     return out;
 }

@@ -332,9 +332,10 @@ div.v-row { box-sizing: border-box; }
 .v-inputs { display: grid; grid-template-columns: 1fr 58px; gap: 6px; }
 .v-inputs label { display: flex; flex-direction: column; gap: 5px; font-size: 9px; color: var(--g1); }
 .v-inputs input { min-width: 0; width: 100%; height: 26px; box-sizing: border-box; padding: 0 6px; border: 1.2px solid var(--ink); border-radius: 0; background: none; color: var(--ink); font: 9px "SF Mono", Menlo, monospace; outline: none; }
-.v-line { flex: none; height: 28px; padding: 0 10px; border: 1.2px solid var(--ink); background: none; font-size: 10.8px; }
+.v-line { flex: none; height: 28px; box-sizing: border-box; padding: 0 10px; border: 1.2px solid var(--ink); background: none; font-size: 10.8px; }
 .v-line.dashed { border-style: dashed; font-size: 9px; }
-.v-two { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.v-two { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-items: center; }
+.v-two > .v-solid { height: 28px; box-sizing: border-box; border: 1.2px solid var(--ink); }
 .v-step { height: 28px; border: 1.2px solid var(--ink); display: flex; align-items: stretch; }
 .v-step button { width: 48px; border: 0; background: none; font-size: 10.8px; }
 .v-step b { flex: 1; border-left: 1px solid var(--ink); border-right: 1px solid var(--ink); display: grid; place-items: center; font: 600 12.6px "Avenir Next", sans-serif; }
@@ -356,15 +357,15 @@ div.v-row { box-sizing: border-box; }
 
 /* 阅读首页：一屏放完，不滚动。进度条、本周、最近、书架。 */
 .v-readhome { padding-bottom: 8px; }
-.v-rh-now { flex: none; margin: 10px 12px 0; height: 64px; padding: 0 10px 0 8px; border: 1.2px solid var(--ink); background: none; display: flex; align-items: center; gap: 10px; text-align: left; }
+.v-rh-now { flex: none; margin: 10px 12px 0; height: 57px; padding: 0 10px 0 8px; border: 1.2px solid var(--ink); background: none; display: flex; align-items: center; gap: 10px; text-align: left; }
 .rh-cover { box-sizing: border-box; border: 1px solid var(--ink); border-left-width: 3px; background: var(--paper); color: var(--ink); display: flex; align-items: center; justify-content: center; text-align: center; font: 600 11px/1.3 "Songti SC", "Source Han Serif SC", serif; }
-.v-rh-now .rh-cover { flex: none; width: 36px; height: 50px; }
+.v-rh-now .rh-cover { flex: none; width: 32px; height: 44px; }
 .v-rh-now > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .v-rh-now b { font-size: 13px; font-weight: 600; }
 .v-rh-now em { font-style: normal; font-size: 9px; color: var(--g1); }
 .v-rh-now .v-track { width: 100%; }
 .v-rh-pct { flex: none; font: 600 16px/1 "Avenir Next", sans-serif; }
-.v-rh-week { flex: none; margin: 10px 12px 0; display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto; column-gap: 10px; height: 52px; }
+.v-rh-week { flex: none; margin: 6px 12px 0; display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto; column-gap: 10px; height: 40px; }
 .v-rh-week > div:first-child { grid-row: 1 / 3; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
 .v-rh-week b { font-size: 11px; font-weight: 600; }
 .v-rh-week span { font-size: 9px; color: var(--g1); }
@@ -373,16 +374,47 @@ div.v-row { box-sizing: border-box; }
 .v-rh-chart i.on { background: var(--ink); }
 .v-rh-days { display: flex; }
 .v-rh-days span { flex: 1; text-align: center; font-size: 8px; color: var(--g1); }
-.v-rh-stats { flex: none; margin: 8px 12px 0; display: grid; grid-template-columns: 1fr 1fr 1fr; text-align: center; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
-.v-rh-stats div { padding: 6px 0; border-left: 1px solid var(--ink); }
+.v-rh-stats { flex: none; margin: 5px 12px 0; display: grid; grid-template-columns: 1fr 1fr 1fr; text-align: center; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.v-rh-stats div { padding: 4px 0; border-left: 1px solid var(--ink); }
 .v-rh-stats div:first-child { border-left: 0; }
 .v-rh-stats b { display: block; font-size: 13px; }
 .v-rh-stats span { font-size: 8px; color: var(--g1); }
-.v-rh-h { flex: none; margin: 8px 12px 4px; font-size: 10px; font-weight: 600; }
-.v-rh-recent { flex: 1; min-height: 0; margin: 0 12px; display: flex; gap: 8px; }
-.v-rh-recent .rh-cover { flex: 1; height: auto; width: auto; font-size: 14px; }
-.v-rh-recent .rh-cover.empty { font: 10px "PingFang SC", sans-serif; font-weight: 400; color: var(--g1); background: none; border-style: dashed; border-left-width: 1px; }
-.v-rh-shelf { flex: none; margin: 8px 12px 0; height: 36px; padding: 0 10px; border: 0; background: var(--ink); color: var(--paper); display: flex; align-items: center; gap: 8px; text-align: left; }
+.v-rh-h { flex: none; margin: 6px 12px 4px; font-size: 10px; font-weight: 600; }
+.v-rh-recent { flex: 1; min-height: 0; margin: 0 12px; container-type: size; position: relative; }
+.v-rh-recent.is-empty { display: grid; place-items: center; border: 1px dashed var(--ink); }
+.v-rh-recent.is-empty p { margin: 0; font-size: 10px; color: var(--g1); }
+/* 书少就居中，书多就从左边摆满。封面 2:3、高度占满；每条书脊宽 --s：放得下就宽一点（最宽 34），书多就窄（最窄 22）。
+   8 本时书脊挤不下，就让最上面那本的封面窄一点，绝不超出这一块。 */
+/* 书少就居中，书多就从左边摆满。封面 2:3、高度占满；每条书脊宽 --s：放得下就宽一点（最宽 36），书多就窄（最窄 24）。
+   8 本时书脊挤不下，就让最上面那本的封面窄一点，绝不超出这一块。 */
+.v-rh-stack { --bind: 6px; --face: min(100cqh * 2 / 3, 100cqw - (var(--n) - 1) * 24px); --s: clamp(24px, (100cqw - var(--face)) / max(var(--n) - 1, 1), 36px);
+  --sw: calc((var(--n) - 1) * var(--s) + var(--face));
+  position: absolute; top: 0; bottom: 0; left: max(0px, (100cqw - var(--sw)) / 2); width: var(--sw); }
+/* 越旧的书越往后：顶上低一点，看着是一摞往后退。 */
+.v-rh-book { position: absolute; bottom: 0; top: calc((var(--n) - 1 - var(--i)) * 9px / max(var(--n) - 1, 1)); left: calc(var(--i) * var(--s)); width: calc(var(--s) + var(--face)); padding: 0; box-sizing: border-box; border: 1.2px solid var(--ink); background: var(--paper); color: var(--ink); display: flex; text-align: left; }
+/* 压在上面的书在左边投一道网点阴影 */
+.v-rh-book + .v-rh-book::after { content: ""; position: absolute; top: -1.2px; bottom: -1.2px; left: -4.4px; width: 3px; background-image: radial-gradient(var(--ink) 0.5px, transparent 0.7px); background-size: 2px 2px; }
+/* 书脊：左边一道装订线 + 四针线（线从书边绕到装订线） */
+.v-rh-band { position: relative; flex: none; width: calc(var(--s) - 1.2px); box-sizing: border-box; padding: 9px 0 9px var(--bind); display: flex; flex-direction: column; align-items: center; gap: 3px; overflow: hidden; }
+.v-rh-book.is-top { top: 0; width: var(--face); }
+/* 最上面那本没封面：书脊同样的装订线，题签贴在封面左上角 */
+.v-rh-book.is-top .v-rh-band { width: 100%; align-items: flex-start; padding-left: calc(var(--bind) + 9px); }
+.v-rh-book.is-top .v-rh-band .v-rh-au { align-self: flex-start; margin-left: 2px; }
+.v-rh-book.has-cover img { width: 100%; height: 100%; object-fit: contain; }
+.v-rh-band::before { content: ""; position: absolute; top: 0; bottom: 0; left: var(--bind); width: 0.8px; background: var(--ink); }
+.v-rh-band::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: var(--bind);
+  background: linear-gradient(var(--ink), var(--ink)) 0 12% / 100% 1px no-repeat, linear-gradient(var(--ink), var(--ink)) 0 37% / 100% 1px no-repeat,
+              linear-gradient(var(--ink), var(--ink)) 0 63% / 100% 1px no-repeat, linear-gradient(var(--ink), var(--ink)) 0 88% / 100% 1px no-repeat; }
+/* 包角：书脊上下两个角包一小块深色绫子 */
+.v-rh-corner { position: absolute; top: 0; bottom: 0; left: 0; width: calc(var(--bind) + 0.8px);
+  background: linear-gradient(var(--ink), var(--ink)) 0 0 / 100% 5px no-repeat, linear-gradient(var(--ink), var(--ink)) 0 100% / 100% 5px no-repeat; }
+/* 题签：一张贴上去的白纸条，书名竖排从上往下 */
+.v-rh-slip { flex: none; box-sizing: border-box; border: 0.8px solid var(--ink); background: #fff; padding: 3px 1.5px; display: flex; overflow: hidden; }
+.v-rh-slip b { writing-mode: vertical-rl; text-orientation: upright; font: 600 10px/1 "Songti SC", "Source Han Serif SC", serif; letter-spacing: 1.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v-rh-au { flex: none; writing-mode: vertical-rl; text-orientation: upright; font: 400 6.8px/1 "Songti SC", "Source Han Serif SC", serif; letter-spacing: 0.8px; font-style: normal; color: var(--ink); white-space: nowrap; }
+/* 作者都贴着书底写，各本书的作者底边对齐 */
+.v-rh-band .v-rh-au { margin-top: auto; }
+.v-rh-shelf { flex: none; margin: 6px 12px 0; height: 33px; padding: 0 10px; border: 0; background: var(--ink); color: var(--paper); display: flex; align-items: center; gap: 8px; text-align: left; }
 .v-rh-shelf .ic { width: 14px; height: 14px; }
 .v-rh-shelf b { font-size: 12px; font-weight: 600; }
 .v-rh-shelf span { flex: 1; font-size: 9px; opacity: .8; }
@@ -482,11 +514,11 @@ div.v-row { box-sizing: border-box; }
 .panel.v2 .wallview .choices .choice { flex: none; height: 24px; border-left: 0; border-top: 1px solid var(--ink); }
 .panel.v2 .wallview .choices .choice:first-child { border-top: 0; }
 
-/* 设备上的「添加助理」：二维码 + 地址 + 三步进度 */
-.v-pair-top { flex: none; display: flex; gap: 10px; align-items: stretch; }
+/* 设备上的「添加助理」与「扫码添加来源」：二维码 + 地址（右侧去掉多余外框，与二维码垂直居中对齐） */
+.v-pair-top { flex: none; display: flex; gap: 12px; align-items: center; }
 .v-pair-top .pair-qr { flex: none; width: 76px; height: 76px; border: 1.2px solid var(--ink); }
-.v-pair-top .v-pair-address { flex: 1; min-width: 0; padding: 8px; align-content: space-between; }
-.v-pair-top .v-pair-address code { font-size: 10px; line-height: 1.4; }
+.v-pair-top .v-pair-address { flex: 1; min-width: 0; padding: 0; border: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px; }
+.v-pair-top .v-pair-address code { font-size: 9.8px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
 .v-flow { flex: none; list-style: none; margin: 0; padding: 0; border-top: 1.2px solid var(--ink); }
 .v-flow li { display: flex; align-items: center; gap: 9px; min-height: 28px; border-bottom: 1px solid var(--ink); font-size: 10.8px; }
 .v-flow li i { flex: none; width: 15px; height: 15px; display: grid; place-items: center; border: 1.2px solid var(--ink); border-radius: 50%; font-style: normal; font-size: 8.5px; font-weight: 600; }
@@ -673,7 +705,8 @@ div.v-row { box-sizing: border-box; }
 /* ── 书架 · 书库（OPDS / 微信读书）与画廊式墨水屏书架 ── */
 .v-lib { gap: 8px; padding-top: 8px; }
 .v-lhead-acts { display: flex; align-items: center; gap: 6px; }
-.v-ltag-btn { flex: none; border: 1.2px solid var(--ink); padding: 2px 7px; font-size: 9px; background: none; cursor: pointer; }
+.v-ltag-btn { flex: none; border: 1.2px solid var(--ink); padding: 2px 7px; font-size: 9px; background: none; cursor: pointer; display: inline-flex; align-items: center; gap: 3.5px; }
+.v-ltag-btn .ic { width: 10px; height: 10px; stroke-width: 2.2; flex: none; }
 .v-sseg button { height: 22px; font-size: 9px; }
 
 .v-opds-list { display: flex; flex-direction: column; border-top: 1.2px solid var(--ink); }
@@ -1101,6 +1134,14 @@ div.v-row { box-sizing: border-box; }
 .v-lrow em { font-style: normal; font-size: 9px; color: var(--g1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v-lrow small, .v-lok { flex: none; font-size: 8px; padding: 2px 4px; border: 1px solid var(--ink); }
 .v-lbook { display: flex; flex-direction: column; gap: 9px; }
+.v-opds-detail-mask { position: absolute; inset: 0; display: flex; align-items: flex-end; background: #0006; z-index: 20; }
+.v-opds-detail { width: 100%; max-height: 100%; overflow: auto; background: var(--paper); }
+.v-opds-detail header { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; color: var(--paper); background: var(--ink); font-size: 13px; }
+.v-opds-detail header button { border: 0; color: inherit; background: none; font-size: 11px; }
+.v-opds-detail .v-lbook { padding: 12px 14px 14px; }
+.v-opds-row .v-opds-meta { display: flex; }
+.v-opds-meta span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v-opds-meta span:last-child { flex: none; white-space: pre; }
 .v-lbook-top { display: flex; gap: 11px; }
 .v-lbook h3 { margin: 2px 0 4px; font: 600 15px "Songti SC", serif; }
 .v-lbook-top p { margin: 0 0 4px; font-size: 10.8px; }

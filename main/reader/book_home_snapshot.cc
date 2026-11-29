@@ -30,7 +30,7 @@ namespace {
 constexpr const char* TAG = "BookHomeSnap";
 /** 与 book_reader_prefs 同 ns，键名 ≤15 字符（ESP-IDF NVS 限制） */
 constexpr const char* kNvsNs = "reader";
-constexpr const char* kKeyRec[kRecentMax] = {"rec0", "rec1", "rec2", "rec3"};
+constexpr const char* kKeyRec[kRecentMax] = {"rec0", "rec1", "rec2", "rec3", "rec4", "rec5", "rec6", "rec7"};
 constexpr const char* kKeyHsSec = "hs_sec";
 constexpr const char* kKeyHsFin = "hs_fin";
 constexpr const char* kKeyHsOk = "hs_ok";

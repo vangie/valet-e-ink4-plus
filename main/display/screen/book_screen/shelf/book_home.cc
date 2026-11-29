@@ -1,413 +1,570 @@
-#include "assets/lang_reader.h"
-
 #include "book_screen/shelf/book_home.h"
-#include "book_screen/book_screen_priv.h"
-#include "book_screen/cover/book_cover_cell.h"
-#include "book_screen/cover/book_cover_style.h"
-#include "book_screen/cover/book_cover_workers.h"
-#include "book_screen/book_font_runtime.h"
-#include "book_screen/book_text_util.h"
-#include "book_screen/book_nav.h"
-#include "book_screen/reader/book_reader_prefs.h"
-#include "book_screen/shelf/book_bookshelf.h"
 
-#include <lvgl.h>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <vector>
 
 #include "assets/lang_config.h"
-#include "SdCardManager.hpp"
+#include "assets/lang_reader.h"
+#include "book_screen/book_font_runtime.h"
+#include "book_screen/book_nav.h"
+#include "book_screen/book_screen_priv.h"
+#include "book_screen/book_text_util.h"
+#include "book_screen/cover/book_cover_cell.h"
+#include "book_screen/cover/book_cover_workers.h"
+#include "book_screen/shelf/book_shelf_ops.h"
+#include "epd_content_policy.h"
 #include "fontpack_lvgl.h"
 #include "haptic_feedback.h"
-#include "reader/reader.h"
-#include "reader/book_library.h"
 #include "reader/book_home_snapshot.h"
-#include "screen_common.h"
+#include "reader/text_encoding.h"
 
-// One-bit output needs a stippled texture to retain the reference's light gray blocks.
-static const lv_image_dsc_t* EmptyWeekTexture() {
-    static const uint8_t pixels[] = {0,255,255,255, 255,255,0,255,
-                                   255,255,255,255, 255,255,255,255};
+namespace {
+
+constexpr lv_coord_t kRule = 2;
+
+// 最近阅读最上面那本的原书封面（后台读出）。只在 UI 线程读写。
+struct TopCover {
+    std::string path;
+    reader::RasterImage image;
+    bool checked = false;  // 这本书查过有没有封面
+    bool has = false;
+    int width = 0, height = 0;
+};
+TopCover s_top;
+
+lv_obj_t* Box(lv_obj_t* parent, lv_coord_t width, lv_coord_t height) {
+    auto* box = lv_obj_create(parent);
+    lv_obj_remove_style_all(box);
+    lv_obj_set_size(box, width, height);
+    lv_obj_clear_flag(box, LV_OBJ_FLAG_CLICKABLE);
+    Book_DisableScroll(box);
+    return box;
+}
+
+void Fill(lv_obj_t* box, lv_color_t color) {
+    lv_obj_set_style_bg_color(box, color, 0);
+    lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
+}
+
+lv_obj_t* Label(lv_obj_t* parent, const char* text, const lv_font_t* font,
+                lv_color_t color = lv_color_black()) {
+    auto* label = lv_label_create(parent);
+    lv_label_set_text(label, text);
+    lv_obj_set_style_text_font(label, font, 0);
+    lv_obj_set_style_text_color(label, color, 0);
+    lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
+    return label;
+}
+
+void SingleLine(lv_obj_t* label, lv_coord_t width) {
+    lv_obj_set_width(label, width);
+    lv_obj_set_height(label, lv_obj_get_style_text_font(label, LV_PART_MAIN)->line_height);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
+}
+
+void OnClick(lv_obj_t* box, lv_event_cb_t callback, void* data = nullptr) {
+    lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
+    HapticAttachClick(box);
+    lv_obj_add_event_cb(box, callback, LV_EVENT_CLICKED, data);
+}
+
+void DrawLine(lv_layer_t* layer, lv_color_t color, lv_point_precise_t from,
+              lv_point_precise_t to, int width) {
+    lv_draw_line_dsc_t line;
+    lv_draw_line_dsc_init(&line);
+    line.color = color;
+    line.width = width;
+    line.opa = LV_OPA_COVER;
+    line.p1 = from;
+    line.p2 = to;
+    lv_draw_line(layer, &line);
+}
+
+void DrawShelfIcon(lv_event_t* event) {
+    lv_area_t area;
+    lv_obj_get_coords(lv_event_get_target_obj(event), &area);
+    const auto size = lv_area_get_width(&area);
+    const auto point = [&](int x, int y) {
+        return lv_point_precise_t{area.x1 + x * size / 24, area.y1 + y * size / 24};
+    };
+    auto* layer = lv_event_get_layer(event);
+    const auto ink = lv_color_white();
+    DrawLine(layer, ink, point(5, 4), point(5, 20), 3);
+    DrawLine(layer, ink, point(9, 4), point(9, 20), 3);
+    DrawLine(layer, ink, point(13, 5), point(18, 20), 3);
+    DrawLine(layer, ink, point(3, 20), point(21, 20), 3);
+}
+
+void BuildContinue(lv_obj_t* parent, lv_coord_t width, lv_coord_t height,
+                   const HomeStats& stats, const lv_font_t* strong, const lv_font_t* small) {
+    auto& shelf = Book_State().shelf;
+    auto* card = Box(parent, width, height);
+    lv_obj_set_style_border_width(card, kRule, 0);
+    lv_obj_set_style_border_color(card, lv_color_black(), 0);
+    if (stats.continue_index < 0) {
+        auto* empty = Label(card, Lang::Strings::BOOK_NO_CONTINUE, small);
+        lv_obj_center(empty);
+        return;
+    }
+
+    const auto& book = shelf.books[static_cast<size_t>(stats.continue_index)];
+    OnClick(card, OnContinueReadingClicked,
+            reinterpret_cast<void*>(static_cast<intptr_t>(stats.continue_index)));
+    const lv_coord_t cover_width = UiSx(69);
+    const lv_coord_t cover_height = height - UiSy(28);
+    const lv_coord_t inset = UiSx(16);
+    auto cover = std::make_unique<reader::RasterImage>();
+    bool needs_fill = false;
+    auto* slot = CreateCoverSlot(card, book, cover_width, cover_height, cover.get(), &needs_fill);
+    lv_obj_align(slot, LV_ALIGN_LEFT_MID, inset, 0);
+    if (needs_fill) {
+        EnqueueListCoverFill(book, CoverFrameInner(cover_width), CoverFrameInner(cover_height), slot,
+                             cover.get());
+    }
+    shelf.recent_covers.push_back(std::move(cover));
+
+    const int progress = stats.continue_progress_x10;
+    char progress_text[16]{};
+    if (progress >= 0) {
+        if (progress > 0 && progress < 10) {
+            std::snprintf(progress_text, sizeof(progress_text), "0.%d%%", progress);
+        } else {
+            std::snprintf(progress_text, sizeof(progress_text), "%d%%", progress / 10);
+        }
+    }
+    const lv_coord_t percent_width = Book_MeasureTextWidth(strong, progress_text);
+    if (progress >= 0) {
+        lv_obj_align(Label(card, progress_text, strong), LV_ALIGN_RIGHT_MID, -inset, 0);
+    }
+
+    char position[80];
+    if (stats.continue_page > 0) {
+        char page[32];
+        std::snprintf(page, sizeof(page), Lang::Strings::BOOK_PAGE_FMT, stats.continue_page);
+        if (book.format == reader::BookFormat::kEpub) {
+            char chapter[32];
+            std::snprintf(chapter, sizeof(chapter), Lang::Strings::BOOK_CHAPTER_FMT,
+                          stats.continue_chapter);
+            std::snprintf(position, sizeof(position), "%s · %s", chapter, page);
+        } else {
+            std::snprintf(position, sizeof(position), "%s", page);
+        }
+    } else {
+        std::snprintf(position, sizeof(position), "%s", Lang::Strings::BOOK_START);
+    }
+
+    const lv_coord_t text_x = inset + cover_width + UiSx(18);
+    const lv_coord_t text_width = width - 2 * kRule - text_x - inset - percent_width - UiSx(12);
+    const lv_coord_t bar_height = UiSy(8);
+    const lv_coord_t text_gap = UiSy(6);
+    const lv_coord_t text_height = strong->line_height + small->line_height + 2 * text_gap + bar_height;
+    auto* info = Box(card, text_width, text_height);
+    lv_obj_align(info, LV_ALIGN_LEFT_MID, text_x, 0);
+    auto* title = Label(info, book.title.c_str(), strong);
+    SingleLine(title, text_width);
+    auto* subtitle = Label(info, position, small);
+    SingleLine(subtitle, text_width);
+    lv_obj_set_y(subtitle, strong->line_height + text_gap);
+
+    auto* track = Box(info, text_width, bar_height);
+    lv_obj_align(track, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+    lv_obj_set_style_border_width(track, kRule, 0);
+    lv_obj_set_style_border_color(track, lv_color_black(), 0);
+    if (progress > 0) {
+        const lv_coord_t fill_width = std::max<lv_coord_t>(1, (text_width - 2 * kRule) * progress / 1000);
+        Fill(Box(track, fill_width, bar_height - 2 * kRule), lv_color_black());
+    }
+}
+
+const lv_image_dsc_t* WeekTexture() {
+    static const uint8_t pixels[] = {0, 255, 255, 255, 255, 255, 0, 255,
+                                     255, 255, 255, 255, 255, 255, 255, 255};
     static const lv_image_dsc_t image = [] {
-        lv_image_dsc_t d{};
-        d.header.magic = LV_IMAGE_HEADER_MAGIC;
-        d.header.cf = LV_COLOR_FORMAT_L8;
-        d.header.w = 4;
-        d.header.h = 4;
-        d.header.stride = 4;
-        d.data_size = sizeof(pixels);
-        d.data = pixels;
-        return d;
+        lv_image_dsc_t descriptor{};
+        descriptor.header.magic = LV_IMAGE_HEADER_MAGIC;
+        descriptor.header.cf = LV_COLOR_FORMAT_L8;
+        descriptor.header.w = 4;
+        descriptor.header.h = 4;
+        descriptor.header.stride = 4;
+        descriptor.data_size = sizeof(pixels);
+        descriptor.data = pixels;
+        return descriptor;
     }();
     return &image;
 }
 
-void RenderReadingHome() {
-    auto& st = Book_State();
-    if (st.shelf.list_body == nullptr) {
-        return;
-    }
-    CancelListCoverFill();
-    lv_obj_set_style_layout(st.shelf.list_body, LV_LAYOUT_FLEX, 0);
-    lv_obj_set_flex_flow(st.shelf.list_body, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(st.shelf.list_body, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
-                          LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(st.shelf.list_body, 0, 0);
+void BuildWeek(lv_obj_t* week, lv_coord_t width, lv_coord_t height,
+               const reader::book_home_snapshot::WeekStats& stats, double minutes,
+               const lv_font_t* strong, const lv_font_t* small) {
+    const lv_coord_t top = (height - strong->line_height - small->line_height - UiSy(4)) / 2;
+    auto* title = Label(week, Lang::Strings::BOOK_WEEK_READING, strong);
+    lv_obj_set_y(title, top);
 
-    // 先拆控件再释放封面，避免 lv_image 引用失效
-    lv_obj_clean(st.shelf.list_body);
-    st.shelf.recent_covers.clear();
-    Book_DisableScroll(st.shelf.list_body);
+    char text[48];
+    std::snprintf(text, sizeof(text), Lang::Strings::BOOK_MINUTES_FMT, minutes);
+    auto* value = Label(week, text, small);
+    lv_obj_set_y(value, top + strong->line_height + UiSy(4));
 
-    if (st.shelf.list_footer != nullptr) {
-        lv_label_set_text(st.shelf.list_footer, "");
-        lv_obj_add_flag(st.shelf.list_footer, LV_OBJ_FLAG_HIDDEN);
-    }
-
-    const HomeStats stats = CollectHomeStats(st.shelf.books);
-    const lv_coord_t content_w = Book_ContentWidth();
-
-    const lv_font_t* item_f = Book_ItemFont();
-    const lv_font_t* list_f = Book_ListFont();
-    const lv_font_t* num_font = fontpack_lv_font_get(30, 4);
-    if (num_font == nullptr) {
-        num_font = list_f;
-    }
-    const lv_coord_t lh =
-        (list_f != nullptr && list_f->line_height > 0) ? list_f->line_height : 30;
-    const lv_coord_t ih =
-        (item_f != nullptr && item_f->line_height > 0) ? item_f->line_height : 25;
-    const lv_coord_t nh =
-        (num_font != nullptr && num_font->line_height > 0) ? num_font->line_height : lh;
-
-    // 一屏放完：正在读、本周、最近、书架。书架钉在最底下，不再被挤出屏幕。
-    const lv_coord_t body_h = lv_obj_get_height(st.shelf.list_body);
-    const lv_coord_t usable = body_h > 80 ? body_h : LV_VER_RES - ScreenStatusBarHeight() - kListPad * 2;
-    const lv_coord_t dash_h = std::min<lv_coord_t>(UiSy(150), usable / 5);
-
-    lv_obj_t* dash = lv_obj_create(st.shelf.list_body);
-    lv_obj_remove_style_all(dash);
-    lv_obj_set_size(dash, content_w, dash_h);
-    lv_obj_set_style_bg_opa(dash, LV_OPA_TRANSP, 0);
-    lv_obj_set_flex_flow(dash, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(dash, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(dash, kHomeGap, 0);
-    lv_obj_clear_flag(dash, LV_OBJ_FLAG_CLICKABLE);
-    Book_DisableScroll(dash);
-
-    // 继续阅读 / 阅读数据 对半
-    const lv_coord_t cont_w = content_w * 49 / 100;
-    const lv_coord_t stats_w = content_w - kHomeGap - cont_w;
-
-    // 进度文字（「已阅读 13%」）和进度条比例
-    char prog_txt[32];
-    int bar_pct = 0;
-    if (stats.continue_progress_x10 >= 0) {
-        bar_pct = std::clamp(stats.continue_progress_x10 / 10, 0, 100);
-        const char* fmt = Lang::Strings::BOOK_READ_PCT_FMT;
-        const char* pct = std::strchr(fmt, '%');
-        std::snprintf(prog_txt, sizeof(prog_txt), "%.*s %d%%",
-                      pct ? static_cast<int>(pct - fmt) : 0, fmt, bar_pct);
-    } else if (stats.continue_index >= 0) {
-        std::snprintf(prog_txt, sizeof(prog_txt), "%s", Lang::Strings::BOOK_START);
-    } else {
-        std::snprintf(prog_txt, sizeof(prog_txt), "%s", Lang::Strings::BOOK_NO_CONTINUE);
-    }
-
-    // 「正在读」一行：小封面 + 书名 + 进度 + 进度条。设计稿是一行式，不再用黑卡加按钮。
-    lv_obj_t* cont = lv_obj_create(dash);
-    lv_obj_remove_style_all(cont);
-    lv_obj_set_size(cont, cont_w, dash_h);
-    lv_obj_set_style_bg_color(cont, lv_color_white(), 0);
-    lv_obj_set_style_bg_opa(cont, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(cont, kHomeCardRadius, 0);
-    lv_obj_set_style_border_width(cont, 3, 0);
-    lv_obj_set_style_border_color(cont, lv_color_black(), 0);
-    lv_obj_set_style_pad_all(cont, kContPad, 0);
-    lv_obj_set_flex_flow(cont, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(cont, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(cont, 12, 0);
-    Book_DisableScroll(cont);
-    if (stats.continue_index >= 0) {
-        lv_obj_add_flag(cont, LV_OBJ_FLAG_CLICKABLE);
-        HapticAttachClick(cont);
-        lv_obj_add_event_cb(cont, OnContinueReadingClicked, LV_EVENT_CLICKED,
-                            reinterpret_cast<void*>(static_cast<intptr_t>(stats.continue_index)));
-    } else {
-        lv_obj_clear_flag(cont, LV_OBJ_FLAG_CLICKABLE);
-    }
-
-    // 左边小封面（同一套封面缓存，异步填图）
-    if (stats.continue_index >= 0 &&
-        stats.continue_index < static_cast<int>(st.shelf.books.size())) {
-        const lv_coord_t cov_h = dash_h - 2 * kContPad;
-        const lv_coord_t cov_w = std::max<lv_coord_t>(UiSx(28), std::min<lv_coord_t>(cov_h * 5 / 7, cont_w * 28 / 100));
-        CreateBookCoverCell(cont, st.shelf.books[static_cast<size_t>(stats.continue_index)],
-                            stats.continue_index, cov_w, cov_h, st.shelf.recent_covers, false, 0,
-                            false);
-    }
-
-    // 右边：书名、进度、进度条
-    lv_obj_t* info = lv_obj_create(cont);
-    lv_obj_remove_style_all(info);
-    lv_obj_set_flex_grow(info, 1);
-    lv_obj_set_height(info, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(info, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(info, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(info, UiSy(6), 0);
-    lv_obj_clear_flag(info, LV_OBJ_FLAG_CLICKABLE);
-    Book_DisableScroll(info);
-
-    const char* cont_title = Lang::Strings::BOOK_SHELF_TITLE;
-    if (stats.continue_index >= 0 &&
-        stats.continue_index < static_cast<int>(st.shelf.books.size()) &&
-        !st.shelf.books[static_cast<size_t>(stats.continue_index)].title.empty()) {
-        cont_title = st.shelf.books[static_cast<size_t>(stats.continue_index)].title.c_str();
-    }
-    lv_obj_t* cont_name = lv_label_create(info);
-    lv_label_set_text(cont_name, cont_title);
-    lv_obj_set_style_text_font(cont_name, list_f, 0);
-    lv_obj_set_style_text_color(cont_name, lv_color_black(), 0);
-    lv_label_set_long_mode(cont_name, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(cont_name, LV_SIZE_CONTENT);
-    lv_obj_clear_flag(cont_name, LV_OBJ_FLAG_CLICKABLE);
-
-    lv_obj_t* cont_sub = lv_label_create(info);
-    lv_label_set_text(cont_sub, prog_txt);
-    lv_obj_set_style_text_font(cont_sub, item_f, 0);
-    lv_obj_set_style_text_color(cont_sub, lv_color_black(), 0);
-    lv_obj_clear_flag(cont_sub, LV_OBJ_FLAG_CLICKABLE);
-
-    // 进度条：细线，黑底填到已读比例（设计稿里页脚的小进度条）
-    constexpr lv_coord_t kRowBarH = 8;
-    lv_obj_t* bar_track = lv_obj_create(info);
-    lv_obj_remove_style_all(bar_track);
-    lv_obj_set_width(bar_track, LV_PCT(100));
-    lv_obj_set_height(bar_track, kRowBarH);
-    lv_obj_set_style_bg_color(bar_track, lv_color_white(), 0);
-    lv_obj_set_style_bg_opa(bar_track, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(bar_track, kRowBarH / 2, 0);
-    lv_obj_set_style_border_width(bar_track, 2, 0);
-    lv_obj_set_style_border_color(bar_track, lv_color_black(), 0);
-    lv_obj_set_style_clip_corner(bar_track, true, 0);
-    lv_obj_clear_flag(bar_track, LV_OBJ_FLAG_CLICKABLE);
-    Book_DisableScroll(bar_track);
-    if (bar_pct > 0) {
-        lv_obj_t* bar_fg = lv_obj_create(bar_track);
-        lv_obj_remove_style_all(bar_fg);
-        lv_obj_set_size(bar_fg, LV_PCT(bar_pct), LV_PCT(100));
-        lv_obj_set_style_bg_color(bar_fg, lv_color_black(), 0);
-        lv_obj_set_style_bg_opa(bar_fg, LV_OPA_COVER, 0);
-        lv_obj_clear_flag(bar_fg, LV_OBJ_FLAG_CLICKABLE);
-        Book_DisableScroll(bar_fg);
-    }
-
-    const auto week_stats = reader::book_home_snapshot::LoadWeekStats();
-    constexpr uint32_t kDaySeconds = 24u * 60u * 60u;
-    // 本地日历周，周一到周日；零时长使用淡灰基线。
-    lv_obj_t* week = lv_obj_create(dash);
-    lv_obj_remove_style_all(week);
-    lv_obj_set_size(week, stats_w, dash_h);
-    Book_DisableScroll(week);
-    lv_obj_clear_flag(week, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_t* week_title = lv_label_create(week);
-    lv_label_set_text(week_title, Lang::Strings::BOOK_WEEK_READING);
-    lv_obj_set_style_text_font(week_title, list_f, 0);
-    lv_obj_set_pos(week_title, UiSx(12), UiSy(10));
-    lv_obj_t* week_value = lv_label_create(week);
-    char week_text[48];
-    if (week_stats.valid) {
-        std::snprintf(week_text, sizeof(week_text), Lang::Strings::BOOK_MINUTES_FMT, static_cast<double>(week_stats.total_seconds) / 60.0);
-    } else {
-        std::snprintf(week_text, sizeof(week_text), Lang::Strings::BOOK_MINUTES_FMT, static_cast<double>(week_stats.undated_seconds) / 60.0);
-    }
-    lv_label_set_text(week_value, week_text);
-    lv_obj_set_style_text_font(week_value, item_f, 0);
-    lv_obj_set_style_text_color(week_value, lv_color_black(), 0);
-    lv_obj_set_pos(week_value, UiSx(12), UiSy(46));
-    const char* days[] = {Lang::Strings::BOOK_WEEK_MON, Lang::Strings::BOOK_WEEK_TUE, Lang::Strings::BOOK_WEEK_WED, Lang::Strings::BOOK_WEEK_THU, Lang::Strings::BOOK_WEEK_FRI, Lang::Strings::BOOK_WEEK_SAT, Lang::Strings::BOOK_WEEK_SUN};
-    const lv_coord_t day_w = stats_w / 7;
-    for (int i = 0; i < 7; ++i) {
-        lv_obj_t* bar = lv_obj_create(week);
-        lv_obj_remove_style_all(bar);
-        const lv_coord_t bw = UiSx(16);
-        const uint32_t seconds = week_stats.seconds[i];
-        // Fixed daily scale: 24 hours fills the chart; a nonzero subpixel value gets one pixel.
-        const lv_coord_t bar_h = seconds ? std::max<lv_coord_t>(1,
-            static_cast<lv_coord_t>(static_cast<uint64_t>(std::min(seconds, kDaySeconds)) *
-                                    UiSy(66) / kDaySeconds)) : UiSy(16);
-        lv_obj_set_size(bar, bw, bar_h);
-        if (seconds) {
-            lv_obj_set_style_bg_color(bar, lv_color_black(), 0);
-            lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+    const lv_coord_t chart_left = std::max(Book_MeasureTextWidth(small, text),
+                                          Book_MeasureTextWidth(strong, Lang::Strings::BOOK_WEEK_READING)) + UiSx(18);
+    const lv_coord_t chart_width = width - chart_left;
+    const lv_coord_t baseline = height - small->line_height - UiSy(2);
+    const lv_coord_t chart_height = UiSy(27);
+    const uint32_t peak = *std::max_element(stats.seconds, stats.seconds + 7);
+    const char* days[] = {Lang::Strings::BOOK_WEEK_MON, Lang::Strings::BOOK_WEEK_TUE,
+                          Lang::Strings::BOOK_WEEK_WED, Lang::Strings::BOOK_WEEK_THU,
+                          Lang::Strings::BOOK_WEEK_FRI, Lang::Strings::BOOK_WEEK_SAT,
+                          Lang::Strings::BOOK_WEEK_SUN};
+    for (int day = 0; day < 7; ++day) {
+        const lv_coord_t start = chart_left + day * chart_width / 7;
+        const lv_coord_t day_width = chart_left + (day + 1) * chart_width / 7 - start;
+        const uint32_t seconds = stats.seconds[day];
+        const lv_coord_t bar_height = seconds ? std::max<lv_coord_t>(UiSy(4),
+            static_cast<uint64_t>(seconds) * chart_height / peak) : UiSy(3);
+        auto* bar = Box(week, day_width - UiSx(6), bar_height);
+        lv_obj_set_pos(bar, start + UiSx(3), baseline - bar_height);
+        if (seconds && seconds == peak) {
+            Fill(bar, lv_color_black());
         } else {
-            lv_obj_set_style_bg_image_src(bar, EmptyWeekTexture(), 0);
+            lv_obj_set_style_bg_image_src(bar, WeekTexture(), 0);
             lv_obj_set_style_bg_image_tiled(bar, true, 0);
         }
-        lv_obj_set_pos(bar, i * day_w + (day_w - bw) / 2, dash_h - UiSy(24) - bar_h);
-        Book_DisableScroll(bar);
-        lv_obj_clear_flag(bar, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_t* day = lv_label_create(week);
-        lv_label_set_text(day, days[i]);
-        lv_obj_set_style_text_font(day, item_f, 0);
-        lv_obj_set_width(day, day_w);
-        lv_obj_set_style_text_align(day, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_pos(day, i * day_w, dash_h - ih);
+        auto* label = Label(week, days[day], small);
+        lv_obj_set_width(label, day_width);
+        lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_pos(label, start, baseline + UiSy(2));
     }
+}
 
-    auto make_vgap = [&](lv_coord_t h) {
-        lv_obj_t* gap = lv_obj_create(st.shelf.list_body);
-        lv_obj_remove_style_all(gap);
-        lv_obj_set_size(gap, content_w, h);
-        lv_obj_clear_flag(gap, LV_OBJ_FLAG_CLICKABLE);
-        Book_DisableScroll(gap);
-    };
-    make_vgap(UiSy(16));
-    const lv_coord_t stats_block_h = nh + UiSy(8) + ih;
-    lv_obj_t* stats_row = lv_obj_create(st.shelf.list_body);
-    lv_obj_remove_style_all(stats_row);
-    lv_obj_set_size(stats_row, content_w, stats_block_h);
-    Book_DisableScroll(stats_row);
-    lv_obj_clear_flag(stats_row, LV_OBJ_FLAG_CLICKABLE);
-    const lv_coord_t col_w = content_w / 3;
-    auto make_stat_col = [&](int index, const char* value, const char* label) {
-        lv_obj_t* num = lv_label_create(stats_row);
-        lv_label_set_text(num, value);
-        lv_obj_set_style_text_font(num, num_font, 0);
-        lv_obj_set_width(num, col_w);
-        lv_obj_set_style_text_align(num, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_pos(num, index * col_w, 0);
-        lv_obj_t* lab = lv_label_create(stats_row);
-        lv_label_set_text(lab, label);
-        lv_obj_set_style_text_font(lab, item_f, 0);
-        lv_obj_set_width(lab, col_w);
-        lv_obj_set_style_text_align(lab, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_pos(lab, index * col_w, nh + UiSy(8));
-        if (index > 0) {
-            lv_obj_t* line = lv_obj_create(stats_row);
-            lv_obj_remove_style_all(line);
-            lv_obj_set_size(line, 2, stats_block_h);
-            lv_obj_set_style_bg_color(line, lv_color_black(), 0);
-            lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
-            lv_obj_set_pos(line, index * col_w - 1, 0);
-            Book_DisableScroll(line);
-            lv_obj_clear_flag(line, LV_OBJ_FLAG_CLICKABLE);
-        }
-    };
-    char duration[24], weekly[24], finished[24];
-    FormatHomeDurationShort(duration, sizeof(duration), stats.total_seconds);
-    if (week_stats.valid) {
-        const bool hours = week_stats.total_seconds >= 3600;
-        std::snprintf(weekly, sizeof(weekly), "%.1f%s",
-                      static_cast<double>(week_stats.total_seconds) / (hours ? 3600.0 : 60.0),
-                      hours ? "h" : "m");
-    } else {
-        std::snprintf(weekly, sizeof(weekly), "%.1fm", static_cast<double>(week_stats.undated_seconds) / 60.0);
-    }
+void BuildStats(lv_obj_t* row, lv_coord_t width, lv_coord_t height, const HomeStats& stats,
+                double minutes, const lv_font_t* strong, const lv_font_t* small) {
+    lv_obj_set_style_border_width(row, kRule, 0);
+    lv_obj_set_style_border_side(row, static_cast<lv_border_side_t>(LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_BOTTOM), 0);
+    lv_obj_set_style_border_color(row, lv_color_black(), 0);
+
+    char weekly[24], total[24], finished[24];
+    const bool hours = minutes >= 60.0;
+    std::snprintf(weekly, sizeof(weekly), "%.1f%s", hours ? minutes / 60.0 : minutes, hours ? "h" : "m");
+    FormatHomeDurationShort(total, sizeof(total), stats.total_seconds);
     std::snprintf(finished, sizeof(finished), Lang::Strings::BOOK_COUNT_FMT, stats.finished_count);
-    make_stat_col(0, weekly, Lang::Strings::BOOK_WEEK_DURATION);
-    make_stat_col(1, duration, Lang::Strings::BOOK_TOTAL_DURATION);
-    make_stat_col(2, finished, Lang::Strings::BOOK_FINISHED);
-    make_vgap(UiSy(12));
-
-    // 最近阅读：左对齐标题与双封面。
-    {
-        lv_obj_t* recent_hdr = lv_obj_create(st.shelf.list_body);
-        lv_obj_remove_style_all(recent_hdr);
-        lv_obj_set_size(recent_hdr, content_w, kShelfViewToggleH);
-        lv_obj_set_style_bg_opa(recent_hdr, LV_OPA_TRANSP, 0);
-        lv_obj_set_flex_flow(recent_hdr, LV_FLEX_FLOW_ROW);
-        lv_obj_set_flex_align(recent_hdr, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
-                              LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_column(recent_hdr, 8, 0);
-        Book_DisableScroll(recent_hdr);
-        lv_obj_clear_flag(recent_hdr, LV_OBJ_FLAG_CLICKABLE);
-
-        lv_obj_t* recent_lbl = lv_label_create(recent_hdr);
-        lv_label_set_text(recent_lbl, Lang::Strings::BOOK_RECENT);
-        lv_obj_set_style_text_font(recent_lbl, list_f, 0);
-        lv_obj_set_style_text_color(recent_lbl, lv_color_black(), 0);
-        lv_obj_clear_flag(recent_lbl, LV_OBJ_FLAG_CLICKABLE);
-
-        make_vgap(8);
-
-        const lv_coord_t recent_cell_w = (content_w - kHomeGap) / 2;
-        // 封面用去掉正在读、本周、统计和书架之后剩下的高度，书架钉在屏里。
-        const lv_coord_t reserved_h = dash_h + UiSy(16) + stats_block_h + UiSy(12) +
-            kShelfViewToggleH + 8 + kRecentTitleGap + ih + UiSy(12) + kHomeShelfBtnH;
-        const lv_coord_t recent_cover_h = std::max<lv_coord_t>(UiSy(72),
-            std::min<lv_coord_t>(recent_cell_w * 7 / 5, usable - reserved_h));
-
-        lv_obj_t* recent_row = lv_obj_create(st.shelf.list_body);
-        lv_obj_remove_style_all(recent_row);
-        lv_obj_set_width(recent_row, content_w);
-        lv_obj_set_height(recent_row, LV_SIZE_CONTENT);
-        lv_obj_set_flex_flow(recent_row, LV_FLEX_FLOW_ROW);
-        lv_obj_set_flex_align(recent_row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START,
-                              LV_FLEX_ALIGN_START);
-        lv_obj_set_style_pad_column(recent_row, kHomeGap, 0);
-        lv_obj_clear_flag(recent_row, LV_OBJ_FLAG_CLICKABLE);
-        Book_DisableScroll(recent_row);
-
-        auto make_empty_recent_slot = [&](lv_obj_t* parent) {
-            lv_obj_t* host = lv_obj_create(parent);
-            lv_obj_remove_style_all(host);
-            lv_obj_set_size(host, recent_cell_w, recent_cover_h);
-            lv_obj_set_style_pad_all(host, kCoverFrameBorder, 0);
-            lv_obj_set_style_bg_color(host, lv_color_hex(0xF0F0F0), 0);
-            lv_obj_set_style_bg_opa(host, LV_OPA_COVER, 0);
-            StyleBookCoverFrame(host);
-            lv_obj_clear_flag(host, LV_OBJ_FLAG_CLICKABLE);
-            Book_DisableScroll(host);
-
-            lv_obj_t* empty_lbl = lv_label_create(host);
-            lv_label_set_text(empty_lbl, Lang::Strings::BOOK_NO_RECENT);
-            lv_obj_set_style_text_font(empty_lbl, list_f, 0);
-            lv_obj_set_style_text_color(empty_lbl, lv_color_black(), 0);
-            lv_obj_set_style_text_align(empty_lbl, LV_TEXT_ALIGN_CENTER, 0);
-            lv_label_set_long_mode(empty_lbl, LV_LABEL_LONG_WRAP);
-            lv_obj_set_width(empty_lbl, CoverFrameInner(recent_cell_w) - 8);
-            lv_obj_clear_flag(empty_lbl, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_align(empty_lbl, LV_ALIGN_CENTER, 0, 0);
-            return host;
-        };
-
-        for (int k = 0; k < 2; ++k) {
-            const int idx = stats.has_recent ? stats.recent_indices[k] : -1;
-            if (idx >= 0 && idx < static_cast<int>(st.shelf.books.size())) {
-                CreateBookCoverCell(recent_row, st.shelf.books[static_cast<size_t>(idx)], idx,
-                                    recent_cell_w, recent_cover_h, st.shelf.recent_covers, false,
-                                    kRecentTitleGap, true);
-            } else {
-                make_empty_recent_slot(recent_row);
-            }
+    const char* values[] = {weekly, total, finished};
+    const char* names[] = {Lang::Strings::BOOK_WEEK_DURATION, Lang::Strings::BOOK_TOTAL_DURATION,
+                           Lang::Strings::BOOK_FINISHED};
+    for (int column = 0; column < 3; ++column) {
+        const lv_coord_t left = column * width / 3;
+        const lv_coord_t cell_width = (column + 1) * width / 3 - left;
+        auto* cell = Box(row, cell_width, height - 2 * kRule);
+        lv_obj_set_x(cell, left);
+        if (column > 0) {
+            Fill(Box(cell, kRule, height - 2 * kRule), lv_color_black());
         }
+        auto* number = Label(cell, values[column], strong);
+        lv_obj_align(number, LV_ALIGN_TOP_MID, 0, UiSy(12));
+        auto* caption = Label(cell, names[column], small);
+        SingleLine(caption, cell_width - UiSx(8));
+        lv_obj_set_style_text_align(caption, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_align(caption, LV_ALIGN_BOTTOM_MID, 0, -UiSy(12));
+    }
+}
 
-        make_vgap(UiSy(12));
+// 竖排：一个字一行。放不下时少写一个字、*truncated = true，由调用方在下面画竖排省略号。
+std::string VerticalText(const std::string& text, int lines, bool* truncated = nullptr) {
+    std::vector<std::string> glyphs;
+    size_t offset = 0;
+    while (offset < text.size()) {
+        uint32_t codepoint;
+        const size_t bytes = reader::Utf8Next(reinterpret_cast<const uint8_t*>(text.data()) + offset,
+                                              text.size() - offset, &codepoint);
+        if (!bytes) break;
+        if (codepoint > ' ') glyphs.emplace_back(text, offset, bytes);
+        offset += bytes;
+    }
+    const bool cut = static_cast<int>(glyphs.size()) > lines;
+    if (truncated) *truncated = cut;
+    const size_t keep = cut ? static_cast<size_t>(std::max(0, lines - 1)) : glyphs.size();
+    std::string vertical;
+    for (size_t i = 0; i < keep; ++i) {
+        if (i) vertical += '\n';
+        vertical += glyphs[i];
+    }
+    return vertical;
+}
+
+size_t CharCount(const std::string& text) {
+    size_t count = 0;
+    for (unsigned char c : text) count += (c & 0xC0) != 0x80;
+    return count;
+}
+
+// 作者（去掉「[法]」这类国别，几位只取第一位）不超过 6 个字就写在书脊下面；书名长就把题签截短给作者让位。
+std::string ShortAuthor(const reader::BookInfo& book) {
+    std::string author = book.author;
+    if (!author.empty() && (author[0] == '[' || author.rfind("［", 0) == 0 || author[0] == '(' ||
+                            author.rfind("（", 0) == 0)) {
+        size_t close = author.find_first_of("])");
+        for (const char* mark : {"］", "）"}) {
+            const size_t at = author.find(mark);
+            if (at != std::string::npos && (close == std::string::npos || at < close)) close = at + std::strlen(mark) - 1;
+        }
+        author = close == std::string::npos ? std::string() : author.substr(close + 1);
+    }
+    while (!author.empty() && author.front() == ' ') author.erase(0, 1);
+    // 按分隔符拆开，取第一段带中文、不超过 6 个字的（跳过「…译本系列」这类丛书名）：「曹雪芹.高鹗」→ 曹雪芹，「W.J.T.米切尔」→ 米切尔；没有中文就整个名字。
+    std::vector<std::string> parts(1);
+    for (size_t i = 0; i < author.size();) {
+        size_t len = 0;
+        if (std::strchr(" ,.;/&", author[i])) len = 1;
+        for (const char* mark : {"、", "，", "；", "·", "／", "　"}) {
+            if (author.compare(i, std::strlen(mark), mark) == 0) len = std::strlen(mark);
+        }
+        if (len) { parts.emplace_back(); i += len; continue; }
+        parts.back() += author[i++];
+    }
+    for (const auto& part : parts) {
+        if (CharCount(part) <= 6 &&
+            std::any_of(part.begin(), part.end(), [](char c) { return static_cast<unsigned char>(c) >= 0x80; })) {
+            author = part;
+            break;
+        }
+    }
+    if (author.empty() || CharCount(author) > 6) return {};
+    return author;
+}
+
+// 线装书书脊：装订线 + 四针线 + 上下包角。x0 是书的左边（书框内），height 是书框内高。
+void DrawBinding(lv_obj_t* book, lv_coord_t bind, lv_coord_t height) {
+    auto* line = Box(book, kRule, height);
+    Fill(line, lv_color_black());
+    lv_obj_set_x(line, bind);
+    for (int k : {12, 37, 63, 88}) {
+        auto* stitch = Box(book, bind, kRule);
+        Fill(stitch, lv_color_black());
+        lv_obj_set_y(stitch, height * k / 100);
+    }
+    for (bool bottom : {false, true}) {
+        auto* corner = Box(book, bind + kRule, UiSy(10));
+        Fill(corner, lv_color_black());
+        if (bottom) lv_obj_align(corner, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+    }
+}
+
+// 题签：白纸条上竖排书名，放不下时末尾画竖排省略号（三个点上下排）；作者贴着书底竖写，各本作者底边对齐。
+void DrawSlip(lv_obj_t* book, const reader::BookInfo& book_info, lv_coord_t center_x, lv_coord_t slip_top,
+              lv_coord_t inner_height, const lv_font_t* font) {
+    const lv_coord_t pad = UiSy(6);
+    const lv_coord_t glyph = font->line_height;
+    const lv_coord_t author_bottom = inner_height - UiSy(16);
+    const std::string author = ShortAuthor(book_info);
+    const lv_coord_t author_height = author.empty() ? 0 : static_cast<lv_coord_t>(CharCount(author)) * glyph + UiSy(10);
+    const lv_coord_t max_slip = author_bottom - author_height - slip_top;
+    const int title_lines = std::max<int>(1, (max_slip - 2 * pad) / glyph);
+    bool truncated = false;
+    const std::string title = VerticalText(book_info.title, title_lines, &truncated);
+    const int lines = (title.empty() ? 0 : static_cast<int>(std::count(title.begin(), title.end(), '\n')) + 1) +
+                      (truncated ? 1 : 0);
+    const lv_coord_t slip_width = Book_MeasureTextWidth(font, "国") + UiSx(8);
+    auto* slip = Box(book, slip_width, lines * glyph + 2 * pad);
+    Fill(slip, lv_color_white());
+    lv_obj_set_style_border_width(slip, kRule, 0);
+    lv_obj_set_style_border_color(slip, lv_color_black(), 0);
+    lv_obj_set_pos(slip, center_x - slip_width / 2, slip_top);
+    if (!title.empty()) {
+        auto* label = Label(slip, title.c_str(), font);
+        lv_obj_set_style_text_line_space(label, 0, 0);
+        lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_width(label, slip_width - 2 * kRule);
+        lv_obj_set_y(label, pad - kRule);
+    }
+    if (truncated) {
+        const lv_coord_t dot = std::max<lv_coord_t>(3, UiSx(3));
+        const lv_coord_t cell_top = pad - kRule + (lines - 1) * glyph;
+        for (int k = 0; k < 3; ++k) {
+            auto* d = Box(slip, dot, dot);
+            Fill(d, lv_color_black());
+            lv_obj_set_pos(d, (slip_width - 2 * kRule - dot) / 2, cell_top + glyph * (k + 1) / 4 - dot / 2);
+        }
+    }
+    if (author.empty()) return;
+    auto* by = Label(book, VerticalText(author, static_cast<int>(CharCount(author))).c_str(), font);
+    lv_obj_set_style_text_line_space(by, 0, 0);
+    lv_obj_set_style_text_align(by, LV_TEXT_ALIGN_CENTER, 0);
+    const lv_coord_t by_width = Book_MeasureTextWidth(font, "国") + UiSx(4);
+    lv_obj_set_width(by, by_width);
+    lv_obj_update_layout(by);
+    lv_obj_set_pos(by, center_x - by_width / 2, author_bottom - lv_obj_get_height(by));
+}
+
+// 最近阅读：书从左到右一本压一本，最右边、最上面的是最近读的那本，封面露全；
+// 下面压着的只露出书脊。0 本一句提示；1 本一整本居中；2–8 本叠放（记录最多 8 本）。
+// 书少就居中；书多书脊收窄，最上面那本的封面也跟着变窄，不超出这一块。
+void BuildRecent(lv_obj_t* recent, lv_coord_t width, lv_coord_t height, const HomeStats& stats,
+                 const lv_font_t* strong, const lv_font_t* small) {
+    Label(recent, Lang::Strings::BOOK_RECENT, strong);
+    const lv_coord_t top = strong->line_height + UiSy(8);
+    if (stats.recent_count == 0) {
+        auto* empty = Label(recent, Lang::Strings::BOOK_NO_RECENT, small);
+        lv_obj_align(empty, LV_ALIGN_CENTER, 0, top / 2);
+        return;
     }
 
-    // —— 底部「我的书架 >」——
-    lv_obj_t* shelf_btn = lv_obj_create(st.shelf.list_body);
-    lv_obj_remove_style_all(shelf_btn);
-    lv_obj_set_size(shelf_btn, content_w, kHomeShelfBtnH);
-    lv_obj_set_style_bg_color(shelf_btn, lv_color_black(), 0);
-    lv_obj_set_style_bg_opa(shelf_btn, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(shelf_btn, kHomeShelfBtnRadius, 0);
-    lv_obj_add_flag(shelf_btn, LV_OBJ_FLAG_CLICKABLE);
-    Book_DisableScroll(shelf_btn);
-    HapticAttachClick(shelf_btn);
-    lv_obj_add_event_cb(shelf_btn, OnOpenShelfClicked, LV_EVENT_CLICKED, nullptr);
+    const auto& books = Book_State().shelf.books;
+    const auto count = static_cast<lv_coord_t>(stats.recent_count);
+    const lv_coord_t step_top = UiSy(14);  // 最旧的一本比最新的一本矮这么多
+    const lv_coord_t area_height = height - top;
+    const lv_coord_t bind = UiSx(9);
+    const lv_coord_t min_spine = UiSx(36), max_spine = UiSx(54);
+    const lv_coord_t face = std::min<lv_coord_t>((area_height - step_top) * 2 / 3, width - count * min_spine);
+    const lv_coord_t spine = std::clamp<lv_coord_t>((width - face) / count, min_spine, max_spine);
+    const lv_coord_t book_width = spine + face;
+    const lv_coord_t cover_height = area_height;  // 最上面那本不往后退，占满高度
+    const lv_coord_t total = (count - 1) * spine + face;
+    const lv_coord_t left = std::max<lv_coord_t>(0, (width - total) / 2);
+    const lv_coord_t slip_top = UiSy(14);
 
-    lv_obj_t* shelf_lbl = lv_label_create(shelf_btn);
-    char shelf_txt[64];
-    std::snprintf(shelf_txt, sizeof(shelf_txt), "%s  >", Lang::Strings::BOOK_SHELF_TITLE);
-    lv_label_set_text(shelf_lbl, shelf_txt);
-    lv_obj_set_style_text_font(shelf_lbl, list_f, 0);
-    lv_obj_set_style_text_color(shelf_lbl, lv_color_white(), 0);
-    lv_obj_center(shelf_lbl);
-    lv_obj_clear_flag(shelf_lbl, LV_OBJ_FLAG_CLICKABLE);
+    // 从左（最旧）画到右（最新），后画的压在上面。
+    for (lv_coord_t column = 0; column < count; ++column) {
+        const int index = stats.recent_indices[count - 1 - column];
+        const auto& book = books[static_cast<size_t>(index)];
+        const bool is_top = column == count - 1;
+        const lv_coord_t drop = count > 1 ? (count - 1 - column) * step_top / (count - 1) : 0;
+        const lv_coord_t book_top = top + drop;
+        const lv_coord_t book_height = height - book_top;
+        const lv_coord_t x = left + column * spine;
+
+        if (column > 0) {
+            // 压在下面那本上的阴影：一道网点
+            auto* shade = Box(recent, UiSx(5), book_height);
+            lv_obj_set_pos(shade, x - UiSx(6), book_top);
+            lv_obj_set_style_bg_image_src(shade, WeekTexture(), 0);
+            lv_obj_set_style_bg_image_tiled(shade, true, 0);
+        }
+        if (is_top) {
+            s_top.width = face - 2 * kRule;
+            s_top.height = cover_height - 2 * kRule;
+        }
+        if (is_top && s_top.checked && s_top.has && s_top.path == book.path && !s_top.image.empty()) {
+            // 最近读的这本有原书封面：直接用封面，不写书名作者（封面上有）。
+            auto* frame = Box(recent, face, cover_height);
+            lv_obj_set_pos(frame, x, book_top);
+            Fill(frame, lv_color_white());
+            lv_obj_set_style_border_width(frame, kRule, 0);
+            lv_obj_set_style_border_color(frame, lv_color_black(), 0);
+            OnClick(frame, OnBookRowClicked, reinterpret_cast<void*>(static_cast<intptr_t>(index)));
+            s_top.image.BindDsc();
+            auto* img = lv_image_create(frame);
+            lv_image_set_src(img, &s_top.image.dsc);
+            EpdSetContentRole(img, EpdContentRole::Cover);
+            lv_obj_clear_flag(img, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_center(img);
+            continue;
+        }
+        auto* card = Box(recent, is_top ? face : book_width, book_height);
+        lv_obj_set_pos(card, x, book_top);
+        Fill(card, lv_color_white());
+        lv_obj_set_style_border_width(card, kRule, 0);
+        lv_obj_set_style_border_color(card, lv_color_black(), 0);
+        OnClick(card, OnBookRowClicked, reinterpret_cast<void*>(static_cast<intptr_t>(index)));
+
+        const lv_coord_t inner_height = book_height - 2 * kRule;
+        DrawBinding(card, bind, inner_height);
+        // 没封面的书都一样画成线装书；最上面那本题签贴在封面左上角（线装书的题签位置）。
+        const lv_coord_t center = is_top
+            ? bind + kRule + UiSx(14) + (Book_MeasureTextWidth(small, "国") + UiSx(8)) / 2
+            : bind + kRule + (spine - bind - kRule - kRule) / 2;
+        DrawSlip(card, book, center, slip_top, inner_height, small);
+    }
+}
+
+void BuildShelfLink(lv_obj_t* button, lv_coord_t width, const lv_font_t* strong, const lv_font_t* small) {
+    Fill(button, lv_color_black());
+    OnClick(button, OnOpenShelfClicked);
+    const lv_coord_t inset = UiSx(18);
+    const lv_coord_t icon_size = UiSx(32);
+    auto* icon = Box(button, icon_size, icon_size);
+    lv_obj_align(icon, LV_ALIGN_LEFT_MID, inset, 0);
+    lv_obj_add_event_cb(icon, DrawShelfIcon, LV_EVENT_DRAW_MAIN, nullptr);
+
+    const lv_coord_t title_x = inset + icon_size + UiSx(12);
+    const auto white = lv_color_white();
+    const char* title = Lang::Strings::BOOK_HOME_SHELF;
+    lv_obj_align(Label(button, title, strong, white), LV_ALIGN_LEFT_MID, title_x, 0);
+    const lv_coord_t hint_x = title_x + Book_MeasureTextWidth(strong, title) + UiSx(15);
+    auto* hint = Label(button, Lang::Strings::BOOK_HOME_SHELF_HINT, small, white);
+    SingleLine(hint, width - hint_x - inset - UiSx(24));
+    lv_obj_align(hint, LV_ALIGN_LEFT_MID, hint_x, 0);
+
+    auto* chevron = Box(button, UiSx(16), UiSx(18));
+    lv_obj_align(chevron, LV_ALIGN_RIGHT_MID, -inset, 0);
+    lv_obj_add_event_cb(chevron, [](lv_event_t* event) {
+        lv_area_t area;
+        lv_obj_get_coords(lv_event_get_target_obj(event), &area);
+        const lv_point_precise_t tip{area.x2 - 2, (area.y1 + area.y2) / 2};
+        auto* layer = lv_event_get_layer(event);
+        DrawLine(layer, lv_color_white(), {area.x1 + 4, area.y1 + 3}, tip, 2);
+        DrawLine(layer, lv_color_white(), tip, {area.x1 + 4, area.y2 - 3}, 2);
+    }, LV_EVENT_DRAW_MAIN, nullptr);
+}
+
+}  // namespace
+
+void ReadingHome_TopCoverSize(int& width, int& height) {
+    width = s_top.width;
+    height = s_top.height;
+}
+
+void ReadingHome_SetTopCover(const std::string& path, reader::RasterImage&& image, bool has) {
+    s_top.path = path;
+    s_top.image = std::move(image);
+    s_top.checked = true;
+    s_top.has = has && !s_top.image.empty();
+}
+
+void RenderReadingHome() {
+    auto& shelf = Book_State().shelf;
+    auto* body = shelf.list_body;
+    if (body == nullptr) return;
+
+    CancelListCoverFill();
+    lv_obj_clean(body);
+    shelf.recent_covers.clear();
+    lv_obj_update_layout(body);
+    if (shelf.list_footer != nullptr) lv_obj_add_flag(shelf.list_footer, LV_OBJ_FLAG_HIDDEN);
+
+    const lv_coord_t width = lv_obj_get_content_width(body);
+    const lv_coord_t height = lv_obj_get_content_height(body);
+    const lv_coord_t continue_height = UiSy(104);
+    const lv_coord_t week_top = continue_height + UiSy(12);
+    const lv_coord_t week_height = UiSy(68);
+    const lv_coord_t stats_top = week_top + week_height + UiSy(9);
+    const lv_coord_t stats_height = UiSy(79);
+    const lv_coord_t recent_top = stats_top + stats_height + UiSy(10);
+    const lv_coord_t shelf_height = UiSy(60);
+    const lv_coord_t recent_height = height - recent_top - shelf_height - UiSy(10);
+
+    const auto* strong = fontpack_lv_font_get(30, 4);
+    if (!strong) strong = Book_ListFont();
+    const auto* small = fontpack_lv_font_get(25, 2);
+    if (!small) small = Book_ItemFont();
+
+    const HomeStats stats = CollectHomeStats(shelf.books);
+    const auto week = reader::book_home_snapshot::LoadWeekStats();
+    const double minutes = static_cast<double>(week.valid ? week.total_seconds : week.undated_seconds) / 60.0;
+
+    BuildContinue(body, width, continue_height, stats, strong, small);
+    auto* week_row = Box(body, width, week_height);
+    lv_obj_set_y(week_row, week_top);
+    BuildWeek(week_row, width, week_height, week, minutes, strong, small);
+    auto* stat_row = Box(body, width, stats_height);
+    lv_obj_set_y(stat_row, stats_top);
+    BuildStats(stat_row, width, stats_height, stats, minutes, strong, small);
+    auto* recent_row = Box(body, width, recent_height);
+    lv_obj_set_y(recent_row, recent_top);
+    BuildRecent(recent_row, width, recent_height, stats, strong, small);
+    auto* shelf_row = Box(body, width, shelf_height);
+    lv_obj_align(shelf_row, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+    BuildShelfLink(shelf_row, width, strong, small);
 
     ScheduleListCoverFill();
 }
-

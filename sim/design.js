@@ -71,6 +71,7 @@ const V2_ICONS = {
   sun: '<circle cx="12" cy="12" r="3.6"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
   device: '<rect x="6.5" y="2.5" width="11" height="19" rx="2"/><path d="M10 18h4"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/>',
+  sliders: '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.3" fill="var(--paper)"/><circle cx="15" cy="17" r="2.3" fill="var(--paper)"/>',
   shelf: '<path d="M5 4v15.5M9.5 4v15.5M13.5 5.5l4.5 14M3 20h18"/>',
   buddy: '<path d="M4 4.5h16v11.5h-9l-4.5 4v-4H4z"/><path d="M8.5 10.3h.01M12 10.3h.01M15.5 10.3h.01"/>',
   store: '<path d="M5 8.5h14l-1 12H6zM9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
@@ -479,11 +480,11 @@ function v2Back() {
     render();
     return true;
   }
+  if (state.screen === "shelf" && state.libBook) { closeLibDetail(); return true; }
   if (state.screen === "shelf" && state.libOpds) {
     if (state.libOpdsBrowse !== null) { state.libOpdsBrowse = null; render(); return true; }
     state.libOpds = false; render(); return true;
   }
-  if (state.screen === "shelf" && state.libBook) { state.libBook = null; render(); return true; }
   if (state.screen !== "settings") return false;
   // 和设备一样：协议或加密方式的弹出列表开着时，返回键先关掉列表，还留在代理页。
   if (state.settingsScreen === "proxy" && state.proxyPicker) {
@@ -503,6 +504,12 @@ function v2Back() {
     state.assistantUnpair = false;
     state.assistantAdvanced = false;
     state.localService = false;
+    render();
+    return true;
+  }
+  if (state.settingsScreen === "library" && state.libAddOpen) {
+    if (state.kbOpen) { state.kbOpen = false; state.kbPy = ""; render(); return true; }
+    state.libAddOpen = false;
     render();
     return true;
   }
@@ -904,13 +911,13 @@ function assistantSetupScreen() {
   const access = hotspot ? L(`先连热点 ${state.localServiceSsid}`, `Join hotspot ${state.localServiceSsid}`) : L("手机或电脑连同一个 Wi-Fi", "Phone or computer on the same Wi-Fi");
   // 改名：设备键盘打不了中文，名字在手机或电脑的配置页里改
   if (state.assistantRename) return `<div class="v-pairing"><h2>${L("在手机或电脑上改名", "Rename on a phone or computer")}</h2>
-    <div class="v-pair-top">${SetupPage.qr(SetupPage.deviceUrl(), 76)}<div class="v-pair-address"><small>${L("扫码，或在浏览器打开", "Scan, or open in a browser")}</small><code>${esc(SetupPage.deviceUrl())}</code><small>${L("手机或电脑连同一个 Wi-Fi", "Phone or computer on the same Wi-Fi")}</small></div></div>
-    <p class="v-tip">${L("打开后在「我的助理」里点「改名」。二维码十分钟有效。", "Open it and choose Rename under My assistants. The QR code works for ten minutes.")}</p>
+    <div class="v-pair-top">${SetupPage.qr(SetupPage.deviceUrl(), 76)}<div class="v-pair-address"><small>${L("手机扫码，或在浏览器打开", "Scan, or open in a browser")}</small><code>${esc(SetupPage.deviceUrl())}</code></div></div>
+    <p class="v-tip">${L("手机或电脑连同一个 Wi-Fi，打开后在「我的助理」里点「改名」。二维码十分钟有效。", "On the same Wi-Fi, open it and choose Rename under My assistants. The QR code works for ten minutes.")}</p>
     <button class="v-line" data-assistant-action="preview">${SetupPage.isOpen() ? L("配置页已打开（模拟）", "Page is open (simulated)") : L("在电脑上打开配置页（模拟）", "Open the page on a computer (simulated)")}</button>
     <button class="v-line" data-assistant-action="cancel">${L("返回", "Back")}</button></div>`;
   return `<div class="v-pairing"><h2>${L("在手机或电脑上连接", "Connect on a phone or computer")}</h2>
-    <div class="v-pair-top">${SetupPage.qr(SetupPage.deviceUrl(), 76)}<div class="v-pair-address"><small>${L("扫码，或在浏览器打开", "Scan, or open in a browser")}</small><code>${esc(SetupPage.deviceUrl())}</code><small>${access}</small></div></div>
-    <ol class="v-flow">${flow}</ol><p class="v-tip">${tip}</p>
+    <div class="v-pair-top">${SetupPage.qr(SetupPage.deviceUrl(), 76)}<div class="v-pair-address"><small>${L("手机扫码，或在浏览器打开", "Scan, or open in a browser")}</small><code>${esc(SetupPage.deviceUrl())}</code></div></div>
+    <ol class="v-flow">${flow}</ol><p class="v-tip">${access}。${tip}</p>
     ${phase === "failed" ? `<button class="v-solid" data-assistant-action="retry">${L("重试", "Try again")}</button>` : `<button class="v-line" data-assistant-action="preview">${SetupPage.isOpen() ? L("配置页已打开（模拟）", "Page is open (simulated)") : L("在电脑上打开配置页（模拟）", "Open the page on a computer (simulated)")}</button>`}
     <button class="v-line" data-assistant-action="cancel">${L("取消", "Cancel")}</button></div>`;
 }
@@ -997,6 +1004,8 @@ function v2SettingsPane(id) {
   if (id === "library") return libSettingsPane();
   if (id === "read") {
     const shakeOptions = shakeSettings(v2Seg, v2Fld);
+    const viewLabel = state.shelfView === "list" ? L("列表视图", "List") : L("封面视图", "Covers");
+    const srcNames = state.libs.map((k) => LIB_SOURCES[k]?.short).filter(Boolean).join("、") || L("微信读书", "WeRead");
     return `<div class="v-card${state.fontpack ? "" : " bad"}">${ic(state.fontpack ? "check" : "x")}<span><b>${L("扩展字库", "Extended fonts")} · ${state.fontpack ? L("已安装", "installed") : L("未安装", "not installed")}</b>
         <em>${state.fontpack ? L("十万多个汉字，生僻字能显示", "100k+ characters available") : L("机内字库没有的字会画成方框", "Missing characters show as boxes")}</em></span></div>
       <p class="v-tip">${L("这不是屏的限制，是缺字形。把 extended-fonts.fontpack（约 255 MB）传到 SD 卡，再重新打开书。", "Not a screen limit. Copy extended-fonts.fontpack (about 255 MB) to the SD card.")}</p>
@@ -1004,7 +1013,7 @@ function v2SettingsPane(id) {
       ${v2Fld(L("正文字号", "Text size"), `<div class="v-step"><button data-size="-">A−</button><b>${state.fontSize}</b><button data-size="+">A+</button></div>`, L("字体、边距、行距在正文里点屏幕中间，选「排版」。", "Font, margins and spacing: tap the middle of the page, then Type."))}
       ${v2BookAskField()}
       ${shakeOptions}
-      <nav class="v-rows">${v2Row("library", "", L("书库订阅", "Libraries"), state.libs.length ? state.libs.map((id) => LIB_SOURCES[id].short).join("、") + L(" · 书和本机的放在一起", " · on the shelf") : L("没订阅。填 OPDS 链接就能搜书下载", "None. Add an OPDS link"))}${v2Row("pager", "", L("翻页器", "Page turner"), state.pagerOn ? "PageTurner-A · " + L("已连接", "connected") : L("正文里加 / 减音量键也能翻页", "Volume keys also turn pages"))}</nav>`;
+      <nav class="v-rows">${v2Row("library", "", L("书架设定", "Shelf & sources"), `${viewLabel} · ${L("来源", "Sources")}：${srcNames}`)}${v2Row("pager", "", L("翻页器", "Page turner"), state.pagerOn ? "PageTurner-A · " + L("已连接", "connected") : L("正文里加 / 减音量键也能翻页", "Volume keys also turn pages"))}</nav>`;
   }
   if (id === "sound") {
     const hapt = state.haptic === "off" ? "off" : state.hapticLevel;
@@ -1145,11 +1154,12 @@ function v2Settings() {
     read: L("阅读与字库", "Reading & fonts"), sound: L("声音与蓝牙", "Sound & Bluetooth"), device: L("设备", "Device"),
     power: L("电池与省电", "Battery & power"), storage: L("存储与 U 盘", "Storage & USB"), lang: L("语言", "Language"),
     diag: L("诊断", "Diagnostics"), about: L("关于", "About"), proxy: L("代理", "Proxy"),
-    bt: L("蓝牙", "Bluetooth"), pager: L("翻页器", "Page turner"), library: L("书库订阅", "Libraries"),
+    bt: L("蓝牙", "Bluetooth"), pager: L("翻页器", "Page turner"),
+    library: state.libAddOpen ? L("添加书架来源", "Add Shelf Source") : L("书架设定", "Shelf & sources"),
   };
   const body = id === "list" ? v2SettingsHome() : v2SettingsPane(id);
   const picker = id === "proxy" && proxyPasswordOnly() && (state.proxyPicker === "proto" || (state.proxyPicker === "cipher" && state.proxyKind === "ss")) ? proxyPicker() : "";
-  return `${bar()}<main class="v-page v-set">${v2Head(titles[id] || titles.list)}<div class="v-pane${id === "net" ? " is-tight" : ""}">${body}</div></main>${picker}`;
+  return `${bar()}<main class="v-page v-set" style="position:relative">${v2Head(titles[id] || titles.list)}<div class="v-pane${id === "net" ? " is-tight" : ""}">${body}</div>${id === "library" && typeof renderSearchKbOverlay === "function" ? renderSearchKbOverlay() : ""}</main>${picker}`;
 }
 
 // 待机：官方的斜切大时钟，下面是下一条待办和一句提示。
@@ -1162,6 +1172,46 @@ function v2Standby() {
     <div class="v-sb-line"><b>${t("weather")} ${t("temp")}</b><span>${L("电量", "Battery")} ${state.battery}%</span></div>
     <div class="v-sb-todo"><b>${t("standbyTodo")}</b><span>${todo ? esc(todo.text) : t("noTodo")}</span></div>
     <p class="v-sb-hint">${ic("mic")}${L("长按 AI 唤醒键，醒来直接提问", "Hold the AI key to wake and ask")}</p></div>`;
+}
+
+// 最近阅读：书从左到右一本压一本，最右边、最上面的是最近读的那本，封面露全；
+// 下面压着的每本只露出一条书脊，书名竖排、靠上写，方便挑。
+// 0 本：一句提示；1 本：一整本；2–8 本：叠放；超过 8 本只放最近的 8 本（书脊再窄就认不出字了）。
+const RECENT_MAX = 8;
+function recentBooks() {
+  const pool = [
+    ...BOOKS.map((b, i) => ({ title: b.title, author: b.author, attr: `data-book="${i}"` })),
+    ...LIB_BOOKS.map((b) => ({ ...b, attr: `data-go="reader"` })),
+  ];
+  const n = Math.max(0, Math.min(RECENT_MAX, state.recentCount ?? 4));
+  return pool.slice(0, n); // 第 0 本最近
+}
+// 作者去掉「[法]」这类国别，几位作者只写第一位，不超过 6 个字就写在书脊下面；书名长就把题签截短给作者让位。
+function recentAuthor(b) {
+  const whole = String(b.author || "").replace(/^[\[［(（][^\]］)）]*[\]］)）]/, "").trim();
+  // 取第一段带中文的：「曹雪芹.高鹗」→ 曹雪芹，「W.J.T.米切尔」→ 米切尔；没有中文就整个名字
+  const a = whole.split(/[ ,.;/&、，；·／　]/).find((x) => /[^\x00-\x7f]/.test(x) && [...x].length <= 6) || whole;
+  return a && [...a].length <= 6 ? a : "";
+}
+// 线装书书脊：装订线、四针线、上下包角；书名写在白纸签上，放不下时末尾是竖排省略号「︙」。
+function recentSlip(b) {
+  const a = recentAuthor(b);
+  const chars = [...b.title];
+  const max = a ? 6 : 9; // 和固件一样按书脊高度留位置：有作者时少写几个字
+  const title = chars.length > max ? chars.slice(0, max - 1).join("") + "︙" : b.title;
+  return `<span class="v-rh-slip"><b>${esc(title)}</b></span>${a ? `<em class="v-rh-au">${esc(a)}</em>` : ""}`;
+}
+// 最上面那本（最近读的）封面露全；下面压着的只露书脊。
+function v2RecentStack() {
+  const books = recentBooks();
+  if (!books.length) return `<div class="v-rh-recent is-empty"><p>${L("还没读过书，去书架挑一本", "Nothing read yet. Pick one from the shelf")}</p></div>`;
+  const n = books.length;
+  // 有原书封面（b.coverImg）就用封面、不写书名作者；没有就和别的书一样画成线装书。模拟器里的书都没有封面图。
+  const cards = books.slice().reverse().map((b, i) => i === n - 1 && b.coverImg
+    ? `<button class="v-rh-book is-top has-cover" ${b.attr} style="--i:${i}" title="${esc(b.title)}"><img src="${esc(b.coverImg)}" alt=""></button>`
+    : `<button class="v-rh-book${i === n - 1 ? " is-top" : ""}" ${b.attr} style="--i:${i}" title="${esc(b.title)}">
+      <span class="v-rh-band"><i class="v-rh-corner"></i>${recentSlip(b)}</span></button>`).join("");
+  return `<div class="v-rh-recent" style="--n:${n}"><div class="v-rh-stack">${cards}</div></div>`;
 }
 
 // 阅读应用首页：一屏放完。进度、本周、最近在读、进书架。不套官方那一页，免得状态栏画两次、底下被切掉。
@@ -1187,11 +1237,8 @@ function v2ReadingHome() {
       <div><b>0${t("count")}</b><span>${t("finished")}</span></div>
     </section>
     <p class="v-rh-h">${t("recent")}</p>
-    <div class="v-rh-recent">
-      <button class="rh-cover" data-book="0">三国<br>演义</button>
-      <div class="rh-cover empty">${t("noRecent")}</div>
-    </div>
-    <button class="v-rh-shelf" data-go="shelf">${ic("shelf")}<b>${L("书架", "Shelf")}</b><span>${L("本机和订的书库", "On device and libraries")}</span>${ic("go", "chev")}</button>
+    ${v2RecentStack()}
+    <button class="v-rh-shelf" data-go="shelf">${ic("shelf")}<b>${L("书架", "Shelf")}</b><span>${L("全部的书", "All books")}</span>${ic("go", "chev")}</button>
   </main>`;
 }
 

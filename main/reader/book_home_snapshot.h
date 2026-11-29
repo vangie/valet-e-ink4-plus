@@ -8,10 +8,8 @@
 namespace reader {
 namespace book_home_snapshot {
 
-/** 最近阅读 MRU 上限（首页展示前 2 本；NVS 保留 4 本供轮换） */
-constexpr size_t kRecentMax = 4;
-/** 首页「最近阅读」格子数 */
-constexpr size_t kRecentDisplayMax = 2;
+/** 最近阅读 MRU 上限（首页与 NVS 共用） */
+constexpr size_t kRecentMax = 8;
 
 /**
  * 阅读首页快照（与书库列表缓存正交）：
