@@ -115,6 +115,11 @@ public:
     /** @brief True while someone holds `need` (read without the lock: a hint, not a guarantee). */
     bool IsHeld(PowerNeed need) const;
 
+    /** @brief Valet 诊断：插着电没有、无操作多久、当前档位（开发链路读，排查为什么不进待机） */
+    bool ExternalPowerPresent() const;
+    int64_t InactiveUs() const;
+    int Mode() const;
+
     /**
      * @brief 待机 Overlay 已关闭：清待机请求并重算
      */

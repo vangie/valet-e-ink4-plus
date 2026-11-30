@@ -151,7 +151,7 @@ bool PowerPolicyExternalPowerPresent() {
     const bool usb_host = usb_serial_jtag_is_connected();
     present = charger_input || usb_host;
     if (present != was || !checked_once) {
-        ESP_LOGI(TAG, "external power %s (vbus=%u usb_host=%d)", present ? "connected" : "absent", vbus, usb_host ? 1 : 0);
+        ESP_LOGW(TAG, "external power %s (vbus=%u usb_host=%d)", present ? "connected" : "absent", vbus, usb_host ? 1 : 0);
         checked_once = true;
     }
     return present;
@@ -419,6 +419,26 @@ static void CpuFreqAsyncCb(void* /*arg*/) {
     }
 }
 
+// Valet 诊断：最近一次把无操作计时清零的是谁（调用地址，用 addr2line 对 ELF 查函数名）
+static std::atomic<uintptr_t> s_last_activity_pc{0};
+
+// Valet 诊断：没插电、又没进待机时，每分钟往日志（SD 卡日志只收 W 级）写一行为什么没进待机
+static void LogWhyAwakeLocked() {
+    static int64_t last_us = 0;
+    const int64_t now = esp_timer_get_time();
+    if (power_policy_mode == PowerPolicyMode::StandbyUi || now - last_us < 60 * 1000 * 1000) return;
+    last_us = now;
+    if (PowerPolicyExternalPowerPresent()) return;
+    uint32_t needs = 0;
+    for (unsigned i = 0; i < static_cast<unsigned>(PowerNeed::kCount); ++i) {
+        if (NeedHeld(static_cast<PowerNeed>(i))) needs |= 1u << i;
+    }
+    ESP_LOGW(TAG, "awake on battery: idle=%llds needs=0x%03lx mode=%d state=%d hard_net=%d last_activity_pc=0x%08x",
+             static_cast<long long>(InactiveUsLocked() / 1000000), static_cast<unsigned long>(needs),
+             static_cast<int>(power_policy_mode), static_cast<int>(power_policy_device_state),
+             NeedsHardNetActiveLocked() ? 1 : 0, static_cast<unsigned>(s_last_activity_pc.load()));
+}
+
 static void TickCb(void* /*arg*/) {
     StartPowerSettingsWriter();
     power_hw_report_sleep_reset();
@@ -427,6 +447,7 @@ static void TickCb(void* /*arg*/) {
     }
     xSemaphoreTake(power_policy_mu, portMAX_DELAY);
     PowerPolicyReevaluateLocked();
+    LogWhyAwakeLocked();
     if (power_policy_mode == PowerPolicyMode::StandbyUi && PowerPolicyStandbyUiLongEnoughLocked() &&
         !PowerPolicyExternalPowerPresent()) {
         PowerPolicyRequestShutdownLocked();
@@ -863,6 +884,7 @@ void PowerPolicy::NotifyUserActivity() {
         return;
     }
 
+    s_last_activity_pc.store(reinterpret_cast<uintptr_t>(__builtin_return_address(0)));
     power_policy_last_user_activity_us = now;
 
     xSemaphoreGive(power_policy_mu);
@@ -939,6 +961,18 @@ int PowerPolicy::GetIdleCpuMhz() const {
 bool PowerPolicy::IsHeld(PowerNeed need) const
 {
     return NeedHeld(need);
+}
+
+bool PowerPolicy::ExternalPowerPresent() const {
+    return PowerPolicyExternalPowerPresent();
+}
+
+int64_t PowerPolicy::InactiveUs() const {
+    return InactiveUsLocked();
+}
+
+int PowerPolicy::Mode() const {
+    return static_cast<int>(power_policy_mode);
 }
 
 void PowerPolicy::SetIdleCpuMhz(int mhz) {

@@ -293,6 +293,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("serve"); p.add_argument("--port")
     sub.add_parser("info"); sub.add_parser("status"); sub.add_parser("stop")
+    sub.add_parser("mem", help="internal RAM + every task stack (size, internal or PSRAM, least free)")
     sub.add_parser("release"); sub.add_parser("attach"); sub.add_parser("home"); sub.add_parser("settle")
     p = sub.add_parser("preview"); p.add_argument("name", choices=["standby"])
     p = sub.add_parser("shot"); p.add_argument("path"); p.add_argument("--now", action="store_true")
@@ -352,6 +353,14 @@ def main():
         if args.user: req["user"] = args.user
         if pw: req["password"] = pw
         print(json.dumps(dev(req), ensure_ascii=False))
+    elif args.command == "mem":
+        reply = dev({"cmd": "mem"})
+        tasks = sorted(reply.pop("tasks", []), key=lambda t: (-t[2], -t[1]))
+        reply.pop("id", None); reply.pop("ok", None)
+        print(json.dumps(reply))
+        print(f"internal stacks total {sum(t[1] for t in tasks if t[2])} bytes")
+        for name, size, internal, hwm in tasks:
+            print(f"  {'INT ' if internal else 'PSRAM'} {size:6d}  min_free {hwm:6d}  {name}")
     elif args.command == "info":
         print(json.dumps(dev({"cmd": "info"}), ensure_ascii=False))
     elif args.command == "settle":

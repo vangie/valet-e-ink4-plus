@@ -35,6 +35,9 @@
 #include "ui/common/runtime/input/vk_key_handler.h"
 
 #include <cJSON.h>
+#include <algorithm>
+#include <esp_memory_utils.h>
+#include <freertos/task.h>
 #include <lwip/netdb.h>
 #include <lwip/sockets.h>
 #include <memory>
@@ -325,15 +328,66 @@ void Info(uint32_t id) {
         display->UnlockUi();
     }
     const auto* app = esp_app_get_description();
+    // 哪些电源需求被占着（排查不进待机）：PowerNeed 的名字，逗号分隔
+    static const char* const kNeedNames[] = {"call", "bt", "audio_session", "mic", "download", "keep_net", "udisk",
+                                             "inhibit", "periph_reset", "fg_net", "audio_test", "playback"};
+    auto& policy = PowerPolicy::GetInstance();
+    char needs[160] = "";
+    for (unsigned i = 0; i < static_cast<unsigned>(PowerNeed::kCount) && i < 12; ++i) {
+        if (!policy.IsHeld(static_cast<PowerNeed>(i))) continue;
+        if (needs[0]) strlcat(needs, ",", sizeof(needs));
+        strlcat(needs, kNeedNames[i], sizeof(needs));
+    }
     Reply(id, true, ",\"screen\":\"%s\",\"standby\":%s,\"orient\":%d,\"ui_w\":%d,\"ui_h\":%d,"
                     "\"panel_w\":%d,\"panel_h\":%d,\"key_y\":%d,\"key_x\":[%d,%d,%d],"
                     "\"epd_busy\":%s,\"epd_submitted\":%lu,\"epd_completed\":%lu,"
-                    "\"uptime_ms\":%lld,\"heap\":%u,\"version\":\"%s\"",
+                    "\"uptime_ms\":%lld,\"heap\":%u,\"version\":\"%s\","
+                    "\"needs\":\"%s\",\"ext_power\":%s,\"usb_host\":%s,\"idle_s\":%lld,\"mode\":%d",
           screen, StandbyPresentation::IsActive() ? "true" : "false", DisplayUiGetOrient(), DisplayUiLogW(), DisplayUiLogH(),
           kPanelW, kPanelH, TOUCH_VK_Y, TOUCH_VK_HOME_X, TOUCH_VK_PREV_X, TOUCH_VK_NEXT_X,
           stats.busy ? "true" : "false", static_cast<unsigned long>(stats.submitted),
           static_cast<unsigned long>(stats.completed), static_cast<long long>(esp_timer_get_time() / 1000),
-          static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)), app ? app->version : "");
+          static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)), app ? app->version : "",
+          needs, policy.ExternalPowerPresent() ? "true" : "false", usb_serial_jtag_is_connected() ? "true" : "false",
+          static_cast<long long>(policy.InactiveUs() / 1000000), policy.Mode());
+}
+
+// 内部 RAM 去哪了：堆余量 + 每个任务的栈（大小、在内部还是 PSRAM、历史最少剩余）。
+// 任务表可能有四五十项，超过 Reply 的 512 字节，单独拼在 PSRAM 里一次写出。
+void Mem(uint32_t id) {
+    constexpr uint32_t kInternal = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    const UBaseType_t capacity = uxTaskGetNumberOfTasks() + 4;
+    auto* tasks = static_cast<TaskStatus_t*>(heap_caps_malloc(capacity * sizeof(TaskStatus_t), MALLOC_CAP_SPIRAM));
+    constexpr size_t kOut = 6144;
+    auto* out = static_cast<char*>(heap_caps_malloc(kOut, MALLOC_CAP_SPIRAM));
+    if (!tasks || !out) {
+        heap_caps_free(tasks);
+        heap_caps_free(out);
+        Reply(id, false, ",\"code\":\"NO_MEMORY\"");
+        return;
+    }
+    const UBaseType_t count = uxTaskGetSystemState(tasks, capacity, nullptr);
+    int n = snprintf(out, kOut,
+                     "@DEV {\"id\":%lu,\"ok\":true,\"internal_free\":%u,\"internal_min\":%u,\"internal_largest\":%u,"
+                     "\"dma_free\":%u,\"psram_free\":%u,\"tasks\":[",
+                     static_cast<unsigned long>(id), unsigned(heap_caps_get_free_size(kInternal)),
+                     unsigned(heap_caps_get_minimum_free_size(kInternal)),
+                     unsigned(heap_caps_get_largest_free_block(kInternal)),
+                     unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA)),
+                     unsigned(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+    for (UBaseType_t i = 0; i < count && n < static_cast<int>(kOut) - 96; ++i) {
+        const auto& t = tasks[i];
+        const void* base = t.pxStackBase;
+        const bool internal = base && esp_ptr_internal(base);
+        size_t size = 0;
+        if (base && (internal || esp_ptr_external_ram(base))) size = heap_caps_get_allocated_size(const_cast<void*>(base));
+        n += snprintf(out + n, kOut - n, "%s[\"%s\",%u,%d,%u]", i ? "," : "", t.pcTaskName, unsigned(size),
+                      internal ? 1 : 0, unsigned(t.usStackHighWaterMark));
+    }
+    n += snprintf(out + n, kOut - n, "]}");
+    WriteLine(out, std::min<size_t>(n, kOut - 1));
+    heap_caps_free(tasks);
+    heap_caps_free(out);
 }
 
 bool Int(const cJSON* root, const char* name, int* out, int fallback, bool required = false) {
@@ -360,6 +414,7 @@ void ValetDevLinkHandle(const char* json) {
     bool replied = false;
     int x1, y1, x2, y2, ms;
     if (!strcmp(cmd, "info")) { Info(id); replied = true; }
+    else if (!strcmp(cmd, "mem")) { Mem(id); replied = true; }
     else if (!strcmp(cmd, "setupurl")) { SetupUrl(id); replied = true; }
     else if (!strcmp(cmd, "libadd")) {
         // NVS 不能在 USB 控制台的回调里碰（Flash 门闩会 abort）：交给主循环做
