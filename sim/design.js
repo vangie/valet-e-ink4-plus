@@ -62,6 +62,7 @@ const V2_ICONS = {
   plane: '<path d="M10.5 3.5h1.8l3.4 7h4.1a1.7 1.7 0 0 1 0 3.4h-4.1l-3.4 7h-1.8l1.6-7H8.3l-1.6 2.2H5l1-3.9-1-3.9h1.7l1.6 2.2h3.8z"/>',
   mute: '<path d="M4 9.5v5h3.5l5 4v-13l-5 4zM16.5 9.5l5 5M21.5 9.5l-5 5"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  newchat: '<path d="M3.6 4.6h16.8v11.8H10.4l-4 3.8v-3.8H3.6z"/><path d="M12 7.6v5.8M9.1 10.5h5.8"/>',
   pause: '<path d="M8.5 5v14M15.5 5v14"/>',
   stop: '<rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor" stroke="none"/>',
   cam: '<path d="M3.5 8h3.2l1.6-2.5h7.4L17.3 8h3.2v11h-17z"/><circle cx="12" cy="13.2" r="3.2"/>',
@@ -682,7 +683,9 @@ function v2Ai() {
   const book = onBook();
   const s = nowTalk();
   const who = agent ? v2Who() : `${PROVIDERS[state.provider]} AI`;
-  const fresh = s.a.length && !state.listening && !state.live ? `<button class="v-txt" data-new>${L("新对话", "New")}</button>` : "";
+  const fresh = s.a.length && !state.listening && !state.live ? `<button class="v-float-x v-head-tts" data-new aria-label="${L("新对话", "New chat")}">${ic("newchat")}</button>` : "";
+  // 提问页右上角的喇叭：回答出声 / 只看字（和悬窗、设置同一个开关）；通话本来就出声，不放
+  const tts = state.live ? "" : `<button class="v-float-x v-head-tts" data-float-tts aria-label="${state.tts ? L("静音", "Mute") : L("开启朗读", "Unmute")}">${ic(state.tts ? "speaker" : "mute")}</button>`;
   let top = "";
   if (agent) {
     top = `<div class="v-subject ${book ? "at-book" : "at-solo"}">
@@ -721,7 +724,7 @@ function v2Ai() {
     foot = `${pager}<div class="v-talk${state.listening ? " rec" : ""}">${cam}<span data-hold>${holdWord}</span>
       ${callEntry() ? `<button class="tolive" data-live>${ic("wave")}${L("通话", "Call")}</button>` : ""}</div>`;
   }
-  return `${bar()}<main class="v-page v-ai">${v2Head(state.live ? L("通话", "Call") : L("提问", "Ask"), who, fresh)}${top}
+  return `${bar()}<main class="v-page v-ai">${v2Head(state.live ? L("通话", "Call") : L("提问", "Ask"), who, fresh + tts)}${top}
     <div class="v-body">${body}</div>${foot}</main>`;
 }
 

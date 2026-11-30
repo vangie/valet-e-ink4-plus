@@ -486,7 +486,7 @@ void ValetLine(lv_layer_t* layer, int x1, int y1, int x2, int y2, int width, boo
     lv_draw_line(layer, &line);
 }
 // Icons on the design's 24-unit grid; the UI font pack has no symbol glyphs.
-enum ValetIcon : intptr_t { kIconBack, kIconPrev, kIconNext, kIconCamera, kIconWave, kIconMic, kIconMicOff, kIconEnd, kIconExpand, kIconShrink, kIconSpeaker, kIconSpeakerMute, kIconWhite = 0x100 };
+enum ValetIcon : intptr_t { kIconBack, kIconPrev, kIconNext, kIconCamera, kIconWave, kIconMic, kIconMicOff, kIconEnd, kIconExpand, kIconShrink, kIconSpeaker, kIconSpeakerMute, kIconNewChat, kIconWhite = 0x100 };
 void DrawValetIcon(lv_event_t* e) {
     auto* layer = lv_event_get_layer(e);
     lv_area_t a;
@@ -550,6 +550,12 @@ void DrawValetIcon(lv_event_t* e) {
                 L(152, 94, 204, 146);
                 L(204, 94, 152, 146);
             }
+            break;
+        case kIconNewChat:
+            // 新对话：一个对话气泡（左下角带尾巴），里面一个加号；线条粗细和喇叭一样
+            L(36, 46, 204, 46); L(204, 46, 204, 164); L(204, 164, 104, 164);
+            L(104, 164, 64, 202); L(64, 202, 64, 164); L(64, 164, 36, 164); L(36, 164, 36, 46);
+            L(120, 76, 120, 134); L(91, 105, 149, 105);
             break;
     }
 }
@@ -1159,19 +1165,43 @@ lv_obj_t* BuildAssistant(lv_obj_t* host, lv_coord_t top) {
         auto* sub = lv_label_create(head);
         lv_label_set_text(sub, who.c_str());
         lv_obj_set_style_text_font(sub, ValetSmall(), 0);
-        lv_obj_set_width(sub, LV_HOR_RES - 96 - lv_obj_get_width(title) - 18 - 150);
+        // 提问页右上角两个图标按钮：新对话、喇叭（回答出不出声），同样大小同样线条；
+        // 通话页两个都不放（通话本来就出声，也没有「新对话」）
+        const int speaker_w = live_now ? 0 : 76;
+        lv_obj_set_width(sub, LV_HOR_RES - 96 - lv_obj_get_width(title) - 18 - 16 - 2 * speaker_w);
         lv_label_set_long_mode(sub, LV_LABEL_LONG_DOT);
         lv_obj_align(sub, LV_ALIGN_LEFT_MID, 96 + lv_obj_get_width(title) + 18, 3);
-        auto* fresh = ValetBox(head, 0, 0, 140, 90);
-        lv_obj_align(fresh, LV_ALIGN_RIGHT_MID, -kValetSide + 8, 0);
+        if (!live_now) {
+            // 回答出声 / 只看字：和悬窗、设置里是同一个开关，点一下立刻生效并记住
+            auto* speaker = ValetBox(head, 0, 0, speaker_w, 90);
+            lv_obj_align(speaker, LV_ALIGN_RIGHT_MID, -kValetSide + 16, 0);
+            lv_obj_add_flag(speaker, LV_OBJ_FLAG_CLICKABLE);
+            HapticAttachClick(speaker);
+            auto* speaker_icon = ValetIconBox(speaker, ChatCloudLocalTtsEnabled() ? kIconSpeaker : kIconSpeakerMute, 36);
+            lv_obj_center(speaker_icon);
+            lv_obj_clear_flag(speaker_icon, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_add_event_cb(speaker, [](lv_event_t* e) {
+                const bool next = !ChatCloudLocalTtsEnabled();
+                ChatCloudSetLocalTtsImmediate(next);
+                auto* icon = lv_obj_get_child(static_cast<lv_obj_t*>(lv_event_get_current_target(e)), 0);
+                if (icon) {
+                    lv_obj_remove_event_cb(icon, DrawValetIcon);
+                    lv_obj_add_event_cb(icon, DrawValetIcon, LV_EVENT_DRAW_MAIN,
+                                        reinterpret_cast<void*>(next ? kIconSpeaker : kIconSpeakerMute));
+                    lv_obj_invalidate(icon);
+                }
+                ScreenShowToast(next ? ValetText("回答出声", "Spoken replies") : ValetText("回答只看字", "Text only"));
+                ConversationController::GetInstance().SetLocalTtsEnabled(next);
+            }, LV_EVENT_CLICKED, nullptr);
+        }
+        auto* fresh = ValetBox(head, 0, 0, 76, 90);
+        lv_obj_align(fresh, LV_ALIGN_RIGHT_MID, -kValetSide + 16 - speaker_w, 0);
         lv_obj_add_flag(fresh, LV_OBJ_FLAG_CLICKABLE);
         HapticAttachClick(fresh);
         lv_obj_add_event_cb(fresh, ValetNewChat, LV_EVENT_CLICKED, nullptr);
-        auto* fresh_label = lv_label_create(fresh);
-        lv_label_set_text(fresh_label, ValetText("新对话", "New"));
-        lv_obj_set_style_text_font(fresh_label, ValetSmall(), 0);
-        lv_obj_set_style_text_decor(fresh_label, LV_TEXT_DECOR_UNDERLINE, 0);
-        lv_obj_align(fresh_label, LV_ALIGN_RIGHT_MID, -8, 0);
+        auto* fresh_icon = ValetIconBox(fresh, kIconNewChat, 36);
+        lv_obj_center(fresh_icon);
+        lv_obj_clear_flag(fresh_icon, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_flag(fresh, LV_OBJ_FLAG_HIDDEN);
         Assistant_State().chrome.valet_new = live_now ? nullptr : fresh;
         context_header = head;

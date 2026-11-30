@@ -542,6 +542,9 @@ div.v-row { box-sizing: border-box; }
 .v-float-head .v-float-x { color: var(--paper); }
 .v-float-x { width: 28px; height: 28px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
 .v-float-x .ic { width: 13px; height: 13px; }
+.v-right { display: flex; align-items: center; }
+.v-head-tts { margin-left: 6px; margin-right: -6px; }
+.v-head-tts .ic { width: 14px; height: 14px; }
 .v-float-body { flex: 1; min-height: 0; overflow: hidden; padding: 10px 14px 4px; display: flex; flex-direction: column; }
 .v-float-body .v-live { height: auto; flex: 1; }
 .v-float-tip { margin: 0; font-size: 10.8px; line-height: 1.6; color: var(--g1); }
