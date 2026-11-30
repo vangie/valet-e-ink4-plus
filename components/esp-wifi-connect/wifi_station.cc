@@ -9,6 +9,7 @@
 #include <freertos/event_groups.h>
 #include <esp_log.h>
 #include <esp_wifi.h>
+#include <esp_timer.h>
 #include <nvs.h>
 #include "nvs_flash.h"
 #include <esp_netif.h>
@@ -376,6 +377,11 @@ void WifiStation::StartConnect() {
 
     reconnect_count_ = 0;
     if (lp_paused_) return;
+    if (resume_started_us_ == 0) {
+        resume_started_us_ = esp_timer_get_time();
+        resume_associated_us_ = 0;
+        connect_kind_ = "connect";
+    }
     err = esp_wifi_connect();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "STA connect skipped: %s", esp_err_to_name(err));
@@ -450,6 +456,19 @@ void WifiStation::WifiEventHandler(void* arg, esp_event_base_t /*event_base*/, i
             wifi_config_t cfg = {};
             if (esp_wifi_get_config(WIFI_IF_STA, &cfg) == ESP_OK && cfg.sta.ssid[0] != '\0') {
                 ApplyApSelection(cfg);
+                // 待机醒来：先在上次的信道上找，找到这个网络就连，不再把 13 个信道扫一遍（约省 1.5–2 秒）。
+                // 快速扫描从指定信道开始，那里没有就接着扫别的信道，换了地方也连得上。
+                const bool same_network = this_->last_channel_ != 0 &&
+                    this_->last_channel_ssid_ == reinterpret_cast<const char*>(cfg.sta.ssid);
+                if (same_network) {
+                    cfg.sta.scan_method = WIFI_FAST_SCAN;
+                    cfg.sta.channel = this_->last_channel_;
+                }
+                this_->resume_started_us_ = esp_timer_get_time();
+                this_->resume_associated_us_ = 0;
+                this_->connect_kind_ = "resume";
+                ESP_LOGW(TAG, "resume: connecting to %s, %s", reinterpret_cast<const char*>(cfg.sta.ssid),
+                         same_network ? "trying the last channel first" : "scanning all channels");
                 if (this_->lp_paused_ || esp_wifi_set_config(WIFI_IF_STA, &cfg) != ESP_OK) return;
                 this_->reconnect_count_ = 0;
                 this_->scanning_ = false;
@@ -478,6 +497,10 @@ void WifiStation::WifiEventHandler(void* arg, esp_event_base_t /*event_base*/, i
             return;
         }
         this_->HandleScanResult();
+    } else if (event_id == WIFI_EVENT_STA_CONNECTED) {
+        if (this_->resume_started_us_ != 0 && this_->resume_associated_us_ == 0) {
+            this_->resume_associated_us_ = esp_timer_get_time();
+        }
     } else if (event_id == WIFI_EVENT_STA_DISCONNECTED) {
         xEventGroupClearBits(this_->event_group_, WIFI_EVENT_CONNECTED);
         if (this_->reconnect_count_ < MAX_RECONNECT_COUNT) {
@@ -516,6 +539,20 @@ void WifiStation::IpEventHandler(void* arg, esp_event_base_t /*event_base*/, int
     ESP_LOGI(TAG, "Got IP: %s", this_->ip_address_.c_str());
     
     this_->no_saved_nearby_.store(false);
+    wifi_ap_record_t ap = {};
+    if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK && ap.primary != 0) {
+        this_->last_channel_ = ap.primary;
+        this_->last_channel_ssid_ = this_->ssid_;
+    }
+    if (this_->resume_started_us_ != 0) {
+        // 待机醒来到能联网各花多久：关联（找 AP + 握手）和拿 IP（DHCP）分开记，写进 SD 日志
+        const int64_t now = esp_timer_get_time();
+        const int64_t assoc = this_->resume_associated_us_ != 0 ? this_->resume_associated_us_ : now;
+        ESP_LOGW(TAG, "%s: online in %d ms (associated %d ms, IP %d ms later), channel %d", this_->connect_kind_,
+                 int((now - this_->resume_started_us_) / 1000), int((assoc - this_->resume_started_us_) / 1000),
+                 int((now - assoc) / 1000), int(ap.primary));
+        this_->resume_started_us_ = 0;
+    }
     xEventGroupSetBits(this_->event_group_, WIFI_EVENT_CONNECTED);
     this_->scanning_ = false;
     if (this_->on_connected_) {

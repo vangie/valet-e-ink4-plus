@@ -92,6 +92,11 @@ private:
     std::atomic<bool> lp_paused_{false}; // 跨任务阻止暂停或停止后的后台连接
     std::atomic<bool> user_enabled_{true}; // 用户手动关闭优先于自动联网及待机恢复
     bool fast_reconnect_on_start_ = false; // LP resume：STA_START 直 connect，跳过扫网
+    uint8_t last_channel_ = 0;             // 上次拿到 IP 时所在的信道：待机醒来先在这个信道上找，找到就停
+    std::string last_channel_ssid_;        // last_channel_ 属于哪个网络
+    int64_t resume_started_us_ = 0;        // 这次连网从什么时候开始（0 = 没在计时）
+    const char* connect_kind_ = "connect"; // 计时日志里的说法：待机醒来 resume / 普通连接 connect
+    int64_t resume_associated_us_ = 0;     // 关联上 AP 的时刻
     bool scanning_ = false; // 扫网中（未连上时相对关联/重连）
     std::string ssid_;
     std::string password_;
