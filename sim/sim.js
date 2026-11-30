@@ -36,7 +36,7 @@ function screenHtml() {
   if (state.booting) return `<div class="boot">Metalio</div>`;
   if (state.standby) return isV2() ? v2Standby() : standbyScreen();
   if (isV2()) return v2Screen() + (state.quick ? v2QuickPanel() : "");
-  return { home, detail, reader, ai, settings, wallpaper, wall, tasks, transfer, store, shelf, book, buddy, wifi, pager }[state.screen]();
+  return { home, detail, reader, ai, settings, keyedit, wallpaper, wall, tasks, transfer, store, shelf, book, buddy, wifi, pager }[state.screen]();
 }
 
 function render() {
@@ -44,6 +44,9 @@ function render() {
   if (state.toast && !state.off && !state.booting) html += `<div class="toast">${esc(state.toast)}</div>`;
   panel.classList.toggle("v2", isV2());
   panel.innerHTML = html;
+  // 原始设计：设置里换了系统字体，整个界面跟着换（正文用阅读字体，不受影响）。
+  panel.style.fontFamily = !isV2() && state.systemFont ? systemFontFamily() : "";
+  if (!isV2()) classicAfterRender();
   if (isV2() && state.float) v2SnapFloatSoon();
   if (isV2() && v2.sel && !v2.drag) v2PlaceSelPop();
   const where = state.off ? "关机" : state.booting ? "开机中" : state.standby ? "待机" : names()[state.screen];
@@ -61,11 +64,12 @@ const ABOUT = {
     "设置按要做的事分六项，每一项直接写着现在的值。前光和音量在最上面。",
     "第 2 页的「蟠」当作机内字库没有的字（假数据），画成方框，页脚会提示。设置 → 阅读与字库里装上扩展字库就能显示。",
   ]],
-  classic: [`原始设计 · 官方 ${UPSTREAM.prototypeVersion} 原型`, "源码基线已同步到 2.0.82；2.0.81 的界面变化已结合公开源码复核。保留自建扩展。", [
+  classic: [`原始设计 · 官方 ${UPSTREAM.prototypeVersion} 原型`, "照公开源码 2.0.85（f9c15614）画。保留自建扩展。", [
     "首页是斜切时钟和六格应用，灰键翻到第二屏。",
     "百问按住说话，回答分页。云服务选「自建」时，页底可以切到通话。",
-    "正文里短按 AI 唤醒键出阅读卡片，长按才进百问。官方百问拿不到正在读的那一页。",
-    "设置是左侧十四个页签，云服务在「对话」里，换了要重启。",
+    "正文里短按 AI 唤醒键出阅读卡片，长按才进百问。卡片底部四个页签：目录、字体、书签、设置；设置里文字排版有对齐方式和页内插图，底栏信息可以上下分栏。",
+    "设置首页分四组：连接、显示、使用偏好、系统。按键与手势里可以给七个键的短按、长按换功能；改过的键在这里真的按新功能走。",
+    "书架顶上的搜索框搜全部书，弹出官方的拼音键盘。页头「输入法」可以单独看键盘的每个状态。",
   ]],
 };
 const JUMPS = [["home", "首页"], ["shelf", "书架"], ["reader", "正文"], ["ask", "提问"], ["call", "通话"], ["settings", "设置"], ["standby", "待机"], ["setup", "配置页"]];
@@ -189,18 +193,28 @@ if (urlParams.get("demo") === "pdf") {
   state.libOpdsBrowse = "search";
   state.libOpdsQuery = "pdf";
 }
+if (urlParams.get("demo") === "ime") {
+  state.design = urlParams.get("design") === "v2" ? "v2" : "classic";
+  later("ime-demo", 0, () => ImeViewer.open(urlParams.get("state") || "empty"));
+}
 renderAbout();
 render();
 
 // 物理键：按下开始计时，到点算长按；没到点松手算短按。
+// 原始设计里改过绑定的键走 upstream.js 的 bindingDispatch（按键自定义），没改的照旧。
+const bound = (name, long, fallback) => () => (bindingCustom(name, long) ? bindingDispatch(name, long) : fallback());
+const boundUp = (name, fallback) => () => {
+  if (bindingCustom(name, true) && state.listening) aiUp();
+  fallback?.();
+};
 const KEYS = {
-  ai: { click: aiClick, long: aiLong, up: aiUp },
-  "vol-up": { click: () => volume(1), long: () => volumeLong(1), up: stopRepeat },
-  "vol-down": { click: () => volume(-1), long: () => volumeLong(-1), up: stopRepeat },
-  power: { click: powerClick, long: powerLong, ms: POWER_LONG_MS },
-  menu: { click: menuClick, long: menuLong },
-  prev: { click: () => chin(-1), long: () => chinLong(-1), up: stopRepeat },
-  next: { click: () => chin(1), long: () => chinLong(1), up: stopRepeat },
+  ai: { click: bound("ai", false, aiClick), long: bound("ai", true, aiLong), up: aiUp },
+  "vol-up": { click: bound("vol-up", false, () => volume(1)), long: bound("vol-up", true, () => volumeLong(1)), up: boundUp("vol-up", stopRepeat) },
+  "vol-down": { click: bound("vol-down", false, () => volume(-1)), long: bound("vol-down", true, () => volumeLong(-1)), up: boundUp("vol-down", stopRepeat) },
+  power: { click: bound("power", false, powerClick), long: bound("power", true, powerLong), ms: POWER_LONG_MS },
+  menu: { click: bound("menu", false, menuClick), long: bound("menu", true, menuLong), up: boundUp("menu") },
+  prev: { click: bound("prev", false, () => chin(-1)), long: bound("prev", true, () => chinLong(-1)), up: boundUp("prev", stopRepeat) },
+  next: { click: bound("next", false, () => chin(1)), long: bound("next", true, () => chinLong(1)), up: boundUp("next", stopRepeat) },
 };
 const pressed = {};
 

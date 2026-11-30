@@ -100,11 +100,12 @@ std::string BookIdForPath(const std::string& path) {
     return id;
 }
 void PublishReadingPage(const std::string& path, const std::string& title,
-                        const std::string& chapter, int page, const std::string& text) {
+                        const std::string& chapter, int page, const std::string& text, const std::string& author) {
     ReadingContext context;
     if (!path.empty() && page > 0 && !text.empty()) {
         context.book_id = BookIdForPath(path); context.title = Clip(title.empty() ? "未命名书籍" : title, 240);
         context.chapter = Clip(chapter.empty() ? "正文" : chapter, 240);
+        context.author = Clip(author, 120);
         context.page = page; context.text = Clip(text, 12000); context.truncated = context.text.size() != text.size();
     }
     std::lock_guard<std::mutex> guard(mutex); latest = std::move(context);
@@ -152,3 +153,4 @@ std::string ReadingQuoteNote() {
     return note + "。）";
 }
 }
+

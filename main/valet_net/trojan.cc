@@ -1,6 +1,7 @@
 // The fatal alert code is read from a private field of the TLS context (for the log only).
 #define MBEDTLS_DECLARE_PRIVATE_IDENTIFIERS
 #include "trojan.h"
+#include "infra/tasks/task_create.h"
 
 #include "net_proxy.h"
 
@@ -273,8 +274,8 @@ int Open(int remote, const net_proxy::Config& proxy, const std::string& host, in
         return -1;
     }
     // The relay only moves bytes (no flash or NVS), so its stack may live in PSRAM.
-    if (xTaskCreatePinnedToCoreWithCaps(RelayTask, "trojan_relay", kRelayStack, relay, tskIDLE_PRIORITY + 5, nullptr,
-                                        tskNO_AFFINITY, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+    if (FirmwareCreateTask(RelayTask, "trojan_relay", kRelayStack, relay, tskIDLE_PRIORITY + 5, nullptr,
+                           tskNO_AFFINITY, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
         FreeRelay(relay);
         close(outer);
         *error = ENOMEM;

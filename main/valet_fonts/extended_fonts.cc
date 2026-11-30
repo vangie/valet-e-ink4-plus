@@ -1,14 +1,14 @@
 #include "extended_fonts.h"
 
-#include "application.h"
+#include "infra/tasks/task_create.h"
 #include "assets/lang_config.h"
-#include "board.h"
-#include "dual_network_board.h"
+#include "boards/common/board/board.h"
+#include "boards/common/board/dual_network_board.h"
 #include "http.h"
-#include "power_policy.h"
-#include "sd_access.h"
-#include "sd_paths.h"
-#include "SdCardManager.hpp"
+#include "sysmgmt/power/policy/power_policy.h"
+#include "boards/common/storage/sd_access.h"
+#include "infra/storage/sd_paths.h"
+#include "boards/common/storage/SdCardManager.hpp"
 
 #include <atomic>
 #include <cstdio>
@@ -53,7 +53,7 @@ std::atomic<bool> s_cancel{false};
 std::atomic<bool> s_refreshing{false};
 
 const char* Text(const char* zh, const char* en) {
-    return std::strcmp(Lang::Current(), "zh-CN") == 0 ? zh : en;
+    return std::strcmp(LangCurrent(), "zh-CN") == 0 ? zh : en;
 }
 void Set(State state, int percent = 0, uint64_t done = 0, const char* message = "") {
     std::lock_guard<std::mutex> lock(s_mutex);
@@ -234,7 +234,7 @@ void Worker(void*) {
     Fetch result = Fetch::kFatal;
     if (!buffer) error = Text("内存不够", "Out of memory");
     else {
-        sd_access::Transaction transaction;
+        SdAccessTransaction transaction;
         if (!transaction) error = Text("SD 卡现在用不了", "The SD card is not available");
         else {
             const uint64_t resumed = FileSize(kPartPath);
@@ -284,7 +284,7 @@ void Worker(void*) {
 
 void RefreshTask(void*) {
     {
-        sd_access::Transaction transaction;
+        SdAccessTransaction transaction;
         if (transaction && !s_running.load()) {
             const bool installed = FileSize(SD_PATH_FONT_EXT) == kBytes;
             const uint64_t part = installed ? 0 : FileSize(kPartPath);
@@ -312,7 +312,7 @@ Status GetStatus() {
 
 void Refresh() {
     if (s_running.load() || s_refreshing.exchange(true)) return;
-    if (xTaskCreate(RefreshTask, "extfont_stat", 4096, nullptr, 3, nullptr) != pdPASS) s_refreshing.store(false);
+    if (FirmwareCreateTask(RefreshTask, "extfont_stat", 4096, nullptr, 3, nullptr, tskNO_AFFINITY, 0) != pdPASS) s_refreshing.store(false);
 }
 
 bool Start() {
@@ -335,7 +335,7 @@ bool Start() {
     s_cancel.store(false);
     Set(State::kDownloading, 0, 0);
     // The stack must be internal RAM: the task writes to the card and the flash cache is involved.
-    if (xTaskCreate(Worker, "extfont_dl", 8192, nullptr, 4, nullptr) != pdPASS) {
+    if (FirmwareCreateTask(Worker, "extfont_dl", 8192, nullptr, 4, nullptr, tskNO_AFFINITY, 0) != pdPASS) {
         s_running.store(false);
         Set(State::kFailed, 0, 0, Text("启动不了下载", "Could not start the download"));
         return false;

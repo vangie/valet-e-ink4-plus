@@ -1,10 +1,11 @@
 #include "valet_book_tools.h"
+#include "infra/tasks/task_create.h"
 #include "valet_book_search.h"
 
-#include "reader/ebook_document.h"
-#include "reader/epub_document.h"
-#include "reader/reader_types.h"
-#include "reader/text_encoding.h"
+#include "business/reader/ebook_document.h"
+#include "business/reader/epub_document.h"
+#include "business/reader/reader_types.h"
+#include "business/reader/text_encoding.h"
 
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -34,20 +35,20 @@ constexpr uint32_t kStack = 20 * 1024;
 class Book {
 public:
     bool Open(const BookSource& source) {
-        format_ = static_cast<reader::BookFormat>(source.format);
+        format_ = static_cast<BookFormat>(source.format);
         path_ = source.path;
-        if (format_ == reader::BookFormat::kEpub) return epub_.Open(path_.c_str(), true);
-        if (format_ == reader::BookFormat::kEbook) return ebook_.Open(path_.c_str());
-        return format_ == reader::BookFormat::kTxt;
+        if (format_ == BookFormat::kEpub) return epub_.Open(path_.c_str(), true);
+        if (format_ == BookFormat::kEbook) return ebook_.Open(path_.c_str());
+        return format_ == BookFormat::kTxt;
     }
     int Chapters() const {
-        if (format_ == reader::BookFormat::kEpub) return epub_.SpineCount();
-        if (format_ == reader::BookFormat::kEbook) return ebook_.ChapterCount();
+        if (format_ == BookFormat::kEpub) return epub_.SpineCount();
+        if (format_ == BookFormat::kEbook) return ebook_.ChapterCount();
         return 1;
     }
     std::string Title(int chapter) const {
-        if (format_ == reader::BookFormat::kEbook) return ebook_.ChapterTitle(chapter);
-        if (format_ == reader::BookFormat::kEpub) {
+        if (format_ == BookFormat::kEbook) return ebook_.ChapterTitle(chapter);
+        if (format_ == BookFormat::kEpub) {
             std::string title;
             for (const auto& entry : epub_.Toc())
                 if (entry.spine_index >= 0 && entry.spine_index <= chapter && !entry.title.empty()) title = entry.title;
@@ -57,12 +58,12 @@ public:
     }
     // 每一块交给 sink(text, continuation)；sink 返回 false 停下。
     bool Stream(int chapter, const std::function<bool(const std::string&, bool)>& sink) {
-        const auto blocks = [&](reader::ContentBlock&& block) {
-            if (block.kind != reader::ContentKind::kText || block.text.empty()) return true;
+        const auto blocks = [&](ContentBlock&& block) {
+            if (block.kind != ContentKind::kText || block.text.empty()) return true;
             return sink(block.text, block.continuation);
         };
-        if (format_ == reader::BookFormat::kEpub) return epub_.StreamChapterBlocks(chapter, blocks);
-        if (format_ == reader::BookFormat::kEbook) return ebook_.StreamChapterBlocks(chapter, blocks);
+        if (format_ == BookFormat::kEpub) return epub_.StreamChapterBlocks(chapter, blocks);
+        if (format_ == BookFormat::kEbook) return ebook_.StreamChapterBlocks(chapter, blocks);
         return StreamTxt(sink);
     }
 
@@ -73,7 +74,7 @@ private:
         if (!file) return false;
         std::vector<uint8_t> chunk(4096);
         size_t n = std::fread(chunk.data(), 1, chunk.size(), file.get());
-        const bool utf8 = reader::LooksLikeUtf8(chunk.data(), n);
+        const bool utf8 = LooksLikeUtf8(chunk.data(), n);
         std::string line, text;
         const auto emit = [&]() {
             size_t a = 0, b = line.size();
@@ -83,7 +84,7 @@ private:
             if (b > a) {
                 text.clear();
                 if (utf8) text.assign(line, a, b - a);
-                else reader::BytesToUtf8(reinterpret_cast<const uint8_t*>(line.data() + a), b - a, true, text);
+                else BytesToUtf8(reinterpret_cast<const uint8_t*>(line.data() + a), b - a, true, text);
                 if (!text.empty()) keep = sink(text, false);
             }
             line.clear();
@@ -99,10 +100,10 @@ private:
         emit();
         return true;
     }
-    reader::BookFormat format_ = reader::BookFormat::kUnknown;
+    BookFormat format_ = BookFormat::kUnknown;
     std::string path_;
-    reader::EpubDocument epub_;
-    reader::EbookDocument ebook_;
+    EpubDocument epub_;
+    EbookDocument ebook_;
 };
 
 cJSON* Error(const char* message) {
@@ -302,7 +303,7 @@ bool StartBookToolRequest(const BookSource& source, const cJSON* request, std::f
     if (busy.exchange(true)) return false;
     auto* job = new Job{source, cJSON_Duplicate(request, true), std::move(reply)};
     // 栈放 PSRAM（只读 SD、解压，不碰 NVS / flash），和打开书的后台任务一样
-    if (!job->request || xTaskCreatePinnedToCoreWithCaps(Run, "book_tools", kStack, job, tskIDLE_PRIORITY + 1, nullptr, 0,
+    if (!job->request || FirmwareCreateTask(Run, "book_tools", kStack, job, tskIDLE_PRIORITY + 1, nullptr, 0,
                                                          MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
         cJSON_Delete(job->request);
         delete job;

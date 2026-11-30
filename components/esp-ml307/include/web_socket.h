@@ -2,15 +2,14 @@
 #define WEBSOCKET_H
 
 #include <atomic>
+#include <cstdint>
 #include <functional>
-#include <string>
 #include <map>
-#include <thread>
-#include <vector>
+#include <memory>
 #include <mutex>
+#include <string>
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
-
 #include "tcp.h"
 
 class NetworkInterface;
@@ -22,9 +21,14 @@ public:
 
     void SetHeader(const char* key, const char* value);
     void SetReceiveBufferSize(size_t size);
-    // 建连（含 TLS 握手）和握手请求的总时限，默认 20 秒。
-    void SetConnectTimeout(int ms) { connect_timeout_ms_ = ms; }
-    // 最后一次从服务器收到数据的时刻（esp_timer 微秒），用来发现悄悄断掉的连接。
+
+    /** @brief 设置连接或下一次发送的绝对截止时间，单位微秒。 */
+    void SetRequestDeadline(int64_t deadline_us);
+
+    /** @brief 复制本连接的 PEM 信任根，空字符串使用系统信任根。 */
+    void SetCaCertificate(const std::string& pem);
+
+    /** @brief 最后一次从服务器收到数据的时刻（esp_timer 微秒），用来发现悄悄断掉的连接（Valet）。 */
     int64_t LastReceiveUs() const { return last_receive_us_.load(); }
     bool IsConnected() const;
     bool Connect(const char* uri);
@@ -46,14 +50,16 @@ private:
     int connect_id_;
     std::unique_ptr<Tcp> tcp_;
     bool continuation_ = false;
-    std::vector<char> current_message_;
-    bool is_fragmented_ = false;
-    bool is_binary_ = false;
     size_t receive_buffer_size_ = 2048;
     std::string receive_buffer_;
+    std::string current_message_; // 每连接独立的分片组装状态
+    std::string expected_accept_; // 与本次随机握手键对应的服务端应答
+    std::string ca_pem_; // TLS 会话持有期间保持证书有效
+    bool fragmented_ = false;
+    bool message_binary_ = false;
+    std::atomic<int64_t> request_deadline_us_{0};
     bool handshake_completed_ = false;
-    bool connected_ = false;
-    int connect_timeout_ms_ = 20000;
+    std::atomic<bool> connected_{false};
     std::atomic<int64_t> last_receive_us_{0};
 
     // Mutex for sending data and replying pong
@@ -71,6 +77,7 @@ private:
 
     void OnTcpData(const std::string& data);
     void FailHandshake(const char* reason);
+    void FailFrame(int code);
     bool SendControlFrame(uint8_t opcode, const void* data, size_t len);
 };
 

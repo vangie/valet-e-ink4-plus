@@ -7,11 +7,9 @@
 #include <memory>
 #include <mutex>
 #include <driver/gpio.h>
+#include "board.h"
 
-enum class NetworkType {
-    WIFI = 0,
-    CELLULAR = 1
-};
+enum class NetworkType { WIFI = 0, CELLULAR = 1 };
 
 // 「怎么上网」选的：只用 Wi-Fi、只用 4G，或自动（有存过的 Wi-Fi 就用，没有就 4G）
 enum class NetworkMode {
@@ -40,22 +38,19 @@ private:
     gpio_num_t cellular_ri_pin_;
 
     // 保存网络类型到Settings
-    void SaveNetworkTypeToSettings(NetworkType type);
+    bool SaveNetworkTypeToSettings(NetworkType type);
     // 取（必要时创建）某种网络的板卡对象
     Board& BoardFor(NetworkType type);
     Board& Active() const { return *active_.load(std::memory_order_acquire); }
 
 public:
-    // Explicit constructor with SRDY/RI pin.
-    DualNetworkBoard(gpio_num_t cellular_tx_pin,
-        gpio_num_t cellular_rx_pin,
-        gpio_num_t cellular_dtr_pin,
-        gpio_num_t cellular_ri_pin,
-        int32_t default_net_type);
+    /** @brief 读取联网偏好并创建活动板卡，蜂窝握手引脚由板级传入 */
+    DualNetworkBoard(gpio_num_t cellular_tx_pin, gpio_num_t cellular_rx_pin, gpio_num_t cellular_dtr_pin,
+                     gpio_num_t cellular_ri_pin, int32_t default_net_type);
 
     virtual ~DualNetworkBoard() = default;
 
-    // 从 Settings 加载网络类型（namespace "network", key "type"：0=WiFi, 1=4G）
+    /** @brief 读取联网偏好，无记录时按默认值选择；全球产品固定使用 Wi-Fi */
     static NetworkType LoadNetworkTypeFromSettings(int32_t default_net_type);
 
     /** @brief 切到指定网络，不重启：停掉当前网络的射频，换上另一个并在后台连网。
@@ -83,9 +78,10 @@ public:
     Board& GetCurrentBoard() const { return Active(); }
 
     AudioCodec* GetAudioCodec() override { return nullptr; }
-    const char* GetNetworkBusyStatusText() override { return Active().GetNetworkBusyStatusText(); }
     void SetNetworkEventCallback(NetworkEventCallback callback) override;
     // 重写Board接口
+
+    /** @brief 返回当前构建的产品身份，不随WiFi或蜂窝网络切换改变。 */
     virtual std::string GetBoardType() override;
     virtual void StartNetwork() override;
     virtual bool EnsureNetworkReady(int timeout_ms = 30000) override;
@@ -94,10 +90,12 @@ public:
     virtual bool IsNetworkReady() override;
     virtual bool IsWifiConfigMode() override;
     virtual NetworkInterface* GetNetwork() override;
-    virtual const char* GetNetworkStateIcon() override;
+
+    /** @brief 返回当前联网状态与原始信号强度。 */
+    NetworkStatus GetNetworkStatus() override;
     virtual void SetPowerSaveMode(bool enabled) override;
     virtual std::string GetBoardJson() override;
     virtual std::string GetDeviceStatusJson() override;
 };
 
-#endif // DUAL_NETWORK_BOARD_H
+#endif  // DUAL_NETWORK_BOARD_H

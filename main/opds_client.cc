@@ -1,7 +1,7 @@
 #include "opds_client.h"
 
 // 只为解 &amp; 这类实体；单独声明，免得把带 LVGL 的 reader 头拉进来（这样也能在电脑上单测）
-namespace reader { std::string DecodeHtmlEntities(const std::string& in); }
+std::string DecodeHtmlEntities(const std::string& in);
 
 #include <algorithm>
 #include <cctype>
@@ -128,7 +128,7 @@ void ParseEntry(const std::string& xml, const std::string& base, Entry& entry, s
         entry.author = CleanText(StripTags(Inner(xml, "<name>", "</name>", author_at, xml.size())), kMaxAuthor);
     }
     // 先解 HTML 实体（&amp; 等），再去标签，最后清理空白
-    entry.summary = CleanText(StripTags(reader::DecodeHtmlEntities(InnerTag(xml, "<content", "</content>"))), kMaxSummary);
+    entry.summary = CleanText(StripTags(DecodeHtmlEntities(InnerTag(xml, "<content", "</content>"))), kMaxSummary);
 
     // 链：封面、缩略图、下载、下一页、搜索模板
     size_t pos = 0;
@@ -146,7 +146,7 @@ void ParseEntry(const std::string& xml, const std::string& base, Entry& entry, s
         if (rel == kImage) { entry.cover = ResolveUrl(base, href); continue; }
         if (rel == kThumb) { entry.thumbnail = ResolveUrl(base, href); continue; }
         if (rel == "urn:valet:opds:convert-pdf" && type == "application/json") {
-            const auto url = ResolveUrl(base, reader::DecodeHtmlEntities(href));
+            const auto url = ResolveUrl(base, DecodeHtmlEntities(href));
             if (SameHttpOrigin(base, url)) entry.conversion_url = url;
             continue;
         }
@@ -246,7 +246,7 @@ std::string CleanText(const std::string& text, size_t max) {
         out.push_back(c);
     }
     std::string trimmed = Trim(out);
-    trimmed = reader::DecodeHtmlEntities(trimmed);
+    trimmed = DecodeHtmlEntities(trimmed);
     if (trimmed.size() <= max) return trimmed;
     // 按 UTF-8 边界截断
     size_t end = max;

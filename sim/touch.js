@@ -247,8 +247,8 @@ panel.addEventListener("click", (e) => {
       log("点了状态栏的网络图标，进入设置 → 网络。");
       return openSetting("net");
     }
-    state.settingsTab = "net";
-    log("点了状态栏的网络图标，进入设置 → 网络。");
+    state.settingsTab = "wifi";
+    log("点了状态栏的网络图标，进入设置 → Wi-Fi。");
     return go("settings");
   }
   const link = t.closest("[data-link]");

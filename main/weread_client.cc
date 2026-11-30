@@ -1,23 +1,24 @@
 #include "weread_client.h"
 
-#include "application.h"
+#include "business/conversation/activation_polling.h"
 #include "assets/lang_config.h"
-#include "board.h"
-#include "book_cover_sidecar.h"
+#include "boards/common/board/board.h"
+#include "business/reader/book_cover_sidecar.h"
 #include "http.h"
-#include "power_policy.h"
+#include "sysmgmt/power/policy/power_policy.h"
 #include "valet_net/proxy.h"
-#include "reader/book_library.h"
-#include "reader/book_progress_cache.h"
-#include "reader/book_session.h"
-#include "reader/book_storage_paths.h"
-#include "reader/http_download_file.h"
-#include "reader/image_util.h"
-#include "reader/reader_image_budget.h"
+#include "business/reader/book_library.h"
+#include "business/reader/book_progress_cache.h"
+#include "business/reader/book_session.h"
+#include "business/reader/book_storage_paths.h"
+#include "infra/network/http/http_download_file.h"
+#include "infra/storage/file_write.h"
+#include "infra/storage/sd_file_commit.h"
+#include "business/reader/reader_image_budget.h"
 #include "reader_sync.h"
-#include "sd_paths.h"
-#include "settings.h"
-#include "SdCardManager.hpp"
+#include "infra/storage/sd_paths.h"
+#include "infra/storage/settings.h"
+#include "boards/common/storage/SdCardManager.hpp"
 
 #include <cJSON.h>
 #include <esp_crt_bundle.h>
@@ -56,8 +57,8 @@ constexpr const char* kReaderToken = "3c5c8717f3daf09iop3423zafeqoi";
 constexpr size_t kMaxResponseBytes = 3 * 1024 * 1024;
 
 struct ActivationHold {
-    ActivationHold() { Application::GetInstance().PauseActivationPolling(); }
-    ~ActivationHold() { Application::GetInstance().ResumeActivationPolling(); }
+    ActivationHold() { ActivationPolling::GetInstance().Pause(); }
+    ~ActivationHold() { ActivationPolling::GetInstance().Resume(); }
 };
 
 struct JsonDeleter {
@@ -913,7 +914,7 @@ valet::opds::Entry BookToOpdsEntry(const BookItem& b, bool from_shelf) {
 }
 
 std::string WrMapPath(const std::string& book_path) {
-    return reader::BookStoragePath(book_path.c_str(), ".wrmap");
+    return BookStoragePath(book_path.c_str(), ".wrmap");
 }
 
 }  // namespace
@@ -948,7 +949,7 @@ bool BeginQrLogin(std::string& uid, std::string& qr_url, std::string& err) {
     err.clear();
     PowerNeedHold hold_net(PowerNeed::OtaDownload);
     if (!Board::GetInstance().EnsureNetworkReady(15000)) {
-        err = Lang::Strings::BOOK_NET_NOT_READY;
+        err = LangString_BOOK_NET_NOT_READY;
         return false;
     }
     ActivationHold hold;
@@ -1035,7 +1036,7 @@ bool SearchBooks(const std::string& query, std::vector<valet::opds::Entry>& out,
     if (query.empty()) return false;
     PowerNeedHold hold_net(PowerNeed::OtaDownload);
     if (!Board::GetInstance().EnsureNetworkReady()) {
-        err = Lang::Strings::BOOK_NET_NOT_READY;
+        err = LangString_BOOK_NET_NOT_READY;
         return false;
     }
     ActivationHold hold;
@@ -1080,7 +1081,7 @@ bool FetchShelf(std::vector<valet::opds::Entry>& out, std::string& err) {
     }
     PowerNeedHold hold_net(PowerNeed::OtaDownload);
     if (!Board::GetInstance().EnsureNetworkReady()) {
-        err = Lang::Strings::BOOK_NET_NOT_READY;
+        err = LangString_BOOK_NET_NOT_READY;
         return false;
     }
     ActivationHold hold;
@@ -1149,7 +1150,7 @@ bool FetchShelf(std::vector<valet::opds::Entry>& out, std::string& err) {
                 const std::string local_epub = std::string(SD_PATH_BOOKS) + "/" + clean_name + ".epub";
                 struct stat st{};
                 if (stat(local_epub.c_str(), &st) == 0 && S_ISREG(st.st_mode)) {
-                    const int cur_x10 = reader::BookSession::PeekReadingProgressX10(local_epub.c_str());
+                    const int cur_x10 = BookSession::PeekReadingProgressX10(local_epub.c_str());
                     if (cur_x10 <= 10 && b.progress_x10 > cur_x10) {
                         const int spine = std::max(0, SpineForChapterUid(local_epub, b.chapter_uid));
                         #pragma pack(push, 1)
@@ -1169,13 +1170,13 @@ bool FetchShelf(std::vector<valet::opds::Entry>& out, std::string& err) {
                         blob.chapter = static_cast<uint32_t>(spine);
                         blob.page = 0;
                         blob.pct_x10 = static_cast<uint32_t>(std::clamp(b.progress_x10, 0, 1000));
-                        const std::string pos_path = reader::BookStoragePath(local_epub.c_str(), ".pos");
+                        const std::string pos_path = BookStoragePath(local_epub.c_str(), ".pos");
                         if (!pos_path.empty()) {
-                            reader::WriteFileAtomic(pos_path.c_str(), reinterpret_cast<const uint8_t*>(&blob), sizeof(blob));
+                            WriteFileAtomic(pos_path.c_str(), reinterpret_cast<const uint8_t*>(&blob), sizeof(blob));
                         }
-                        reader::BookSession::ProgressPeek peek;
+                        BookSession::ProgressPeek peek;
                         peek.progress_x10 = static_cast<int>(blob.pct_x10);
-                        reader::book_progress_cache::Upsert(local_epub.c_str(), peek);
+                        BookProgressCacheUpsert(local_epub.c_str(), peek);
                     }
                 }
             }
@@ -1201,20 +1202,20 @@ bool DownloadBookAsEpub(const std::string& book_id,
     if (total_chapters_out) *total_chapters_out = 0;
 
     if (book_id.empty() || save_path.empty()) {
-        err_out = Lang::Strings::BOOK_BAD_ARG;
+        err_out = LangString_BOOK_BAD_ARG;
         return false;
     }
     PowerNeedHold hold_net(PowerNeed::OtaDownload);
     if (gate && gate->IsCancelled()) {
-        err_out = Lang::Strings::BOOK_CANCELLED;
+        err_out = LangString_BOOK_CANCELLED;
         return false;
     }
     if (!Board::GetInstance().EnsureNetworkReady()) {
-        err_out = Lang::Strings::BOOK_NET_NOT_READY;
+        err_out = LangString_BOOK_NET_NOT_READY;
         return false;
     }
     if (!SdCardManager::GetInstance().IsMounted() || !SdEnsureAppLayout()) {
-        err_out = Lang::Strings::BOOK_NO_SD_SHORT;
+        err_out = LangString_BOOK_NO_SD_SHORT;
         return false;
     }
     ActivationHold hold;
@@ -1281,7 +1282,7 @@ bool DownloadBookAsEpub(const std::string& book_id,
     const std::string tmp_path = save_path + ".tmp";
     ZipWriter zip;
     if (!zip.Open(tmp_path.c_str())) {
-        err_out = Lang::Strings::BOOK_STORAGE_UNAVAIL;
+        err_out = LangString_BOOK_STORAGE_UNAVAIL;
         return false;
     }
 
@@ -1298,7 +1299,7 @@ bool DownloadBookAsEpub(const std::string& book_id,
         !zip.AddDeflated("META-INF/container.xml", kContainerXml, std::strlen(kContainerXml))) {
         zip.Close();
         unlink(tmp_path.c_str());
-        err_out = Lang::Strings::BOOK_STORAGE_UNAVAIL;
+        err_out = LangString_BOOK_STORAGE_UNAVAIL;
         return false;
     }
 
@@ -1319,7 +1320,7 @@ bool DownloadBookAsEpub(const std::string& book_id,
         if (gate && gate->IsCancelled()) {
             zip.Close();
             unlink(tmp_path.c_str());
-            err_out = Lang::Strings::BOOK_CANCELLED;
+            err_out = LangString_BOOK_CANCELLED;
             return false;
         }
         const auto& ch = chapters[static_cast<size_t>(i)];
@@ -1396,7 +1397,7 @@ bool DownloadBookAsEpub(const std::string& book_id,
         if (!zip.AddDeflated(zip_entry, decoded.data(), decoded.size())) {
             zip.Close();
             unlink(tmp_path.c_str());
-            err_out = Lang::Strings::BOOK_STORAGE_UNAVAIL;
+            err_out = LangString_BOOK_STORAGE_UNAVAIL;
             return false;
         }
 
@@ -1433,7 +1434,7 @@ bool DownloadBookAsEpub(const std::string& book_id,
 
     // 5. 下载封面图片并内嵌到 EPUB (OEBPS/cover.jpg)，同时解码生成旁路封面 (.a2l8)
     bool has_cover = false;
-    reader::RasterImage cover_img;
+    RasterImage cover_img;
     if (!cover_url.empty()) {
         std::string big_cover = cover_url;
         const size_t s_pos = big_cover.rfind("/s_");
@@ -1445,8 +1446,8 @@ bool DownloadBookAsEpub(const std::string& book_id,
             (big_cover != cover_url &&
              sess.Request("GET", cover_url, {}, "https://weread.qq.com/", cresp, false) && cresp.body.len > 128)) {
             const auto* cdata = reinterpret_cast<const uint8_t*>(cresp.body.data);
-            if (reader::DecodeImageToL8(cdata, cresp.body.len,
-                                        reader::kCoverSidecarTargetW, reader::kCoverSidecarTargetH, cover_img) &&
+            if (DecodeImageToL8(cdata, cresp.body.len,
+                                        kCoverSidecarTargetW, kCoverSidecarTargetH, cover_img) &&
                 !cover_img.empty()) {
                 has_cover = zip.AddStored("OEBPS/cover.jpg", cdata, cresp.body.len);
             }
@@ -1502,11 +1503,12 @@ bool DownloadBookAsEpub(const std::string& book_id,
         !zip.Finish()) {
         zip.Close();
         unlink(tmp_path.c_str());
-        err_out = Lang::Strings::BOOK_STORAGE_UNAVAIL;
+        err_out = LangString_BOOK_STORAGE_UNAVAIL;
         return false;
     }
 
-    if (!reader::CommitDownloadedFile(tmp_path, save_path, true, err_out)) {
+    if (SdCommitFile(tmp_path, save_path, true) != SdCommitResult::Ok) {
+        err_out = LangString_CLOUD_SAVE_FAIL;
         unlink(tmp_path.c_str());
         return false;
     }
@@ -1522,7 +1524,7 @@ bool DownloadBookAsEpub(const std::string& book_id,
         }
         const std::string map_path = WrMapPath(save_path);
         if (!map_path.empty()) {
-            reader::WriteFileAtomic(map_path.c_str(), reinterpret_cast<const uint8_t*>(map_text.data()), map_text.size());
+            WriteFileAtomic(map_path.c_str(), reinterpret_cast<const uint8_t*>(map_text.data()), map_text.size());
         }
         valet::sync::Remember(save_path, "weread://" + book_id);
 
@@ -1556,25 +1558,25 @@ bool DownloadBookAsEpub(const std::string& book_id,
                 blob.page = 0;
                 blob.pct_x10 = static_cast<uint32_t>(std::clamp(rp.progress_x10, 0, 1000));
                 blob.reading_seconds = static_cast<uint32_t>(std::max(0, rp.reading_time_sec));
-                const std::string pos_path = reader::BookStoragePath(save_path.c_str(), ".pos");
+                const std::string pos_path = BookStoragePath(save_path.c_str(), ".pos");
                 if (!pos_path.empty()) {
-                    reader::WriteFileAtomic(pos_path.c_str(), reinterpret_cast<const uint8_t*>(&blob), sizeof(blob));
+                    WriteFileAtomic(pos_path.c_str(), reinterpret_cast<const uint8_t*>(&blob), sizeof(blob));
                 }
-                reader::BookSession::ProgressPeek peek;
+                BookSession::ProgressPeek peek;
                 peek.progress_x10 = static_cast<int>(blob.pct_x10);
                 peek.reading_seconds = blob.reading_seconds;
-                reader::book_progress_cache::Upsert(save_path.c_str(), peek);
+                BookProgressCacheUpsert(save_path.c_str(), peek);
             }
         }
     }
 
-    reader::DeleteBookCoverSidecar(save_path.c_str());
+    DeleteBookCoverSidecar(save_path.c_str());
     if (!cover_img.empty()) {
-        reader::SaveBookCoverSidecarFromL8(save_path.c_str(), cover_img);
+        SaveBookCoverSidecarFromL8(save_path.c_str(), cover_img);
     }
 
     if (downloaded_chapters_out) *downloaded_chapters_out = static_cast<int>(packed.size());
-    reader::InvalidateBookLibraryCache();
+    InvalidateBookLibraryCache();
     report(100);
     ESP_LOGI(TAG, "WeRead EPUB packaged -> %s (chapters=%u/%d)", save_path.c_str(),
              static_cast<unsigned>(packed.size()), total_ch);
@@ -1590,7 +1592,7 @@ bool FetchProgress(const std::string& book_id, RemoteProgress& out, std::string&
     }
     PowerNeedHold hold_net(PowerNeed::OtaDownload);
     if (!Board::GetInstance().EnsureNetworkReady(8000)) {
-        err = Lang::Strings::BOOK_NET_NOT_READY;
+        err = LangString_BOOK_NET_NOT_READY;
         return false;
     }
     ActivationHold hold;
@@ -1637,7 +1639,7 @@ bool UploadProgress(const std::string& book_id,
     }
     PowerNeedHold hold_net(PowerNeed::OtaDownload);
     if (!Board::GetInstance().EnsureNetworkReady(8000)) {
-        err = Lang::Strings::BOOK_NET_NOT_READY;
+        err = LangString_BOOK_NET_NOT_READY;
         return false;
     }
     ActivationHold hold;
@@ -1709,7 +1711,7 @@ bool UploadProgress(const std::string& book_id,
 bool IsWeReadBook(const std::string& book_path, std::string* book_id_out) {
     if (book_id_out) book_id_out->clear();
     if (book_path.empty()) return false;
-    const std::string sync_path = reader::BookStoragePath(book_path.c_str(), ".sync");
+    const std::string sync_path = BookStoragePath(book_path.c_str(), ".sync");
     if (sync_path.empty()) return false;
     FILE* f = std::fopen(sync_path.c_str(), "rb");
     if (!f) return false;
@@ -1726,41 +1728,41 @@ bool IsWeReadBook(const std::string& book_path, std::string* book_id_out) {
     return buf[plen] != '\0';
 }
 
-reader::BookSource DetectBookSource(const std::string& book_path) {
-    if (book_path.empty()) return reader::BookSource::kLocal;
-    const std::string sync_path = reader::BookStoragePath(book_path.c_str(), ".sync");
-    if (sync_path.empty()) return reader::BookSource::kLocal;
+BookSource DetectBookSource(const std::string& book_path) {
+    if (book_path.empty()) return BookSource::kLocal;
+    const std::string sync_path = BookStoragePath(book_path.c_str(), ".sync");
+    if (sync_path.empty()) return BookSource::kLocal;
     FILE* f = std::fopen(sync_path.c_str(), "rb");
-    if (!f) return reader::BookSource::kLocal;
+    if (!f) return BookSource::kLocal;
     char buf[160] = {};
     const size_t n = std::fread(buf, 1, sizeof(buf) - 1, f);
     std::fclose(f);
     buf[n] = '\0';
     char* nl = std::strchr(buf, '\n');
     if (nl) *nl = '\0';
-    if (std::strncmp(buf, "weread://", 9) == 0) return reader::BookSource::kWeRead;
-    if (std::strstr(buf, "/api/u/") != nullptr) return reader::BookSource::kSyncedLib;
+    if (std::strncmp(buf, "weread://", 9) == 0) return BookSource::kWeRead;
+    if (std::strstr(buf, "/api/u/") != nullptr) return BookSource::kSyncedLib;
     if (std::strncmp(buf, "opds://", 7) == 0 || std::strncmp(buf, "cloud://", 8) == 0 ||
         std::strncmp(buf, "http://", 7) == 0 || std::strncmp(buf, "https://", 8) == 0) {
-        return reader::BookSource::kLibrary;
+        return BookSource::kLibrary;
     }
-    return reader::BookSource::kLocal;
+    return BookSource::kLocal;
 }
 
-const char* BookSourceRibbonText(reader::BookSource src) {
+const char* BookSourceRibbonText(BookSource src) {
     switch (src) {
-        case reader::BookSource::kWeRead:    return "微读";
-        case reader::BookSource::kSyncedLib: return "书库";
-        case reader::BookSource::kLibrary:   return "书库";
+        case BookSource::kWeRead:    return "微读";
+        case BookSource::kSyncedLib: return "书库";
+        case BookSource::kLibrary:   return "书库";
         default:                             return "";
     }
 }
 
-const char* BookSourceFullName(reader::BookSource src) {
+const char* BookSourceFullName(BookSource src) {
     switch (src) {
-        case reader::BookSource::kWeRead:    return "微信读书";
-        case reader::BookSource::kSyncedLib: return "已订阅书库";
-        case reader::BookSource::kLibrary:   return "在线书库";
+        case BookSource::kWeRead:    return "微信读书";
+        case BookSource::kSyncedLib: return "已订阅书库";
+        case BookSource::kLibrary:   return "在线书库";
         default:                             return "";
     }
 }

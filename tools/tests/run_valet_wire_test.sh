@@ -15,7 +15,7 @@ clang -c "$root/main/valet_crypto/monocypher.c" -o "$work/mono.o"
 clang -c "$root/main/valet_crypto/monocypher-ed25519.c" -o "$work/ed.o"
 clang++ -std=c++17 -Wall -Wextra -Werror -DTF_PSA_CRYPTO_CONFIG_FILE='"crypto_config.h"' \
   -I "$work" -I "$crypto/include" -I "$crypto/drivers/builtin/include" -I "$root/main" \
-  -I /opt/homebrew/include/cjson "$root/main/protocols/valet_wire.cc" "$root/tools/tests/valet_wire_test.cc" \
+  -I /opt/homebrew/include/cjson "$root/main/infra/protocols/valet_wire.cc" "$root/tools/tests/valet_wire_test.cc" \
   "$work/base64.o" "$work/constant_time.o" "$work/mono.o" "$work/ed.o" \
   -L /opt/homebrew/lib -lcjson -o "$work/wire"
 VALET_WIRE_TEST="$work/wire" "${VALET_TEST_PYTHON:-python3}" "$root/tools/tests/test_valet_gateway.py"

@@ -1,20 +1,245 @@
 {
-  "release": "2.0.81",
-  "sourceAvailable": true,
-  "defaultDecision": "accept-all-when-source-available",
-  "items": [
-    {"id":"diagnostics", "change":"自动测试VCOM查询、蓝牙版本、SD容量、UI测试、Wi-Fi弹窗返回", "firmware":"merged-2.0.82", "classic":"source-verified", "valet":"source-verified"},
-    {"id":"power-actions", "change":"测试页关机、重启", "firmware":"merged-2.0.82", "classic":"source-verified", "valet":"source-verified"},
-    {"id":"regional-providers", "change":"按国内/国际固件隐藏官方云入口，Valet保留自建", "firmware":"merged-2.0.82", "classic":"source-verified", "valet":"source-verified"},
-    {"id":"black-depth", "change":"VCOM读取失败时提供黑色深度档位", "firmware":"merged-2.0.82", "classic":"source-verified", "valet":"source-verified"},
-    {"id":"recent-progress", "change":"像素主题启动后显示已有阅读进度", "firmware":"merged-2.0.82", "classic":"source-verified", "valet":"source-verified"},
-    {"id":"image-refresh", "change":"封面及图片加载期间反复刷新", "firmware":"merged-2.0.82", "classic":"source-verified", "valet":"hardware-validation-required"},
-    {"id":"shelf-refresh", "change":"书架翻页先出旧画面", "firmware":"merged-2.0.82", "classic":"source-verified", "valet":"hardware-validation-required"},
-    {"id":"boot-refresh", "change":"开机概率两次推白", "firmware":"merged-2.0.82", "classic":"source-verified", "valet":"hardware-validation-required"},
-    {"id":"wallpaper-rotation", "change":"横屏待机/关机透明壁纸方向", "firmware":"merged-2.0.82", "classic":"source-verified", "valet":"hardware-validation-required"},
-    {"id":"ttf-resume", "change":"快速进出待机后TTF/OTF右侧文字缺失", "firmware":"merged-2.0.82", "classic":"source-verified", "valet":"hardware-validation-required"},
-    {"id":"shake-turn", "change":"阅读设置增加晃动翻页开关和1至5级灵敏度", "firmware":"merged-2.0.82", "classic":"source-verified", "valet":"source-verified"},
-    {"id":"elf-host-capabilities", "change":"ELF 应用增加绘图、加速度、震动、音频播放和录音宿主接口", "firmware":"merged-2.0.82", "classic":"source-verified", "valet":"hardware-validation-required"},
-    {"id":"sd-robustness", "change":"SD 卡初始化降频重试、DMA 错误与容量状态改进", "firmware":"merged-2.0.82", "classic":"source-verified", "valet":"hardware-validation-required"}
-  ]
+ "release": "2.0.85",
+ "sourceAvailable": true,
+ "defaultDecision": "accept-all-when-source-available",
+ "items": [
+  {
+   "id": "diagnostics",
+   "change": "自动测试VCOM查询、蓝牙版本、SD容量、UI测试、Wi-Fi弹窗返回",
+   "firmware": "merged-2.0.82",
+   "classic": "source-verified",
+   "valet": "source-verified"
+  },
+  {
+   "id": "power-actions",
+   "change": "测试页关机、重启",
+   "firmware": "merged-2.0.82",
+   "classic": "source-verified",
+   "valet": "source-verified"
+  },
+  {
+   "id": "regional-providers",
+   "change": "按国内/国际固件隐藏官方云入口，Valet保留自建",
+   "firmware": "merged-2.0.82",
+   "classic": "source-verified",
+   "valet": "source-verified"
+  },
+  {
+   "id": "black-depth",
+   "change": "VCOM读取失败时提供黑色深度档位",
+   "firmware": "merged-2.0.82",
+   "classic": "source-verified",
+   "valet": "source-verified"
+  },
+  {
+   "id": "recent-progress",
+   "change": "像素主题启动后显示已有阅读进度",
+   "firmware": "merged-2.0.82",
+   "classic": "source-verified",
+   "valet": "source-verified"
+  },
+  {
+   "id": "image-refresh",
+   "change": "封面及图片加载期间反复刷新",
+   "firmware": "merged-2.0.82",
+   "classic": "source-verified",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "shelf-refresh",
+   "change": "书架翻页先出旧画面",
+   "firmware": "merged-2.0.82",
+   "classic": "source-verified",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "boot-refresh",
+   "change": "开机概率两次推白",
+   "firmware": "merged-2.0.82",
+   "classic": "source-verified",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "wallpaper-rotation",
+   "change": "横屏待机/关机透明壁纸方向",
+   "firmware": "merged-2.0.82",
+   "classic": "source-verified",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "ttf-resume",
+   "change": "快速进出待机后TTF/OTF右侧文字缺失",
+   "firmware": "merged-2.0.82",
+   "classic": "source-verified",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "shake-turn",
+   "change": "阅读设置增加晃动翻页开关和1至5级灵敏度",
+   "firmware": "merged-2.0.82",
+   "classic": "source-verified",
+   "valet": "source-verified"
+  },
+  {
+   "id": "elf-host-capabilities",
+   "change": "ELF 应用增加绘图、加速度、震动、音频播放和录音宿主接口",
+   "firmware": "merged-2.0.82",
+   "classic": "source-verified",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "sd-robustness",
+   "change": "SD 卡初始化降频重试、DMA 错误与容量状态改进",
+   "firmware": "merged-2.0.82",
+   "classic": "source-verified",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "inline-image-switch",
+   "change": "文字排版增加页内插图开关，关闭后以居中的 [插图] 占位（2.0.83）",
+   "firmware": "merged-2.0.85",
+   "classic": "source-verified",
+   "valet": "firmware-merged; sim-v2-pending"
+  },
+  {
+   "id": "auto-off-levels",
+   "change": "自动关机 30 分钟 / 1 小时 / 3 小时 / 24 小时四档，默认 30 分钟（2.0.83）",
+   "firmware": "merged-2.0.85",
+   "classic": "source-verified",
+   "valet": "firmware-merged; sim-v2-pending"
+  },
+  {
+   "id": "english-word-wrap",
+   "change": "英文整词换行、行尾连字符与行内间距（2.0.83 / 2.0.85）",
+   "firmware": "merged-2.0.85",
+   "classic": "firmware-only",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "epub-large-collections",
+   "change": "移除 EPUB 目录与 OPF 读取上限，图片和封面读取跳过目录解析（2.0.83）",
+   "firmware": "merged-2.0.85",
+   "classic": "firmware-only",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "bluetooth-reset-logic",
+   "change": "开机不再蓝牙复位，设置-蓝牙复位和版本检测逻辑调整（2.0.83）",
+   "firmware": "merged-2.0.85",
+   "classic": "firmware-only",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "framework-restructure",
+   "change": "项目框架重构：ui / business / infra / sysmgmt 分层，统一 eink4 与 eink4 plus 硬件配置（2.0.84）",
+   "firmware": "merged-2.0.85",
+   "classic": "firmware-only",
+   "valet": "device-seen"
+  },
+  {
+   "id": "key-customisation",
+   "change": "设置增加按键自定义：短按、长按、恢复默认，全局与局部功能（2.0.84 / 2.0.85）",
+   "firmware": "merged-2.0.85",
+   "classic": "source-verified",
+   "valet": "device-seen; sim-v2-pending"
+  },
+  {
+   "id": "gesture-switch",
+   "change": "设置增加手势识别开关，默认开，左右滑动翻页及返回（2.0.84）",
+   "firmware": "merged-2.0.85",
+   "classic": "source-verified",
+   "valet": "device-seen; sim-v2-pending"
+  },
+  {
+   "id": "shelf-search-ime",
+   "change": "书架全书库文件名搜索，SD 卡 fonts_ime 词库的拼音输入与英文补全（2.0.84）",
+   "firmware": "merged-2.0.85",
+   "classic": "source-verified",
+   "valet": "firmware-merged; sim-v2-pending"
+  },
+  {
+   "id": "system-font",
+   "change": "设置增加系统字体切换，预览并应用 SD 卡 TTF（2.0.84）",
+   "firmware": "merged-2.0.85",
+   "classic": "source-verified",
+   "valet": "firmware-merged; sim-v2-pending"
+  },
+  {
+   "id": "footer-layout",
+   "change": "阅读底栏信息增加上下分栏布局选项（2.0.84）",
+   "firmware": "merged-2.0.85",
+   "classic": "source-verified",
+   "valet": "device-seen; sim-v2-pending"
+  },
+  {
+   "id": "settings-regroup",
+   "change": "设置应用布局调整、部分功能重新分组（2.0.84）",
+   "firmware": "merged-2.0.85",
+   "classic": "source-verified",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "chapter-page-numbers",
+   "change": "页码改为当前章节的当前页 / 总页数，移除「编排中」（2.0.84）",
+   "firmware": "merged-2.0.85",
+   "classic": "source-verified",
+   "valet": "device-seen"
+  },
+  {
+   "id": "scrollbar-autohide",
+   "change": "滚动条静止时自动隐藏（2.0.84）",
+   "firmware": "merged-2.0.85",
+   "classic": "source-verified",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "prefetch-memory",
+   "change": "统一资源预取，按可用内存动态调整（2.0.84）",
+   "firmware": "merged-2.0.85",
+   "classic": "firmware-only",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "pager-low-memory",
+   "change": "蓝牙翻页器低内存时释放协议栈（2.0.84）",
+   "firmware": "merged-2.0.85",
+   "classic": "firmware-only",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "shelf-home-parent",
+   "change": "书架子目录中按 Home 返回父目录（2.0.84）",
+   "firmware": "merged-2.0.85",
+   "classic": "source-verified",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "text-alignment",
+   "change": "文字排版新增对齐方式：左对齐 / 两端对齐，默认两端对齐（2.0.85）",
+   "firmware": "merged-2.0.85",
+   "classic": "source-verified",
+   "valet": "firmware-merged; sim-v2-pending"
+  },
+  {
+   "id": "elf-media-network",
+   "change": "ELF 应用新增图片、摄像头、全刷与 HTTP/WS/TCP/UDP/DNS/Ping 联网能力（2.0.85）",
+   "firmware": "merged-2.0.85",
+   "classic": "firmware-only",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "status-bar-symmetric",
+   "change": "顶部状态栏两侧图标对称（2.0.85）",
+   "firmware": "merged-2.0.85",
+   "classic": "source-verified",
+   "valet": "device-seen"
+  },
+  {
+   "id": "wifi-dialog-fix",
+   "change": "Wi-Fi 连接提示窗口背景遮挡与居中修复（2.0.85）",
+   "firmware": "merged-2.0.85",
+   "classic": "firmware-only",
+   "valet": "hardware-validation-required"
+  }
+ ]
 }

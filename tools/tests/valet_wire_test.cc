@@ -1,4 +1,4 @@
-#include "protocols/valet_wire.h"
+#include "infra/protocols/valet_wire.h"
 #include "valet_crypto/monocypher-ed25519.h"
 #include <cassert>
 #include <fstream>

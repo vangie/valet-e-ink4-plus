@@ -18,6 +18,7 @@ build-devtest/
 .cursor/
 .devcontainer/
 dependencies.lock
+/sdkconfig.old
 .env
 releases/
 local-changes-summary.md
@@ -46,19 +47,26 @@ tools/ebook/.venv/
 # ELF application runtime.
 !components/elf_loader/
 !components/elf_loader/**
+!components/json/
+!components/json/**
 
 # Generated sample app packages and reading pages.
-tools/elf_app/*/*.elf
-tools/elf_app/*/manifest.json
+tools/elf_app/**/*.elf
+tools/elf_app/**/manifest.json
 tools/elf_app/english_reader/content.h
 
 tools/elf_app/*/assets.bin
+tools/elf_app/imaging/image_assets.h
+tools/elf_app/imaging/icon.pbm
 
 # Distributed separately: exceeds the Git hosting file limit.
 /tools/fontpack/fonts/Extended-Fonts/metalio/e-ink/fonts/extended-fonts.fontpack
 
 # Official cloud endpoints extracted from an official image (tools/official)
-main/cloudzao_endpoints.local.c
+main/infra/network/endpoints/cloudzao_endpoints.local.c
 
 # Icons exported for personal use (tools/icons/gen_status_icons.py); never committed
-main/display/icons/local/
+main/ui/common/drawing/icons/local/
+# Generated ELF build trees and resource headers.
+/tools/elf_app/*/build/
+/tools/elf_app/gravity_maze/music_assets.h

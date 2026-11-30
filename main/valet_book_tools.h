@@ -12,7 +12,7 @@ namespace valet {
 // 阅读器每画一页报一次：哪本书（路径和格式只留在设备上）、在文档的第几章、这一页的第一行。
 struct BookSource {
     std::string path, book_id, anchor;
-    int format = 0;     // reader::BookFormat
+    int format = 0;     // BookFormat
     int chapter = -1;   // 文档里的章节序号（EPUB 阅读顺序 / EBOOK 章节表）；TXT 为 0
 };
 void PublishBookSource(const BookSource& source);

@@ -13,6 +13,12 @@ function menuClick() {
     return render();
   }
   if (state.screen === "reader" && state.float) return void v2CloseFloat("菜单");
+  if (!isV2() && state.screen === "shelf" && typeof classicShelfBack === "function" && classicShelfBack(true)) return;
+  if (!isV2() && state.screen === "reader" && state.sheet && state.sheetTab === 3 && state.readerSettingsPage && state.readerSettingsPage !== "home") {
+    state.readerSettingsPage = "home";
+    log("菜单：回到阅读设置首页。");
+    return render();
+  }
   if (state.screen === "reader" && state.sheet) {
     if (isV2() && state.sheetTab !== "home") {
       state.sheetTab = "home";
@@ -38,6 +44,8 @@ function chin(dir) {
   const s = state.screen;
   if (s === "settings" && dir < 0 && closeDiagnosticOverlay()) return;
   if (isV2() && v2Chin(dir)) return;
+  if (!isV2() && s === "settings") return void classicSettingsChin(dir);
+  if (!isV2() && s === "shelf" && typeof classicShelfChin === "function" && classicShelfChin(dir)) return;
   if (s === "home") {
     const pages = Math.ceil(tiles().length / 6);
     state.homePage = Math.min(pages - 1, Math.max(0, state.homePage + dir));

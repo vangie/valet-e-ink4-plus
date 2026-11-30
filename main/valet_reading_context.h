@@ -7,6 +7,7 @@
 namespace valet {
 struct ReadingContext {
     std::string book_id, title, chapter, text;
+    std::string author;      // 作者（待机页用）
     int page = 0;
     bool truncated = false;
     bool expanded = false;   // 已经补全了被页面截断的段落
@@ -17,7 +18,7 @@ struct ReadingContext {
 // 书的稳定编号（路径的 SHA-512 前 128 位，十六进制），助理那边按它分会话。
 std::string BookIdForPath(const std::string& path);
 void PublishReadingPage(const std::string& path, const std::string& title,
-                        const std::string& chapter, int page, const std::string& text);
+                        const std::string& chapter, int page, const std::string& text, const std::string& author = {});
 ReadingContext LatestReadingPage();
 
 // 页面上的一行正文；para_start = 这一行是段首（缩进、段前空、章名）。

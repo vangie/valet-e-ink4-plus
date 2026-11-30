@@ -1,11 +1,11 @@
 // 每个界面一个函数，返回面板里的 HTML。真屏 684×1216，这里缩到 246×438。
-// 文案和结构对齐固件 2.0.80，视觉按重新设计的风格画。
+// 文案和结构对齐官方固件 2.0.85（f9c15614），视觉按原始设计的风格画。
 function names() {
   return {
     home: t("home"), detail: t("detail"), reader: t("reader"), ai: t("ai"),
     settings: t("settings"), wallpaper: t("wallpaper"), tasks: t("tasks"),
     transfer: t("transfer"), store: t("store"), shelf: t("shelf"), book: t("book"),
-    wall: t("wall"), buddy: "workbuddy", wifi: t("wifi"), pager: t("pager"),
+    wall: t("wall"), buddy: "workbuddy", wifi: t("wifi"), pager: t("pager"), keyedit: L("按键编辑", "Key editor"),
     ...(isV2() ? { ai: L("助手", "Assistant"), detail: L("阅读", "Reading") } : {}),
   };
 }
@@ -158,15 +158,89 @@ const BOOKS = [
   { title: "西游记", author: "吴承恩", format: "TXT", size: "1.2 MB", seconds: "18m", hasText: false },
 ];
 
-function shelf() {
-  const toggle = `<div class="seg">
-    <button data-shelf="cover" class="${state.shelfView === "cover" ? "on" : ""}">${t("covers")}</button>
-    <button data-shelf="list" class="${state.shelfView === "list" ? "on" : ""}">${t("list")}</button></div>`;
-  const body = state.shelfView === "cover"
-    ? `<div class="shelf-grid">${BOOKS.map((b, i) => `<button class="mini" data-book="${i}"><i>${b.title.slice(0, 2)}</i><span>${b.title}</span></button>`).join("")}</div>`
-    : BOOKS.map((b, i) => `<button class="shelf-row" data-book="${i}"><i></i><span><b>${b.title}</b><em>${b.format} · ${b.size}</em></span></button>`).join("");
-  return `${bar(t("shelf"))}<div class="shelf"><div class="shelf-head"><b>${t("shelf")}</b>${toggle}</div>${body}<p class="pager">1 / 1</p></div>`;
+// ── 书架（原始设计，官方 2.0.85）──────────────────────────────────────────
+// book_bookshelf.cc：标题「我的书架」+ 封面/列表；下面一条搜索框「搜索全部书籍」，点一下底部弹出拼音键盘
+// （screen_pinyin_input.cc，键盘在 ime.js）。搜的是整个书库的文件名，子目录里的也算。
+// 键盘开着时，搜索框以外的地方是透明遮罩：点一下收起、不搜；勾选才搜。上页键 / Home 键也是收起不搜。
+// 子目录里按 Home 回上一级目录（2.0.84）。
+const SHELF_DIRS = { "外国文学": [
+  { title: "小王子", file: "小王子.epub", author: "圣埃克苏佩里", format: "EPUB", size: "1.6 MB" },
+  { title: "Pride and Prejudice", file: "Pride and Prejudice.txt", author: "Jane Austen", format: "TXT", size: "720 KB" },
+] };
+Object.assign(state, { shelfDir: "", shelfQuery: "", shelfSearch: false });
+
+function shelfEntries() {
+  const root = [...Object.keys(SHELF_DIRS).map((name) => ({ dir: name })), ...BOOKS.map((b, i) => ({ ...b, index: i, file: `${b.title}.${b.format.toLowerCase()}` }))];
+  const q = state.shelfQuery.trim().toLowerCase();  // 列表只在勾选后才按新词刷新
+  if (q) {
+    const all = [...BOOKS.map((b, i) => ({ ...b, index: i, file: `${b.title}.${b.format.toLowerCase()}` })), ...Object.values(SHELF_DIRS).flat()];
+    return all.filter((b) => b.file.toLowerCase().includes(q));
+  }
+  return state.shelfDir ? SHELF_DIRS[state.shelfDir] : root;
 }
+function shelfLens() {
+  return '<svg class="u-lens" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="7"/><path d="M14 14l8 8"/></svg>';
+}
+function shelf() {
+  const searching = state.shelfSearch;
+  const text = searching ? classicIme.text : state.shelfQuery;
+  const toggle = `<div class="seg">
+    <button data-shelf="cover" class="${state.shelfView === "cover" ? "on" : ""}">${L("封面", "Covers")}</button>
+    <button data-shelf="list" class="${state.shelfView === "list" ? "on" : ""}">${L("列表", "List")}</button></div>`;
+  const title = state.shelfDir && !state.shelfQuery ? state.shelfDir : L("我的书架", "My bookshelf");
+  const field = `<div class="u-search${searching ? " focus" : ""}" data-shelf-search-open>${shelfLens()}<span class="u-search-text">${text ? `${esc(text)}${searching ? '<i class="u-caret"></i>' : ""}` : `${searching ? '<i class="u-caret"></i>' : ""}<em>${L("搜索全部书籍", "Search all books")}</em>`}</span>${text ? '<button class="u-clear" data-shelf-clear aria-label="清空"></button>' : ""}</div>`;
+  const items = shelfEntries();
+  const open = (b) => (b.dir ? `data-shelf-dir="${esc(b.dir)}"` : b.index !== undefined ? `data-book="${b.index}"` : "data-nobook");
+  const body = !items.length
+    ? `<p class="empty">${state.shelfQuery || searching ? L("未找到匹配的书籍", "No matching books.") : L("文件夹为空", "Folder is empty")}</p>`
+    : state.shelfView === "cover"
+      ? `<div class="shelf-grid">${items.map((b) => b.dir ? `<button class="mini dir" ${open(b)}><i>▭</i><span>${esc(b.dir)}</span></button>` : `<button class="mini" ${open(b)}><i>${esc(b.title.slice(0, 2))}</i><span>${esc(b.title)}</span></button>`).join("")}</div>`
+      : items.map((b) => b.dir ? `<button class="shelf-row" ${open(b)}><i class="dir"></i><span><b>${esc(b.dir)}</b><em>${L("文件夹", "Folder")} · ${SHELF_DIRS[b.dir].length}</em></span></button>` : `<button class="shelf-row" ${open(b)}><i></i><span><b>${esc(b.title)}</b><em>${b.format} · ${b.size}</em></span></button>`).join("");
+  const ime = searching ? `<div class="u-dismiss" data-shelf-dismiss></div>${imeUpstreamHtml(classicIme, "shelf")}` : "";
+  return `${bar()}<div class="shelf"><div class="shelf-head"><b>${title}</b>${toggle}</div>${field}${body}<p class="pager">1 / 1</p></div>${ime}`;
+}
+
+function openShelfSearch() {
+  if (state.shelfSearch) return;
+  classicIme.reset(state.shelfQuery);
+  state.shelfSearch = true;
+  log("点搜索框：底部弹出拼音键盘。" + (state.imeDict ? "" : "SD 卡里没有 fonts_ime 词库。"));
+  render();
+}
+function closeShelfSearch(apply, silent) {
+  if (!state.shelfSearch) return;
+  state.shelfSearch = false;
+  if (apply) {
+    state.shelfQuery = classicIme.text;
+    log(state.shelfQuery ? `搜全部书籍：「${state.shelfQuery}」。` : "搜索框空了，回到书架。");
+  } else if (!silent) log("收起键盘，不搜，搜索框回到原来的字。");
+  if (!silent) render();
+}
+// 上页 / Home：键盘开着先收起；在子目录里 Home 回上一级（菜单键在这里就是 Home 键）。
+function classicShelfBack(home) {
+  if (state.shelfSearch) { closeShelfSearch(false); return true; }
+  if (home && state.shelfDir && !state.shelfQuery) { log(`Home：从「${state.shelfDir}」回到上一级目录。`); state.shelfDir = ""; flash(); render(); return true; }
+  return false;
+}
+function classicShelfChin(dir) {
+  if (state.shelfSearch) { if (dir < 0) closeShelfSearch(false); return true; }
+  return false;
+}
+
+panel.addEventListener("click", (e) => {
+  if (isV2() || state.screen !== "shelf") return;
+  const t = e.target;
+  let el;
+  if (t.closest("[data-shelf-clear]")) {
+    e.stopImmediatePropagation();
+    if (state.shelfSearch) { classicIme.clear(); return render(); }
+    state.shelfQuery = "";
+    return render();
+  }
+  if (t.closest("[data-shelf-dismiss]")) { e.stopImmediatePropagation(); return closeShelfSearch(false); }
+  if (t.closest("[data-shelf-search-open]")) { e.stopImmediatePropagation(); return openShelfSearch(); }
+  if ((el = t.closest("[data-shelf-dir]"))) { e.stopImmediatePropagation(); state.shelfDir = el.dataset.shelfDir; flash(); return render(); }
+});
 
 function book() {
   const b = BOOKS[state.bookIndex] || BOOKS[0];
@@ -182,11 +256,87 @@ function book() {
   </div>`;
 }
 
-function sheetTabs() { return [t("toc"), t("font"), t("marks"), t("setup")]; }
+// ── 正文和阅读卡片（原始设计，官方 2.0.85）────────────────────────────────
+// book_settings_sheet.cc：卡片顶上是标题（设置的子页有返回箭头，设置首页和字体页右边「恢复默认」），
+// 底部四个页签：目录、字体、书签、设置。设置首页是 3×3 的卡片，每张写着现在的值，点进去才是那一项。
+function sheetTabs() { return [L("目录", "Contents"), L("字体", "Font"), L("书签", "Bookmarks"), L("设置", "Settings")]; }
 
 function pick(items, current, attr) {
   return `<div class="choices">${items.map(([id, name]) =>
     `<button class="choice${current === id ? " on" : ""}" ${attr}="${id}">${name}</button>`).join("")}</div>`;
+}
+
+// 阅读设置里官方 2.0.85 才有、新设计暂时用不到的值，只在原始设计里用。
+Object.assign(state, {
+  readerSettingsPage: "home",
+  rs: { orient: "portrait", bg: 0, aa: false, aaStrength: 1, underline: 0, underlineOffset: 0, autoTurn: false, autoTurnSec: 10,
+    paraGap: 56, letterGap: 0, lineGap: 6, marginSide: "top", margin: { top: 24, bottom: 16, left: 24, right: 24 }, indent: 2, textDir: "ltr" },
+});
+const RS_PAGES = [["orient", "阅读方向", "Orientation"], ["footer", "底栏信息", "Footer info"], ["tap", "触摸分区", "Tap zones"],
+  ["bg", "阅读背景", "Background"], ["writing", "文字排版", "Text layout"], ["aa", "抗锯齿", "Anti-aliasing"],
+  ["spacing", "行距设置", "Line spacing"], ["underline", "下划线", "Underline"], ["turn", "翻页设置", "Page turn settings"]];
+function rsSummary(id) {
+  const r = state.rs;
+  if (id === "orient") return { portrait: L("竖屏", "Port."), left: L("左横", "Left"), right: L("右横", "Right"), auto: L("自动", "Auto") }[r.orient];
+  if (id === "footer") return state.footerLayout === "split" ? L("上下分栏", "Top and bottom") : L("全部底部", "All at bottom");
+  if (id === "tap") return L("默认", "Default");
+  if (id === "bg") return [L("关闭", "Off"), L("方格", "Grid"), L("点阵", "Dots"), L("自定义", "Custom")][r.bg];
+  if (id === "writing") return state.writing === "vertical" ? L("竖排", "Vertical") : L("横排", "Horizontal");
+  if (id === "aa") return r.aa ? [L("弱", "Low"), L("中", "Medium"), L("强", "High")][r.aaStrength] : L("关闭", "Off");
+  if (id === "spacing") return L("自定义", "Custom");
+  if (id === "underline") return [L("无", "None"), L("实线", "Solid"), L("虚线", "Dashed")][r.underline];
+  return state.turnStyle === "wipe" ? L("推白翻页", "Wipe") : L("左右滑动", "Slide");
+}
+// SettingsRow：左边一列标签，右边一排等宽选项，选中的反白。bits = 多选（底栏信息）。
+function rsRow(label, items, isOn, attr) {
+  return `<div class="rs-row"><span class="rs-cap">${label}</span><div class="rs-opts">${items.map(([v, name]) =>
+    `<button class="rs-opt${isOn(v) ? " on" : ""}" ${attr}="${v}">${name}</button>`).join("")}</div></div>`;
+}
+function rsSwitch(label, on, attr) {
+  return `<div class="rs-row"><span class="rs-cap">${label}</span><button class="rs-sw${on ? " on" : ""}" ${attr} role="switch" aria-checked="${on}"><i></i></button></div>`;
+}
+function rsNum(label, key, value, min, max, step) {
+  return `<div class="rs-row"><span class="rs-cap">${label}</span><div class="rs-num"><button data-rs-num="${key}:${-step}" ${value <= min ? "disabled" : ""}>-</button><b>${value}</b><button data-rs-num="${key}:${step}" ${value >= max ? "disabled" : ""}>+</button></div></div>`;
+}
+const RS_LIMITS = { paraGap: [0, 104, 2], letterGap: [-2, 12, 1], lineGap: [0, 48, 1], margin: [0, 64, 2], underlineOffset: [-12, 12, 2], shakeLevel: [1, 5, 1], autoTurnSec: [5, 45, 1] };
+
+function readerSettingsBody() {
+  const p = state.readerSettingsPage || "home";
+  const r = state.rs;
+  if (p === "home") {
+    return `<div class="rs-cards">${RS_PAGES.map(([id, zh, en]) => `<button class="rs-card" data-rs-page="${id}"><span>${L(zh, en)}</span><b>${rsSummary(id)}</b><i>&gt;</i></button>`).join("")}</div>`;
+  }
+  if (p === "orient") return rsRow("", [["portrait", L("竖屏", "Port.")], ["left", L("左横", "Left")], ["right", L("右横", "Right")], ["auto", L("自动", "Auto")]], (v) => r.orient === v, "data-rs-orient");
+  if (p === "bg") return rsRow("", [[0, L("关闭", "Off")], [1, L("方格", "Grid")], [2, L("点阵", "Dots")], [3, L("自定义", "Custom")]], (v) => r.bg === v, "data-rs-bg");
+  if (p === "footer") {
+    const fields = [[1, L("章节名", "Chapter")], [8, L("时间", "Time")], [2, L("进度", "Progress")], [4, L("电量", "Battery")]];
+    return rsRow(L("底栏信息", "Footer info"), fields, (v) => (state.footerMask & v) !== 0, "data-rs-footbit")
+      + rsRow(L("信息布局", "Information layout"), [["bottom", L("全部底部", "All at bottom")], ["split", L("上下分栏", "Top and bottom")]], (v) => state.footerLayout === v, "data-rs-footlayout");
+  }
+  if (p === "writing") {
+    return rsRow(L("对齐方式", "Alignment"), [["left", L("左对齐", "Left")], ["justify", L("两端对齐", "Justified")]], (v) => state.textAlign === v, "data-rs-align")
+      + rsRow(L("文字排版", "Text layout"), [["horizontal", L("横排", "Horizontal")], ["vertical", L("竖排", "Vertical")]], (v) => state.writing === v, "data-writing")
+      + (state.writing === "vertical" ? rsRow(L("文字方向", "Text direction"), [["ltr", L("从左往右", "Left to right")], ["rtl", L("从右往左", "Right to left")]], (v) => r.textDir === v, "data-rs-dir") : "")
+      + rsSwitch(L("页内插图", "Illustrations"), state.inlineImages, "data-rs-images");
+  }
+  if (p === "aa") return rsSwitch(L("抗锯齿", "Anti-aliasing"), r.aa, "data-rs-aa") + rsRow(L("强度", "Strength"), [[0, L("弱", "Low")], [1, L("中", "Medium")], [2, L("强", "High")]], (v) => r.aaStrength === v, "data-rs-aastr");
+  if (p === "spacing") {
+    const [mn, mx, st] = RS_LIMITS.margin;
+    return rsNum(L("段距设置", "Paragraph gap"), "paraGap", r.paraGap, ...RS_LIMITS.paraGap)
+      + rsNum(L("字间距", "Letter spacing"), "letterGap", r.letterGap, ...RS_LIMITS.letterGap)
+      + rsNum(L("行距", "Line spacing"), "lineGap", r.lineGap, ...RS_LIMITS.lineGap)
+      + rsRow(L("边距", "Margin"), [["top", L("上", "Top")], ["bottom", L("下", "Bottom")], ["left", L("左", "Left")], ["right", L("右", "Right")]], (v) => r.marginSide === v, "data-rs-side")
+      + rsNum("", "margin", r.margin[r.marginSide], mn, mx, st)
+      + rsRow(L("首行缩进", "First-line indent"), [[0, L("无", "None")], [1, L("1字", "1 char")], [2, L("2字", "2 chars")], [3, L("3字", "3 chars")]], (v) => r.indent === v, "data-rs-indent");
+  }
+  if (p === "underline") return rsRow(L("下划线", "Underline"), [[0, L("无", "None")], [1, L("实线", "Solid")], [2, L("虚线", "Dashed")]], (v) => r.underline === v, "data-rs-underline") + rsNum(L("上下位置", "Line position"), "underlineOffset", r.underlineOffset, ...RS_LIMITS.underlineOffset);
+  if (p === "turn") {
+    return rsRow(L("翻页设置", "Page turn settings"), [["slide", L("左右滑动", "Slide")], ["wipe", L("推白翻页", "Wipe")]], (v) => state.turnStyle === v, "data-turnstyle")
+      + rsSwitch(L("晃动翻页", "Shake to turn"), state.shakeTurn, "data-rs-shake") + rsNum(L("灵敏度", "Sensitivity"), "shakeLevel", state.shakeLevel, ...RS_LIMITS.shakeLevel)
+      + rsSwitch(L("定时翻页", "Auto turn"), r.autoTurn, "data-rs-auto") + rsNum(L("间隔", "Interval"), "autoTurnSec", r.autoTurnSec, ...RS_LIMITS.autoTurnSec);
+  }
+  // 触摸分区：默认左边上一页、中间菜单、右边下一页。
+  return `<div class="rs-tap">${[L("上一页", "Previous page"), L("阅读设置", "Reading settings"), L("下一页", "Next page")].map((n) => `<span>${n}</span>`).join("")}</div>`;
 }
 
 function sheetBody() {
@@ -194,38 +344,112 @@ function sheetBody() {
   if (state.sheetTab === 1) {
     const fonts = ["MiSans", "Source Han", "Song"].map((name) =>
       `<button class="row${state.fontName === name ? " on" : ""}" data-font="${name}">${name}</button>`).join("");
-    return `<p class="note">${t("chooseFont")} · ${state.fontSize}</p>
-      <div class="row-btns"><button data-size="-">${t("smaller")}</button><button data-size="+">${t("larger")}</button></div>
-      ${fonts}`;
+    return `<div class="row-btns"><button data-size="-">${L("减小字号", "Smaller text")}</button><b class="rs-size">${state.fontSize}</b><button data-size="+">${L("增加字号", "Larger text")}</button></div>${fonts}`;
   }
   if (state.sheetTab === 2) {
     const rows = state.bookmarks.length
       ? state.bookmarks.map((p, i) => `<button class="row" data-mark="${i}">${t("book")} ${p + 1}</button>`).join("")
-      : `<p class="note">${t("noMarks")}</p>`;
+      : `<p class="note">${L("暂无书签", "No bookmarks")}</p>`;
     return `${rows}<button class="choice" data-addmark>${t("addMark")}</button>`;
   }
-  const margins = [["narrow", t("narrow")], ["standard", t("standard")], ["wide", t("wide")], ["very", t("veryWide")]];
-  const gaps = [["compact", t("compact")], ["standard", t("standard")], ["relaxed", t("relaxed")], ["very", t("veryRelaxed")]];
-  return `<p class="note">${t("margin")}</p>${pick(margins, state.margin, "data-margin")}
-    <p class="note">${t("spacing")}</p>${pick(gaps, state.spacing, "data-spacing")}
-    <p class="note">${state.lang === "en" ? "Paragraph gap" : "段距"}</p>${pick(gaps, state.para, "data-para")}
-    <p class="note">${t("turn")}</p>${pick([["slide", t("slide")], ["wipe", t("wipe")]], state.turnStyle, "data-turnstyle")}
-    ${shakeSettings(pick, (label, body) => `<p class="note">${label}</p>${body}`)}
-    <p class="note">${t("layout")}</p>${pick([["horizontal", t("horizontal")], ["vertical", t("vertical")]], state.writing, "data-writing")}`;
+  return readerSettingsBody();
+}
+
+function sheetTitle() {
+  if (state.sheetTab === 3) {
+    const p = RS_PAGES.find(([id]) => id === state.readerSettingsPage);
+    return p ? L(p[1], p[2]) : L("阅读设置", "Reading settings");
+  }
+  return [L("目录", "Contents"), L("选择字体", "Choose font"), L("书签", "Bookmarks")][state.sheetTab];
+}
+
+// 底栏：照 book_toc_footer.cc UpdateReadFooter。页码是本章的第几页 / 本章总页数，进度一位小数。
+const READ_CHAPTER = "第一回　宴桃园豪杰三结义";
+function readerFooter() {
+  const m = state.footerMask;
+  const pct = `${(((state.page + 1) / pages.length) / 120 * 100).toFixed(1)}%`;
+  const pageNo = `${state.page + 1}/${pages.length}`;
+  const time = m & 8 ? "10:48" : "";
+  const batt = m & 4 ? `${state.battery}%${state.charging ? "+" : ""}` : "";
+  const title = m & 1 ? READ_CHAPTER : "";
+  if (state.footerLayout === "split") {
+    const lowerLeft = [time, batt].filter(Boolean).join(" · ");
+    return {
+      head: `<div class="read-info top"><span>${title}</span><span>${m & 2 ? pct : ""}</span></div>`,
+      foot: `<div class="read-info"><span>${lowerLeft}</span><span>${m & 2 ? pageNo : ""}</span></div>`,
+    };
+  }
+  const suffix = [time, m & 2 ? `${pct}&nbsp;&nbsp;${pageNo}` : "", batt].filter(Boolean).join(" · ");
+  return { head: "", foot: `<div class="read-info one"><span>${[title, suffix].filter(Boolean).join(" · ")}</span></div>` };
+}
+// 第 1 页第一段后面有一张插图（假数据）。2.0.83：页内插图关掉后，居中写「[插图]」。
+function readFigure() {
+  if (!state.inlineImages) return `<p class="read-fig-off">[${L("插图", "Illustration")}]</p>`;
+  return `<figure class="read-fig" aria-label="${L("插图", "Illustration")}"><svg viewBox="0 0 120 54" preserveAspectRatio="none"><defs><pattern id="rfd" width="2" height="2" patternUnits="userSpaceOnUse"><rect width="1" height="1" fill="#111"/></pattern></defs>
+    <rect x="0.5" y="0.5" width="119" height="53" fill="none" stroke="#111"/><path d="M0 44 L22 22 L36 34 L58 10 L82 38 L96 26 L120 44 V54 H0Z" fill="url(#rfd)" stroke="#111"/><circle cx="96" cy="12" r="5" fill="none" stroke="#111"/></svg></figure>`;
 }
 
 function reader() {
-  const body = pages[state.page].map((p) => `<p>${glyphs(p)}</p>`).join("");
+  const align = state.textAlign === "left" ? "left" : "justify";
+  const paras = pages[state.page].map((p) => `<p style="text-align:${align}">${glyphs(p)}</p>`);
+  if (state.page === 0) paras.splice(1, 0, readFigure());
   const tabs = sheetTabs().map((name, i) =>
-    `<span data-sheet="${i}" class="${state.sheetTab === i ? "on" : ""}">${name}</span>`).join("");
-  const sheet = state.sheet ? `<div class="sheet"><div class="tabs">${tabs}</div>${sheetBody()}</div>` : "";
-  return `<div class="read">
-    <div class="read-head"><span>三国演义</span><span>第一回</span></div>
-    <div class="read-body">${body}</div>
-    <div class="read-foot"><span>10:48</span><span>70%</span><span>${state.page + 1} / ${pages.length}</span></div>
+    `<button data-sheet="${i}" class="${state.sheetTab === i ? "on" : ""}"><i class="rs-ic rs-ic-${i}"></i>${name}</button>`).join("");
+  const sub = state.sheetTab === 3 && state.readerSettingsPage !== "home";
+  const reset = state.sheetTab === 1 || (state.sheetTab === 3 && !sub) ? `<button class="rs-reset" data-rs-reset>${L("恢复默认", "Reset")}</button>` : "";
+  const sheet = state.sheet ? `<div class="sheet rs-sheet"><div class="rs-head">${sub ? '<button class="rs-back" data-rs-back aria-label="返回"><i></i></button>' : ""}<b>${sheetTitle()}</b>${reset}</div>
+    <div class="rs-body">${sheetBody()}</div><nav class="rs-nav">${tabs}</nav></div>` : "";
+  const f = readerFooter();
+  return `<div class="read${state.footerLayout === "split" ? " split" : ""}">
+    ${f.head}
+    <div class="read-body">${paras.join("")}</div>
+    ${f.foot}
     ${sheet}
   </div>`;
 }
+
+// 阅读卡片里 2.0.85 的点按。
+panel.addEventListener("click", (e) => {
+  if (isV2() || state.screen !== "reader" || !state.sheet) return;
+  const t = e.target;
+  let el;
+  const done = () => { e.stopImmediatePropagation(); render(); };
+  const r = state.rs;
+  if ((el = t.closest("[data-rs-page]"))) { state.readerSettingsPage = el.dataset.rsPage; return done(); }
+  if (t.closest("[data-rs-back]")) { state.readerSettingsPage = "home"; return done(); }
+  if (t.closest("[data-rs-reset]")) {
+    if (state.sheetTab === 1) { state.fontName = "MiSans"; state.fontSize = 30; }
+    else {
+      Object.assign(state, { textAlign: "justify", inlineImages: true, footerMask: 3, footerLayout: "bottom", writing: "horizontal", turnStyle: "slide", shakeTurn: false, shakeLevel: 3 });
+      state.rs = { ...state.rs, orient: "portrait", bg: 0, aa: false, aaStrength: 1, underline: 0, underlineOffset: 0, autoTurn: false, autoTurnSec: 10, paraGap: 56, letterGap: 0, lineGap: 6, margin: { top: 24, bottom: 16, left: 24, right: 24 }, indent: 2, textDir: "ltr" };
+    }
+    log("阅读设置恢复默认。");
+    return done();
+  }
+  if ((el = t.closest("[data-rs-orient]"))) { r.orient = el.dataset.rsOrient; return done(); }
+  if ((el = t.closest("[data-rs-bg]"))) { r.bg = Number(el.dataset.rsBg); return done(); }
+  if ((el = t.closest("[data-rs-footbit]"))) { state.footerMask ^= Number(el.dataset.rsFootbit); return done(); }
+  if ((el = t.closest("[data-rs-footlayout]"))) { state.footerLayout = el.dataset.rsFootlayout; log(state.footerLayout === "split" ? "底栏信息上下分栏：章节和进度在顶上，时间电量和页码在底下。" : "底栏信息全部放在底部一行。"); return done(); }
+  if ((el = t.closest("[data-rs-align]"))) { state.textAlign = el.dataset.rsAlign; return done(); }
+  if ((el = t.closest("[data-rs-dir]"))) { r.textDir = el.dataset.rsDir; return done(); }
+  if (t.closest("[data-rs-images]")) { state.inlineImages = !state.inlineImages; log(state.inlineImages ? "页内插图开：插图画在正文里。" : "页内插图关：插图的位置居中写「[插图]」。"); return done(); }
+  if (t.closest("[data-rs-aa]")) { r.aa = !r.aa; return done(); }
+  if ((el = t.closest("[data-rs-aastr]"))) { r.aaStrength = Number(el.dataset.rsAastr); return done(); }
+  if ((el = t.closest("[data-rs-side]"))) { r.marginSide = el.dataset.rsSide; return done(); }
+  if ((el = t.closest("[data-rs-indent]"))) { r.indent = Number(el.dataset.rsIndent); return done(); }
+  if ((el = t.closest("[data-rs-underline]"))) { r.underline = Number(el.dataset.rsUnderline); return done(); }
+  if (t.closest("[data-rs-shake]")) { state.shakeTurn = !state.shakeTurn; return done(); }
+  if (t.closest("[data-rs-auto]")) { r.autoTurn = !r.autoTurn; return done(); }
+  if ((el = t.closest("[data-rs-num]"))) {
+    const [key, delta] = el.dataset.rsNum.split(":");
+    const [mn, mx] = RS_LIMITS[key];
+    const clamp = (v) => Math.max(mn, Math.min(mx, v + Number(delta)));
+    if (key === "margin") r.margin[r.marginSide] = clamp(r.margin[r.marginSide]);
+    else if (key === "shakeLevel") state.shakeLevel = clamp(state.shakeLevel);
+    else r[key] = clamp(r[key]);
+    return done();
+  }
+});
 
 function simple(title, lines) {
   return `${bar()}<div class="simple"><h3>${title}</h3>${lines.map((l) => `<p>${l}</p>`).join("")}</div>`;

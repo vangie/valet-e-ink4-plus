@@ -3,10 +3,10 @@
 
     python3 tools/icons/gen_status_icons.py
 
-Two sets, same names and order (main/display/icons/status_icons.h):
-  - main/display/icons/status_icons.c        our own drawings (the ones in sim/design.js); committed.
-  - main/display/icons/local/status_icons.c  only when sim/local/icons.js exists (icons the user exported
-                                             for personal use); main/display/icons/local/ is git-ignored and
+Two sets, same names and order (main/ui/common/drawing/icons/status_icons.h):
+  - main/ui/common/drawing/icons/status_icons.c        our own drawings (the ones in sim/design.js); committed.
+  - main/ui/common/drawing/icons/local/status_icons.c  only when sim/local/icons.js exists (icons the user exported
+                                             for personal use); main/ui/common/drawing/icons/local/ is git-ignored and
                                              CMake prefers it when it is there.
 
 Each icon is drawn black on white by resvg at its final pixel size and the darkness kept as alpha, so the
@@ -29,7 +29,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SIM = os.path.join(ROOT, "sim")
-OUT_DIR = os.path.join(ROOT, "main", "display", "icons")
+OUT_DIR = os.path.join(ROOT, "main", "ui", "common", "drawing", "icons")
 FONT_BOLD = os.path.join(ROOT, "tools", "ttf-fonts", "MiSans", "MiSans-Bold.ttf")
 
 # Order = enum order in status_icons.h. Keep the two in step.

@@ -2,13 +2,17 @@
 
 界面字库最大只有 30 px 的中文，标题要 40 px，所以只为这几个字单独生成。
 
-    python3 tools/generate_valet_home_font.py --output main/display/screen/home_screen/home_valet_font.h
+    python3 tools/generate_valet_home_font.py --output main/ui/home/home_valet_font.h
 
 写出 home_valet_font.h（声明）和 home_valet_font.cc（数据）。
 """
 from pathlib import Path
 import argparse
+import sys
 from PIL import ImageFont
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "assets"))
+from compress_lvgl_font import decode_pixels, encode_pixels  # noqa: E402  上游的 LVGL 字库 RLE 编码
 
 FONTS = Path(__file__).resolve().parent / "ttf-fonts/MiSans"
 # 40 px 半粗标题用到的字：首页两块、提问页和通话页的大标题。界面字库的中文最大只有 30 px。
@@ -30,16 +34,15 @@ def font_source(name, weight, size, chars, bpp=2):
         descent = max(descent, top + height)
         start = len(bitmap)
         values = bytes(mask)
-        # LVGL 位图不按行对齐：像素连续排列，高位在前。
+        # 量化到 bpp 位，再用上游的行预滤波 RLE 压缩（LV_FONT_FMT_TXT_COMPRESSED，无损）：省 app 分区。
+        # LVGL 只会解压 2/3/4 bpp（1 bpp 直接放弃、画出缓冲区里的垃圾）：黑白字也按 2 bpp 存，只用 0 和 3。
         if bpp == 1:
-            packed = bytearray((len(values) + 7) // 8)
-            for i, value in enumerate(values):
-                if value >= 112:
-                    packed[i // 8] |= 0x80 >> (i % 8)
+            pixels = [3 if value >= 112 else 0 for value in values]
         else:
-            packed = bytearray((len(values) * 2 + 7) // 8)
-            for i, value in enumerate(values):
-                packed[i // 4] |= ((value + 42) // 85) << (6 - 2 * (i % 4))
+            pixels = [(value + 42) // 85 for value in values]
+        packed = encode_pixels(pixels, width, max(bpp, 2)) if pixels else b""
+        if pixels:
+            assert decode_pixels(packed, len(pixels), width, max(bpp, 2), 1) == pixels, name
         bitmap.extend(packed)
         glyphs.append("{.bitmap_index=%d,.adv_w=%d,.box_w=%d,.box_h=%d,.ofs_x=%d,.ofs_y=%d}" %
                       (start, round(font.getlength(char) * 16), width, height, left, -top - height))
@@ -53,7 +56,7 @@ def font_source(name, weight, size, chars, bpp=2):
               ".glyph_id_ofs_list=nullptr,.list_length=%d,.type=LV_FONT_FMT_TXT_CMAP_SPARSE_TINY}};" % len(chars),
               "static const lv_font_fmt_txt_dsc_t %s_dsc = {" % name,
               ".glyph_bitmap=%s_bitmap,.glyph_dsc=%s_glyphs,.cmaps=%s_cmap," % (name, name, name),
-              ".kern_dsc=nullptr,.kern_scale=0,.cmap_num=1,.bpp=%d,.kern_classes=0,.bitmap_format=0};" % bpp,
+              ".kern_dsc=nullptr,.kern_scale=0,.cmap_num=1,.bpp=%d,.kern_classes=0,.bitmap_format=LV_FONT_FMT_TXT_COMPRESSED};" % max(bpp, 2),
               "const lv_font_t %s = {" % name,
               ".get_glyph_dsc=lv_font_get_glyph_dsc_fmt_txt,.get_glyph_bitmap=lv_font_get_bitmap_fmt_txt,",
               ".line_height=%d,.base_line=%d,.subpx=LV_FONT_SUBPX_NONE," % (ascent + descent, descent),
@@ -73,15 +76,17 @@ if __name__ == "__main__":
     # 待机页的日期：屏在待机期间不重画，放不了时钟，日期就是这一屏的主角。
     big, big_bytes, _ = font_source("kValetBigDateFont", "Light", 212, "0123456789", bpp=1)
     lunar, lunar_bytes, _ = font_source("kValetLunarFont", "Demibold", 40, "正一二三四五六七八九十冬腊寒月初廿卅闰")
-    clock_bytes += date_bytes + lunar_bytes + big_bytes
+    # 待机页最大的那行字（AI 终端优先）：「按住，直接问」，50 px 半粗
+    hero, hero_bytes, _ = font_source("kValetHeroFont", "Demibold", 50, "按住，直接问")
+    clock_bytes += date_bytes + lunar_bytes + big_bytes + hero_bytes
     banner = "// 由 tools/generate_valet_home_font.py 生成；源字体 tools/ttf-fonts/MiSans\n"
-    names = ["kValetClockFont", "kValetTitleFont", "kValetDateFont", "kValetLunarFont", "kValetBigDateFont"]
+    names = ["kValetClockFont", "kValetTitleFont", "kValetDateFont", "kValetLunarFont", "kValetBigDateFont", "kValetHeroFont"]
     output = Path(args.output)
     output.with_suffix(".h").write_text(
         banner + "#pragma once\n#include <lvgl.h>\n"
-        "// 时钟数字（132 px 细体）、大标题（40 px 半粗）、日期数字（32 px）、农历（40 px 半粗）、待机页日期（212 px，1 bpp）。\n"
+        "// 时钟数字（132 px 细体）、大标题（40 px 半粗）、日期数字（32 px）、农历（40 px 半粗）、待机页日期（212 px，1 bpp）、待机页大字（50 px 半粗）。\n"
         + "".join("extern const lv_font_t %s;\n" % n for n in names), encoding="utf-8", newline="")
     output.with_suffix(".cc").write_text(
-        banner + '#include "home_valet_font.h"\n' + clock + "\n" + title + "\n" + date + "\n" + lunar + "\n" + big + "\n",
+        banner + '#include "home_valet_font.h"\n' + clock + "\n" + title + "\n" + date + "\n" + lunar + "\n" + big + "\n" + hero + "\n",
         encoding="utf-8", newline="")
     print("Valet home fonts:", clock_bytes + title_bytes, "bytes; digit height", cap, "px")

@@ -436,15 +436,6 @@ div.v-row { box-sizing: border-box; }
 .panel.v2 .toast { top: 30px; border-radius: 0; font-size: 9px; padding: 6px 12px; z-index: 20; max-width: 200px; white-space: normal; text-align: center; }
 
 /* 待机 */
-.v-standby { height: 100%; box-sizing: border-box; padding: 26px 12px 0; display: flex; flex-direction: column; }
-.v-standby .hero { margin: 0 -12px; flex: none; }
-.v-sb-line { margin-top: 14px; padding: 10px 0; border-top: 1.2px solid var(--ink); display: flex; justify-content: space-between; font-size: 12.6px; }
-.v-sb-line b { font-weight: 600; }
-.v-sb-todo { padding: 10px 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); display: flex; flex-direction: column; gap: 4px; }
-.v-sb-todo b { font-size: 9px; font-weight: 400; color: var(--g1); }
-.v-sb-todo span { font-size: 14.4px; }
-.v-sb-hint { margin: auto 0 16px; display: flex; align-items: center; gap: 6px; font-size: 9px; color: var(--g1); }
-.v-sb-hint .ic { width: 12px; height: 12px; }
 
 @media (max-width: 860px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
@@ -1157,3 +1148,63 @@ div.v-row { box-sizing: border-box; }
 .panel.v2 .seg.tiny.v-lview button { padding: 3px 9px; }
 .v-lrow.tagged { position: relative; overflow: hidden; }
 .v-lrow.tagged > small { margin-right: 18px; }
+
+/* ── 待机（AI 终端优先）。尺寸按真机 0.36 倍：40 px→14.4，30 px→10.8，25 px→9，20 px→7.2。
+   两条箭头的高度对着机身右侧的键：AI 键中心 y≈96，电源键中心 y≈315。 */
+.v-sb3 { position: relative; height: 100%; box-sizing: border-box; padding: 16px 13px 0; color: var(--ink); background: var(--paper); }
+.v-sb3 header { display: flex; justify-content: space-between; align-items: baseline; font-size: 9px; }
+.v-sb3 .sb-low { font-size: 9px; }
+/* 短箭头：文字右对齐，箭头从文字末尾伸到屏幕边，尖正对侧键 */
+.sb-arrow { flex: none; width: 20px; position: relative; height: 1.2px; background: var(--ink); margin-left: 6px; margin-right: -13px; }
+.sb-arrow::after { content: ""; position: absolute; right: 0; top: -3.5px; border: 4px solid transparent; border-right: 0; border-left: 6px solid var(--ink); }
+.sb-ai { position: absolute; left: 13px; right: 13px; top: 40px; }
+.sb-ai-icon { display: flex; justify-content: flex-end; height: 34px; margin-right: 10px; }
+/* 这一行的中线落在 y≈96，箭头正对 AI 键 */
+.sb-ai-cta { display: flex; align-items: center; justify-content: flex-end; height: 24px; margin-top: 10px; }
+.sb-ai-cta b { font-size: 18px; font-weight: 600; letter-spacing: 0.5px; }
+.sb-ai-who { margin: 8px 13px 0 0; font-size: 10.8px; text-align: right; }
+.sb-book { position: relative; display: block; box-sizing: border-box; border: 1.2px solid var(--ink); background: var(--paper); --bind: 6px; }
+.sb-book .v-rh-band { width: 100%; height: 100%; align-items: flex-start; padding: 9px 0 9px calc(var(--bind) + 9px); }
+.sb-book.is-mid { --bind: 4px; width: 54px; height: 81px; flex: none; }
+.sb-book.is-mid .v-rh-band { padding: 7px 0 7px calc(var(--bind) + 7px); }
+.sb-book.is-mid .v-rh-slip b { font-size: 8.5px; letter-spacing: 1px; }
+.sb-book.is-mid .v-rh-corner { background-size: 100% 4px; }
+/* 这一行的中线落在 y≈315，箭头正对电源键 */
+.sb-read-cta { position: absolute; left: 13px; right: 13px; top: 308px; display: flex; align-items: center; justify-content: flex-end; height: 14px; font-size: 9px; }
+.v-sb3 footer { position: absolute; left: 13px; right: 13px; top: 342px; padding-top: 9px; border-top: 1px solid var(--ink); font-size: 10.8px; }
+.v-sb3 footer em { display: block; font-style: normal; font-size: 9px; letter-spacing: 1px; margin-bottom: 3px; }
+.v-sb3 footer ul { margin: 0; padding: 0; list-style: none; }
+.v-sb3 footer li { display: flex; align-items: center; gap: 7px; padding: 4px 0; }
+.v-sb3 footer li i { flex: none; width: 7px; height: 7px; border: 1px solid var(--ink); }
+.v-sb3 footer li.none { color: var(--g1); font-size: 9px; }
+
+.v-sb3 .sb-arrow { width: 17px; height: 17px; margin: 0 0 0 7px; border-radius: 50%; background: var(--ink); }
+.v-sb3 .sb-read-cta .sb-arrow { width: 14px; height: 14px; }
+.v-sb3 .sb-arrow::after { content: ""; top: 50%; right: auto; left: 50%; width: 6px; height: 6px; border: solid var(--paper); border-width: 1.6px 1.6px 0 0; transform: translate(-70%, -50%) rotate(45deg); }
+.v-sb3 .sb-ai-who { margin-right: 0; }
+.v-sb3 .sb-ai-icon { margin-right: -3px; }
+
+/* 进度：一条细线，读过的部分加粗 */
+.sb-r2-line { position: relative; display: block; height: 3px; margin-top: 10px; }
+.sb-r2-line::before { content: ""; position: absolute; left: 0; right: 0; top: 1px; height: 0.8px; background: var(--ink); }
+.sb-r2-line i { position: absolute; left: 0; top: 0; height: 3px; background: var(--ink); }
+.sb-r2-quote { margin: 16px 0 0 -4.5px; font-size: 10.8px; line-height: 1.75; letter-spacing: 0.3px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.sb-read3 { position: absolute; left: 13px; right: 13px; top: 142px; padding-top: 12px; border-top: 1px solid var(--ink); display: grid; grid-template-columns: 54px 1fr; column-gap: 13px; }
+.sb-r3-t { display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; min-width: 0; padding-bottom: 2px; }
+.sb-r3-t b { font-size: 10.8px; font-weight: 600; letter-spacing: 1px; }
+.sb-r3-t span:not(.sb-r2-line) { font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-r3-t em { font-style: normal; font-size: 7.2px; letter-spacing: 0.5px; }
+.sb-r3-t .sb-r2-line { margin-top: 6px; }
+
+/* 在读：有原书封面就用封面，没有才画线装书 */
+.sb-cover { display: block; width: 54px; height: 81px; box-sizing: border-box; border: 1px solid var(--ink); overflow: hidden; }
+.sb-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sb-ai-icon svg { width: 46px; height: 28px; }
+.sb-ai-icon { margin-right: 2px; align-items: center; }
+/* 书名一行放得下就写作者、回目；书名两行就只留书名和进度。百分比跟在进度线后面 */
+.sb-r3-t b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.35; }
+.sb-r3-t.is-long > span:not(.sb-r3-prog) { display: none; }
+.sb-r3-prog { display: flex; align-items: center; gap: 7px; margin-top: 6px; }
+.sb-r3-prog .sb-r2-line { flex: 1; margin-top: 0; }
+.sb-r3-prog em { font-style: normal; font-size: 9px; }
+.sb-read3 .sb-r2-quote { grid-column: 1 / -1; margin-top: 14px; }

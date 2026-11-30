@@ -1,12 +1,12 @@
 #include "opds_fetch.h"
 
-#include "application.h"
+#include "business/conversation/activation_polling.h"
 #include "assets/lang_config.h"
-#include "board.h"
+#include "boards/common/board/board.h"
 #include "http.h"
 #include "library_sources.h"
-#include "power_policy.h"
-#include "reader/download_gate.h"
+#include "sysmgmt/power/policy/power_policy.h"
+#include "infra/network/http/download_gate.h"
 
 #include <cJSON.h>
 #include <esp_timer.h>
@@ -17,35 +17,35 @@ namespace valet::opds {
 namespace {
 constexpr int kReadChunk = 1024;
 const char* Text(const char* zh, const char* en) {
-    return std::strcmp(Lang::Current(), "zh-CN") == 0 ? zh : en;
+    return std::strcmp(LangCurrent(), "zh-CN") == 0 ? zh : en;
 }
 
 struct ActivationHold {
-    ActivationHold() { Application::GetInstance().PauseActivationPolling(); }
-    ~ActivationHold() { Application::GetInstance().ResumeActivationPolling(); }
+    ActivationHold() { ActivationPolling::GetInstance().Pause(); }
+    ~ActivationHold() { ActivationPolling::GetInstance().Resume(); }
 };
 } // namespace
 
 FetchResult FetchFeed(const std::string& url, int timeout_ms) {
     FetchResult result;
     if (url.empty()) {
-        result.error = Lang::Strings::BOOK_BAD_ARG;
+        result.error = LangString_BOOK_BAD_ARG;
         return result;
     }
     PowerNeedHold hold_net(PowerNeed::OtaDownload);
     if (!Board::GetInstance().EnsureNetworkReady()) {
-        result.error = Lang::Strings::BOOK_NET_NOT_READY;
+        result.error = LangString_BOOK_NET_NOT_READY;
         return result;
     }
     ActivationHold hold;
     auto network = Board::GetInstance().GetNetwork();
     if (network == nullptr) {
-        result.error = Lang::Strings::BOOK_NO_NETWORK;
+        result.error = LangString_BOOK_NO_NETWORK;
         return result;
     }
     auto http = network->CreateHttp(0);
     if (http == nullptr) {
-        result.error = Lang::Strings::BOOK_CONN_FAIL;
+        result.error = LangString_BOOK_CONN_FAIL;
         return result;
     }
     http->SetTimeout(timeout_ms);
@@ -55,7 +55,7 @@ FetchResult FetchFeed(const std::string& url, int timeout_ms) {
     const std::string auth = valet::LibraryAuthHeaderForUrl(url);
     if (!auth.empty()) http->SetHeader("Authorization", auth);
     if (!http->Open("GET", url)) {
-        result.error = Lang::Strings::BOOK_CONN_FAIL;
+        result.error = LangString_BOOK_CONN_FAIL;
         return result;
     }
     result.status = http->GetStatusCode();
@@ -74,7 +74,7 @@ FetchResult FetchFeed(const std::string& url, int timeout_ms) {
         if (n < 0) {
             http->Close();
             result.body.clear();
-            result.error = Lang::Strings::BOOK_DOWNLOAD_FAIL;
+            result.error = LangString_BOOK_DOWNLOAD_FAIL;
             return result;
         }
         if (n == 0) break;
@@ -121,7 +121,7 @@ bool RequestJson(const char* method, const std::string& url, std::string& body,
     auto network = Board::GetInstance().GetNetwork();
     auto http = network ? network->CreateHttp(0) : nullptr;
     if (!http) {
-        error = Lang::Strings::BOOK_NO_NETWORK;
+        error = LangString_BOOK_NO_NETWORK;
         return false;
     }
     http->SetTimeout(10000);
@@ -135,18 +135,17 @@ bool RequestJson(const char* method, const std::string& url, std::string& body,
         http->SetHeader("Content-Type", "application/json");
         http->SetContent(R"({"from":"pdf","to":"epub"})");
     }
-    DownloadGate::Binding binding;
-    if (!gate.BindHttp(http.get())) { error = Lang::Strings::BOOK_CANCELLED; return false; }
-    binding.gate = &gate;
+    DownloadGate::Binding binding(&gate, http.get());
+    if (!binding) { error = LangString_BOOK_CANCELLED; return false; }
     if (!http->Open(method, url)) {
         gate.CloseHttp();
-        error = gate.IsCancelled() ? Lang::Strings::BOOK_CANCELLED : Lang::Strings::BOOK_CONN_FAIL;
+        error = gate.IsCancelled() ? LangString_BOOK_CANCELLED : LangString_BOOK_CONN_FAIL;
         return false;
     }
     const int status = http->GetStatusCode();
     const bool read_ok = status >= 200 && status < 300 && ReadSmallBody(*http, body, gate);
     gate.CloseHttp();
-    if (gate.IsCancelled()) { error = Lang::Strings::BOOK_CANCELLED; return false; }
+    if (gate.IsCancelled()) { error = LangString_BOOK_CANCELLED; return false; }
     if (status < 200 || status >= 300) {
         error = status == 401 || status == 403 ? Text("订阅认证失效，请重新设置", "Library authentication failed")
               : status == 429 ? Text("请求太频繁，请稍后再试", "Too many requests; try again later")
@@ -167,9 +166,9 @@ const char* JsonString(const cJSON* root, const char* key) {
 
 bool ConvertPdfToEpub(const std::string& conversion_url, Acquisition& epub, std::string& error, DownloadGate& gate) {
     PowerNeedHold hold_net(PowerNeed::OtaDownload);
-    if (gate.IsCancelled()) { error = Lang::Strings::BOOK_CANCELLED; return false; }
+    if (gate.IsCancelled()) { error = LangString_BOOK_CANCELLED; return false; }
     if (!Board::GetInstance().EnsureNetworkReady()) {
-        error = Lang::Strings::BOOK_NET_NOT_READY;
+        error = LangString_BOOK_NET_NOT_READY;
         return false;
     }
     ActivationHold hold;
@@ -198,7 +197,7 @@ bool ConvertPdfToEpub(const std::string& conversion_url, Acquisition& epub, std:
         }
         start = false;
         for (int tick = 0; tick < 20 && !gate.IsCancelled(); ++tick) vTaskDelay(pdMS_TO_TICKS(100));
-        if (gate.IsCancelled()) { error = Lang::Strings::BOOK_CANCELLED; return false; }
+        if (gate.IsCancelled()) { error = LangString_BOOK_CANCELLED; return false; }
     }
     error = Text("转换仍在进行，请稍后重试", "Conversion is still running; try again shortly");
     return false;

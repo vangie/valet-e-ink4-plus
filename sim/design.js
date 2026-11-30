@@ -1162,16 +1162,58 @@ function v2Settings() {
   return `${bar()}<main class="v-page v-set" style="position:relative">${v2Head(titles[id] || titles.list)}<div class="v-pane${id === "net" ? " is-tight" : ""}">${body}</div>${id === "library" && typeof renderSearchKbOverlay === "function" ? renderSearchKbOverlay() : ""}</main>${picker}`;
 }
 
-// 待机：官方的斜切大时钟，下面是下一条待办和一句提示。
+// 待机（2026-11-30 定稿，固件 main/ui/apps/standby/standby_classic.cc 同一版）。
+// 这台设备先是 AI 终端，其次是阅读器，最后才是待办，从上到下：
+//   日期一行 → 声纹 +「按住，直接问」，圆形箭头正对机身右侧的 AI 键 → 在读的书（有原书封面用封面，没有画线装书），
+//   圆形箭头正对电源键 → 今天的待办。
+// 待机时屏不再刷新：没有时钟，不写当时气温，电量低于 20% 才出现。
+// 书名一行放得下：书名、作者、回目、进度；书名两行：只留书名和进度。
+// 演示用的开关：state.sbCover = false 看没有封面的书；state.sbTitle 换一个长书名看两行的样子。
+function sbBook(b, cls = "") {
+  // 和阅读首页「最近阅读」同一种线装书：装订线、四针、包角、竖排题签
+  return `<span class="sb-book ${cls}"><span class="v-rh-band"><i class="v-rh-corner"></i><span class="v-rh-slip"><b>${esc(b.title)}</b></span></span></span>`;
+}
+function sbWho() {
+  if (state.provider !== "agent") return { name: L("百问", "Baiwen"), sub: "" };
+  const a = state.assistants.find((x) => x.id === state.activeAssistant);
+  return a ? { name: a.name, sub: a.backend } : { name: L("百问", "Baiwen"), sub: "" };
+}
+// 声纹：十根细竖线，高低不齐、最高的偏右一点，像一段正在说的话（固件 DrawWave 同一组高度）
+const SB_WAVE = [0.22, 0.42, 0.3, 0.68, 1, 0.56, 0.84, 0.38, 0.5, 0.24];
+function sbWave() {
+  return `<svg viewBox="0 0 40 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">${SB_WAVE.map((h, i) => `<line x1="${2 + i * 4}" x2="${2 + i * 4}" y1="${(12 - 11 * h).toFixed(1)}" y2="${(12 + 11 * h).toFixed(1)}"/>`).join("")}</svg>`;
+}
+// 演示封面：模拟器里的书没有封面图，用这张画出来的代替
+const SB_DEMO_COVER = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 180"><rect width="120" height="180" fill="#1a1a1a"/><rect x="8" y="8" width="104" height="164" fill="none" stroke="#f2f2f1" stroke-width="1"/><g fill="#f2f2f1" font-family="Songti SC, serif" font-size="22" font-weight="700" text-anchor="middle"><text x="88" y="44">三</text><text x="88" y="70">国</text><text x="88" y="96">演</text><text x="88" y="122">义</text></g><text x="36" y="150" fill="#f2f2f1" font-family="PingFang SC, sans-serif" font-size="9" text-anchor="middle">罗贯中 著</text><path d="M14 120c14-18 24-6 34-22s22-4 30 6" fill="none" stroke="#f2f2f1" stroke-width="1.2"/></svg>`);
 function v2Standby() {
   if (state.standbyStyle === "wallpaper") return standbyScreen();
-  const todo = state.todos.find((x) => !x.done);
-  return `<div class="v-standby">
-    <div class="hero"><span class="hh">10</span><i class="slash"></i><span class="mm">48</span>
-      <div class="date"><i></i>2026.11.17${state.lang === "zh" ? "<b>十月初八</b>" : ""}<span>${t("tue")}</span></div></div>
-    <div class="v-sb-line"><b>${t("weather")} ${t("temp")}</b><span>${L("电量", "Battery")} ${state.battery}%</span></div>
-    <div class="v-sb-todo"><b>${t("standbyTodo")}</b><span>${todo ? esc(todo.text) : t("noTodo")}</span></div>
-    <p class="v-sb-hint">${ic("mic")}${L("长按 AI 唤醒键，醒来直接提问", "Hold the AI key to wake and ask")}</p></div>`;
+  const b = BOOKS[0];
+  const title = state.sbTitle || b.title;
+  const [hui, chapter] = v2Chapter();
+  const pct = Math.round(((state.page + 1) / pages.length) * 100);
+  const who = sbWho();
+  const todos = state.todos.filter((x) => !x.done).slice(0, 3);
+  const zh = state.lang === "zh";
+  const low = state.battery < 20 ? `<b class="sb-low">${L(`电量 ${state.battery}%`, `Battery ${state.battery}%`)}</b>` : "";
+  // 摘句：停下那一页的最后一个整句（设备上取自交给助理的那一页文字，只在内存里，开机后要读过一页才有）
+  const sentences = (pages[state.page] || []).join("").split(/(?<=[。！？])/).filter((x) => x.trim());
+  const quote = sentences.slice(-1)[0] || "";
+  return `<div class="v-sb3">
+    <header><span>${L("11 月 17 日", "17 Nov")}　${t("tue")}${zh ? `　${t("lunar")}` : ""}</span>${low}</header>
+    <section class="sb-ai">
+      <span class="sb-ai-icon">${sbWave()}</span>
+      <div class="sb-ai-cta"><b>${L("按住，直接问", "Hold and ask")}</b><i class="sb-arrow"></i></div>
+      <p class="sb-ai-who">${L("问", "Ask")} ${esc(who.name)}${who.sub ? ` · ${esc(who.sub)}` : ""}</p>
+    </section>
+    <section class="sb-read3">
+      ${state.sbCover !== false ? `<span class="sb-cover"><img src="${SB_DEMO_COVER}" alt=""></span>` : sbBook(b, "is-mid")}
+      <div class="sb-r3-t${[...title].length > 14 ? " is-long" : ""}"><b>${esc(title)}</b><span>${esc(b.author)}</span><span>${esc(hui)} ${esc(chapter)}</span>
+        <span class="sb-r3-prog"><span class="sb-r2-line"><i style="width:${pct}%"></i></span><em>${pct}%</em></span></div>
+      ${quote ? `<p class="sb-r2-quote">「${esc(quote)}」</p>` : ""}
+    </section>
+    <div class="sb-read-cta"><span>${L("按电源键，接着读", "Power key: keep reading")}</span><i class="sb-arrow"></i></div>
+    <footer><em>${L("今天", "Today")}</em><ul>${todos.length ? todos.map((x) => `<li><i></i>${esc(x.text)}</li>`).join("") : `<li class="none">${L("没有待办", "Nothing to do")}</li>`}</ul></footer>
+  </div>`;
 }
 
 // 最近阅读：书从左到右一本压一本，最右边、最上面的是最近读的那本，封面露全；

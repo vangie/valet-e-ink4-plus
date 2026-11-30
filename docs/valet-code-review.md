@@ -60,7 +60,7 @@ idf.py -B build-valet build
 
 ## 第二轮空间优化：FreeType 只留 TTF/OTF（2026-11-19，基于 2.0.82 合并）
 
-阅读器只打开 `.ttf` / `.otf`（`book_font_runtime.cc`），渲染用 `FT_RENDER_MODE_NORMAL`。上游 FreeType 默认注册全部驱动，链接器无法丢弃。`main/display/font/freetype_config/` 通过 FreeType 自带的 `FT_CONFIG_MODULES_H` / `FT_CONFIG_OPTIONS_H` 钩子替换配置，不改 `managed_components`：
+阅读器只打开 `.ttf` / `.otf`（`book_font_runtime.cc`），渲染用 `FT_RENDER_MODE_NORMAL`。上游 FreeType 默认注册全部驱动，链接器无法丢弃。`main/ui/common/drawing/font/freetype_config/` 通过 FreeType 自带的 `FT_CONFIG_MODULES_H` / `FT_CONFIG_OPTIONS_H` 钩子替换配置，不改 `managed_components`：
 
 - 模块只留 truetype、sfnt、cff、psaux、pshinter、psnames、autofit、smooth；去掉 Type 1、CID、PFR、Type 42、FNT、PCF、BDF、单色光栅、SDF、SVG。
 - 关闭 Adobe Glyph List（约 57 KB）。它只给 Type 1 / 裸 CFF 合成 Unicode cmap，TTF/OTF 自带 cmap。

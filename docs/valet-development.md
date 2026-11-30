@@ -24,7 +24,7 @@ ESP-IDF v6.1 安装于 `~/esp/valet-idf-v6.1`，不覆盖原有 5.5 环境。资
 idf.py -B build-valet build
 ```
 
-应用镜像位于 `build-valet/Metalio-E-Ink4-Plus.bin`。正式版和桌面测试版均用 Log v2、Warn 日志，关闭未使用的 LVGL 控件、示例和演示；保留二维码及 WorkBuddy。两个 5 MiB OTA 槽不变，构建时每槽至少保留 96 KiB 余量。实际剩余空间见构建日志中的 `OTA headroom`。
+应用镜像位于 `build-valet/Metalio-E-Ink4-Plus.bin`。正式版和桌面测试版均用 Log v2、Warn 日志，关闭未使用的 LVGL 控件、示例和演示；保留二维码及 WorkBuddy。两个 5 MiB OTA 槽不变，正式版构建时每槽至少保留 24 KiB 余量，桌面测试版只要放得进分区（2.0.85 起上游开了 C++ 异常，镜像变大；省空间的做法：`-msave-restore`、Valet 自己的文件不带异常表、首页字库压缩，见 `main/CMakeLists.txt` 的 `VALET_NO_EXCEPTION_SOURCES`）。实际剩余空间见构建日志中的 `OTA headroom`。
 
 书架搜索：现成的 EPUB/TXT 直接下载。只有 PDF 的书若在 OPDS 条目中显式提供 `urn:valet:opds:convert-pdf` JSON 链接，设备会向已配置的同源书库发起转换，轮询后下载 EPUB，再显示「已在本机」。设备不解码 PDF；没有文字层的扫描版不支持 OCR。关闭详情会停止设备端等待和下载，已启动的服务器任务可继续完成。
 
@@ -128,7 +128,7 @@ Ask final在显示文字后可自动请求 `valet.speech.start`，只传sessionK
 python3 tools/official/extract_endpoints.py <官方整片镜像.bin>
 ```
 
-脚本写出 `main/cloudzao_endpoints.local.c`（已 git-ignore，不提交），构建时优先用它，配置日志会打印 `Cloud endpoints: cloudzao_endpoints.local.c`。只填国内版；国际版分支保持空白。官方构建本身也空着的 7 项保持空白。布局变了脚本会报错退出，不会写错地址。
+脚本写出 `main/infra/network/endpoints/cloudzao_endpoints.local.c`（已 git-ignore，不提交），构建时优先用它，配置日志会打印 `Cloud endpoints: cloudzao_endpoints.local.c`。只填国内版；国际版分支保持空白。官方构建本身也空着的 7 项保持空白。布局变了脚本会报错退出，不会写错地址。
 
 这只解决地址。百问的账号由服务器按设备身份（MAC、NVS 里的 UUID、eFuse 序列号与 HMAC）识别，所以刷机时只写应用分区，不要擦 NVS。官方订阅是否允许第三方固件使用，需以官方说明为准。
 

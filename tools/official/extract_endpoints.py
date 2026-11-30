@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generate main/cloudzao_endpoints.local.c from an official Metalio firmware image.
+"""Generate main/infra/network/endpoints/cloudzao_endpoints.local.c from an official Metalio firmware image.
 
-The open-source tree ships main/cloudzao_endpoints.c with every service address
+The open-source tree ships main/infra/network/endpoints/cloudzao_endpoints.c with every service address
 blank, so 百问, checklist, weather, push, app store and WorkBuddy cannot reach
 the official cloud. The official images on burner.cloudzao.com are full builds.
 This script reads the endpoint constants out of one and writes them into a
@@ -23,8 +23,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-TEMPLATE = ROOT / "main/cloudzao_endpoints.c"
-OUTPUT = ROOT / "main/cloudzao_endpoints.local.c"
+TEMPLATE = ROOT / "main/infra/network/endpoints/cloudzao_endpoints.c"
+OUTPUT = ROOT / "main/infra/network/endpoints/cloudzao_endpoints.local.c"
 
 # Blank in the official domestic build as well (verified on 2.0.81).
 OFFICIAL_BLANK = {
@@ -63,9 +63,9 @@ CHECKS = [
 
 
 def declarations():
-    """Variable names in the order main/cloudzao_endpoints.c defines them (domestic branch)."""
+    """Variable names in the order main/infra/network/endpoints/cloudzao_endpoints.c defines them (domestic branch)."""
     text = TEMPLATE.read_text()
-    text = re.sub(r"#if CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL.*?#else", "", text, flags=re.S)
+    text = re.sub(r"#if CONFIG_PRODUCT_GLOBAL.*?#else", "", text, flags=re.S)
     return re.findall(r'^const char (\w+)\[\] = "";', text, flags=re.M)
 
 
@@ -130,7 +130,7 @@ def main():
 
     # Fill only the domestic build; the international branch keeps its blanks.
     text = TEMPLATE.read_text()
-    head, sep, rest = text.partition("#if CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL")
+    head, sep, rest = text.partition("#if CONFIG_PRODUCT_GLOBAL")
     global_part, sep2, tail = rest.partition("#else")
     if not sep or not sep2:
         sys.exit("template layout changed")

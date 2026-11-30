@@ -1,15 +1,15 @@
 #include "reader_sync.h"
+#include "infra/tasks/task_create.h"
 
 #include "assets/lang_config.h"
-#include "board.h"
-#include "book_screen/book_nav.h"
-#include "book_screen/book_screen_priv.h"
+#include "boards/common/board/board.h"
+#include "ui/apps/book/reader/book_reader_sync.h"
 #include "http.h"
 #include "library_sources.h"
-#include "power_policy.h"
-#include "reader/book_storage_paths.h"
-#include "reader/image_util.h"
-#include "screen_common.h"
+#include "sysmgmt/power/policy/power_policy.h"
+#include "business/reader/book_storage_paths.h"
+#include "infra/storage/file_write.h"
+#include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "weread_client.h"
 
 #include <cJSON.h>
@@ -47,7 +47,7 @@ std::map<std::string, Book> s_books;
 std::map<std::string, std::string> s_hints;   // 书库页给的地址，打开时用一次
 
 std::string SyncPath(const std::string& book_path) {
-    return reader::BookStoragePath(book_path.c_str(), ".sync");
+    return BookStoragePath(book_path.c_str(), ".sync");
 }
 
 // 在工作任务里调用（碰 SD）
@@ -72,7 +72,7 @@ void WriteSidecar(const std::string& book_path, const std::string& url, long lon
     const auto path = SyncPath(book_path);
     if (path.empty() || url.empty()) return;
     const std::string text = url + "\n" + std::to_string(seen) + "\n";
-    if (!reader::WriteFileAtomic(path.c_str(), reinterpret_cast<const uint8_t*>(text.data()), text.size()))
+    if (!WriteFileAtomic(path.c_str(), reinterpret_cast<const uint8_t*>(text.data()), text.size()))
         ESP_LOGW(TAG, "sidecar write failed");
 }
 
@@ -118,7 +118,7 @@ int Request(const char* method, const std::string& url, std::string body, std::s
 }
 
 bool StartTask(TaskFunction_t fn, const char* name, void* arg) {
-    return xTaskCreatePinnedToCoreWithCaps(fn, name, kTaskStack, arg, tskIDLE_PRIORITY + 1, nullptr, 0,
+    return FirmwareCreateTask(fn, name, kTaskStack, arg, tskIDLE_PRIORITY + 1, nullptr, 0,
                                            MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) == pdPASS;
 }
 
@@ -141,29 +141,7 @@ struct PullDone { std::string path; int x10; int spine; bool from_weread; };
 
 void ApplyPull(void* p) {
     auto* done = static_cast<PullDone*>(p);
-    auto& st = Book_State();
-    if (st.reader.session && st.reader.session->IsOpen() && st.reader.session->Info().path == done->path &&
-        st.reader.read_chrome == BookUiState::ReadChrome::kReading) {
-        bool jumped = false;
-        if (done->spine >= 0 && done->spine != st.reader.session->SourceChapterIndex()) {
-            jumped = RequestReaderNavigation(reader::BookSession::NavigationKind::kToc, done->spine);
-        } else if (done->x10 >= 0) {
-            jumped = RequestReaderNavigation(reader::BookSession::NavigationKind::kProgress, done->x10);
-        }
-        if (jumped) {
-            char text[96];
-            if (done->from_weread) {
-                std::snprintf(text, sizeof(text), "%s %d%%",
-                              std::strcmp(Lang::Current(), "zh-CN") == 0 ? "已同步微信读书进度" : "Synced WeRead progress",
-                              (std::max(0, done->x10) + 5) / 10);
-            } else {
-                std::snprintf(text, sizeof(text), "%s %d%%",
-                              std::strcmp(Lang::Current(), "zh-CN") == 0 ? "接着别处读到的地方" : "Continued from elsewhere",
-                              (std::max(0, done->x10) + 5) / 10);
-            }
-            ScreenShowToast(text);
-        }
-    }
+    BookReaderApplySyncedPosition(done->path, done->x10, done->spine, done->from_weread);
     delete done;
 }
 

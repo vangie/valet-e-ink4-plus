@@ -2,6 +2,7 @@
 // Defined before any mbedtls / PSA header, which may pull the private headers in first.
 #define MBEDTLS_DECLARE_PRIVATE_IDENTIFIERS
 #include "shadowsocks.h"
+#include "infra/tasks/task_create.h"
 
 #include "net_proxy.h"
 #include "valet_crypto/monocypher.h"
@@ -416,8 +417,8 @@ int Open(int remote, const net_proxy::Config& proxy, const std::string& host, in
         return -1;
     }
     // The relay only moves bytes (no flash or NVS), so its stack may live in PSRAM.
-    if (xTaskCreatePinnedToCoreWithCaps(RelayTask, "ss_relay", kRelayStack, relay, tskIDLE_PRIORITY + 5, nullptr,
-                                        tskNO_AFFINITY, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
+    if (FirmwareCreateTask(RelayTask, "ss_relay", kRelayStack, relay, tskIDLE_PRIORITY + 5, nullptr,
+                           tskNO_AFFINITY, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
         FreeRelay(relay);
         close(outer);
         *error = ENOMEM;

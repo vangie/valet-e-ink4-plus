@@ -4,9 +4,10 @@
 // 中途可以故意让循环停一下（模拟墨水屏刷新时音频任务抢不到 CPU），看停顿之后延迟变不变。
 #include "sdkconfig.h"
 #if CONFIG_VALET_DEV_LINK
-#include "application.h"
-#include "board.h"
-#include "power_policy.h"
+#include "sysmgmt/audio/audio_runtime.h"
+#include "infra/tasks/task_create.h"
+#include "boards/common/board/board.h"
+#include "sysmgmt/power/policy/power_policy.h"
 #include <http.h>
 
 #include <esp_heap_caps.h>
@@ -38,7 +39,7 @@ void Template(int16_t* out) {
 }
 
 void Run(void*) {
-    auto& app = Application::GetInstance();
+    auto& app = AudioRuntime::GetInstance();
     int16_t chirp[kChirp];
     Template(chirp);
     auto* mic = static_cast<int16_t*>(heap_caps_calloc(kTotal + kFrame, sizeof(int16_t), MALLOC_CAP_SPIRAM));
@@ -101,7 +102,7 @@ void ValetAudioProbe(int stall_ms, int amplitude) {
     s_stall_ms = stall_ms;
     s_amplitude = amplitude > 0 ? amplitude : 12000;
     // 栈要在内部内存：打开音频会读 NVS，读 flash 期间外部 PSRAM 上的栈不可访问（第一次就因此断言重启）
-    if (xTaskCreatePinnedToCore(Run, "audio_probe", 6144, nullptr, configMAX_PRIORITIES - 3, nullptr, 1) != pdPASS)
+    if (FirmwareCreateTask(Run, "audio_probe", 6144, nullptr, configMAX_PRIORITIES - 3, nullptr, 1, 0) != pdPASS)
         ESP_LOGW(TAG, "task create failed");
 }
 
@@ -110,7 +111,7 @@ void ValetAudioProbe(int stall_ms, int amplitude) {
 namespace {
 std::string s_base;
 void RunVoice(void*) {
-    auto& app = Application::GetInstance();
+    auto& app = AudioRuntime::GetInstance();
     Board::GetInstance().EnsureNetworkReady(20000);   // 空闲时 Wi-Fi 会被关掉
     auto http = Board::GetInstance().GetNetwork()->CreateHttp(0);
     std::string play;
@@ -165,7 +166,7 @@ void RunVoice(void*) {
 
 void ValetVoiceProbe(const char* base) {
     s_base = base;
-    if (xTaskCreatePinnedToCore(RunVoice, "voice_probe", 8192, nullptr, configMAX_PRIORITIES - 3, nullptr, 1) != pdPASS)
+    if (FirmwareCreateTask(RunVoice, "voice_probe", 8192, nullptr, configMAX_PRIORITIES - 3, nullptr, 1, 0) != pdPASS)
         ESP_LOGW(TAG, "task create failed");
 }
 #endif

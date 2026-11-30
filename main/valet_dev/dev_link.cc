@@ -5,7 +5,7 @@
 #include "valet_book_tools.h"
 #include "valet_setup/server.h"
 #include "library_sources.h"
-#include "SdCardManager.hpp"
+#include "boards/common/storage/SdCardManager.hpp"
 #include "dev_link.h"
 
 #include "sdkconfig.h"
@@ -13,34 +13,37 @@
 #if CONFIG_VALET_DEV_LINK
 
 #include "config.h"
-#include "display_orient.h"
-#include "epd_refresh.h"
-#include "epdiy.h"
-#include "lv_adapter_display.h"
-#include "lv_adapter_epdiy.h"
-#include "metalio_keys.h"
-#include "metalio_touch.h"
-#include "screen_common.h"
-#include "sd_log_writer.h"
-#include "usb_virtual_disk.h"
+#include "ui/common/drawing/display_orient.h"
+#include "ui/common/drawing/adapter/epd_refresh.h"
+#include "boards/common/display/epdiy/epdiy.h"
+#include "ui/common/drawing/adapter/lv_adapter_display.h"
+#include "ui/common/drawing/adapter/epdiy/lv_adapter_epdiy.h"
+#include "boards/common/input/buttons/io_expander/expander_button_input.h"
+#include "boards/common/input/touch/ft6336u/touch_input.h"
+#include "ui/common/widgets/screen_common.h"
+#include "sysmgmt/power/standby_presentation.h"
+#include "ui/common/runtime/screen_common_nav.h"
+#include "boards/common/storage/sd_log_writer.h"
+#include "boards/common/storage/usb_virtual_disk.h"
 #include "assistant_profiles.h"
 #include "valet_net/proxy.h"
-#include "protocols/valet_protocol.h"
-#include "application.h"
-#include "standby_screen/standby_classic.h"
-#include "standby_screen/standby_screen.h"
-#include "vk_key_handler.h"
+#include "business/conversation/valet_protocol.h"
+#include "sysmgmt/tasks/task_executor.h"
+#include "infra/tasks/task_create.h"
+#include "ui/apps/standby/standby_classic.h"
+#include "ui/apps/standby/standby_screen.h"
+#include "ui/common/runtime/input/vk_key_handler.h"
 
 #include <cJSON.h>
 #include <lwip/netdb.h>
 #include <lwip/sockets.h>
 #include <memory>
 #include <vector>
-#include "board.h"
-#include "dual_network_board.h"
+#include "boards/common/board/board.h"
+#include "boards/common/board/dual_network_board.h"
 #include "valet_net/auto_link.h"
 #include <wifi_station.h>
-#include "power_policy.h"
+#include "sysmgmt/power/policy/power_policy.h"
 #include "net_proxy.h"
 #include <driver/usb_serial_jtag.h>
 #include <soc/usb_serial_jtag_struct.h>
@@ -326,7 +329,7 @@ void Info(uint32_t id) {
                     "\"panel_w\":%d,\"panel_h\":%d,\"key_y\":%d,\"key_x\":[%d,%d,%d],"
                     "\"epd_busy\":%s,\"epd_submitted\":%lu,\"epd_completed\":%lu,"
                     "\"uptime_ms\":%lld,\"heap\":%u,\"version\":\"%s\"",
-          screen, StandbyScreen::IsActive() ? "true" : "false", DisplayUiGetOrient(), DisplayUiLogW(), DisplayUiLogH(),
+          screen, StandbyPresentation::IsActive() ? "true" : "false", DisplayUiGetOrient(), DisplayUiLogW(), DisplayUiLogH(),
           kPanelW, kPanelH, TOUCH_VK_Y, TOUCH_VK_HOME_X, TOUCH_VK_PREV_X, TOUCH_VK_NEXT_X,
           stats.busy ? "true" : "false", static_cast<unsigned long>(stats.submitted),
           static_cast<unsigned long>(stats.completed), static_cast<long long>(esp_timer_get_time() / 1000),
@@ -364,7 +367,7 @@ void ValetDevLinkHandle(const char* json) {
         const auto* name = cJSON_GetObjectItemCaseSensitive(root, "name");
         const auto* user = cJSON_GetObjectItemCaseSensitive(root, "user");
         const auto* pass = cJSON_GetObjectItemCaseSensitive(root, "password");
-        if (!Application::GetInstance().Schedule([id,
+        if (!TaskExecutor::Schedule([id,
                 u = std::string(cJSON_IsString(url) ? url->valuestring : ""),
                 n = std::string(cJSON_IsString(name) ? name->valuestring : ""),
                 usr = std::string(cJSON_IsString(user) ? user->valuestring : ""),
@@ -455,7 +458,7 @@ void ValetDevLinkHandle(const char* json) {
         if (!cJSON_IsString(ssid) || !ssid->valuestring[0] || !cJSON_IsString(password)) error = "MISSING_SSID";
         else {
             // 写 NVS 要在内部内存栈上做（开发链路任务的栈在 PSRAM，写 flash 会断言）：交给主任务
-            Application::GetInstance().Schedule([name = std::string(ssid->valuestring), key = std::string(password->valuestring)] {
+            TaskExecutor::Schedule([name = std::string(ssid->valuestring), key = std::string(password->valuestring)] {
                 SsidManager::GetInstance().AddSsid(name, key);
                 SsidManager::GetInstance().SetDefaultSsid(name);
                 ESP_LOGW(TAG, "wifi: saved \"%s\" as preferred, reconnecting", name.c_str());
@@ -465,7 +468,7 @@ void ValetDevLinkHandle(const char* json) {
     } else if (!strcmp(cmd, "wifitx")) {
         // 仅测试版：改 Wi-Fi 发射功率上限（单位 0.25 dBm），断开让它重连
         int q = 0; Int(root, "q", &q, 0);
-        Application::GetInstance().Schedule([q] {
+        TaskExecutor::Schedule([q] {
             const esp_err_t err = esp_wifi_set_max_tx_power(int8_t(q));
             int8_t now = 0; esp_wifi_get_max_tx_power(&now);
             ESP_LOGW(TAG, "wifitx: set %d -> %s, now %d (x0.25 dBm)", q, esp_err_to_name(err), now);
@@ -473,11 +476,11 @@ void ValetDevLinkHandle(const char* json) {
         });
     } else if (!strcmp(cmd, "proxytest")) {
         // 仅测试版：用现在的代理设置跑一次设置页的「测试这个代理」，结果打到日志
-        if (xTaskCreate([](void*) {
+        if (FirmwareCreateTask([](void*) {
                 const auto result = valet::proxy::Test(valet::proxy::Get());
                 ESP_LOGW(TAG, "proxytest: ok=%d status=%d error=%d %d ms", result.ok, result.status, result.error, result.ms);
                 vTaskDelete(nullptr);
-            }, "proxy_test", 8192, nullptr, 4, nullptr) != pdPASS) error = "BUSY";
+            }, "proxy_test", 8192, nullptr, 4, nullptr, tskNO_AFFINITY, 0) != pdPASS) error = "BUSY";
     } else if (!strcmp(cmd, "wifiblind")) {
         // 仅测试版：扫 Wi-Fi 时假装看不到存过的网络（在家试「出门」）
         WifiStation::SetTestBlind(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "on")));
@@ -489,14 +492,14 @@ void ValetDevLinkHandle(const char* json) {
         // 仅测试版：不重启切换 Wi-Fi / 4G（和设置页「怎么上网」同一条路），结果打到日志
         const auto* to = cJSON_GetObjectItemCaseSensitive(root, "to");
         if (!cJSON_IsString(to)) error = "MISSING_TO";
-        else if (xTaskCreate([](void* arg) {
+        else if (FirmwareCreateTask([](void* arg) {
                      auto* dual = dynamic_cast<DualNetworkBoard*>(&Board::GetInstance());
                      const auto type = arg ? NetworkType::CELLULAR : NetworkType::WIFI;
                      const bool ok = dual && dual->SwitchToNetworkType(type);
                      ESP_LOGW(TAG, "net: switch to %s %s, heap internal %u", arg ? "4G" : "WiFi", ok ? "done" : "refused",
                               unsigned(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
                      vTaskDelete(nullptr);
-                 }, "net_switch", 6144, strcmp(to->valuestring, "4g") == 0 ? reinterpret_cast<void*>(1) : nullptr, 5, nullptr) != pdPASS)
+                 }, "net_switch", 6144, strcmp(to->valuestring, "4g") == 0 ? reinterpret_cast<void*>(1) : nullptr, 5, nullptr, tskNO_AFFINITY, 0) != pdPASS)
             error = "BUSY";
     } else if (!strcmp(cmd, "reach")) {
         // 仅测试版：不走代理，直接连几个 host:port，日志里写解析出的地址和能不能连上（查 4G 卡是否只放行部分地址）。
@@ -507,7 +510,7 @@ void ValetDevLinkHandle(const char* json) {
             auto* list = new std::vector<std::string>();
             const cJSON* item = nullptr;
             cJSON_ArrayForEach(item, hosts) if (cJSON_IsString(item)) list->push_back(item->valuestring);
-            if (xTaskCreate([](void* arg) {
+            if (FirmwareCreateTask([](void* arg) {
                     std::unique_ptr<std::vector<std::string>> targets(static_cast<std::vector<std::string>*>(arg));
                     PowerNeedHold hold(PowerNeed::OtaDownload);
                     if (!Board::GetInstance().EnsureNetworkReady(20000)) ESP_LOGW(TAG, "reach: no network");
@@ -544,7 +547,7 @@ void ValetDevLinkHandle(const char* json) {
                     }
                     ESP_LOGW(TAG, "reach: done");
                     vTaskDelete(nullptr);
-                }, "reach", 8192, list, 4, nullptr) != pdPASS) { delete list; error = "BUSY"; }
+                }, "reach", 8192, list, 4, nullptr, tskNO_AFFINITY, 0) != pdPASS) { delete list; error = "BUSY"; }
         }
     } else if (!strcmp(cmd, "sd")) {
         // 仅测试版：SD 卡状态（挂上没有、卡在不在、上次初始化的错误）；mount=true 时重试挂载
@@ -553,10 +556,8 @@ void ValetDevLinkHandle(const char* json) {
             const bool ok = sd.Mount();
             ESP_LOGW(TAG, "sd: mount retry %s", ok ? "ok" : "failed");
         }
-        bool mount_failed = false;
-        const esp_err_t err = sd.GetLastInitError(&mount_failed);
-        ESP_LOGW(TAG, "sd: mounted=%d card=%d last_init=%s mount_failed=%d io_error=%d", sd.IsMounted(), sd.HasCard(),
-                 esp_err_to_name(err), mount_failed, sd.HasIoError());
+        // 上游 2.0.84 起不再记最近一次初始化的错误码
+        ESP_LOGW(TAG, "sd: mounted=%d card=%d io_error=%d", sd.IsMounted(), sd.HasCard(), sd.HasIoError());
     } else if (!strcmp(cmd, "ask")) {
         // 仅测试版：下一次「按住说话」改发这段文字（见 ValetProtocol::SetTestQuestion）
         const auto* text = cJSON_GetObjectItemCaseSensitive(root, "text");
@@ -574,25 +575,25 @@ void ValetDevLinkHandle(const char* json) {
         // 仅测试版：只换当前助理的入口地址，保留长期凭据（凭据认设备身份，与入口无关）。
         const auto* url = cJSON_GetObjectItemCaseSensitive(root, "url");
         if (!cJSON_IsString(url) || strncmp(url->valuestring, "wss://", 6)) error = "BAD_URL";
-        else if (!Application::GetInstance().Schedule([u = std::string(url->valuestring)] {
+        else if (!TaskExecutor::Schedule([u = std::string(url->valuestring)] {
                      auto profiles = valet::LoadAssistantProfiles();
                      bool done = false;
                      for (auto& item : profiles.items)
                          if (item.id == profiles.active_id) { item.connection.url = u; done = valet::ValidProfile(item); }
                      ESP_LOGW(TAG, "assistant_url: %s", done && valet::SaveAssistantProfiles(profiles) ? "saved" : "FAILED");
-                 }, Application::TaskDomain::Storage)) error = "BUSY";
+                 }, TaskDomain::Storage)) error = "BUSY";
     } else if (!strcmp(cmd, "assistant_name")) {
         // 仅测试版：给一个助理改显示名（按旧名字找），保留地址和长期凭据。
         const auto* from = cJSON_GetObjectItemCaseSensitive(root, "from");
         const auto* to = cJSON_GetObjectItemCaseSensitive(root, "to");
         if (!cJSON_IsString(from) || !cJSON_IsString(to) || !*to->valuestring) error = "BAD_NAME";
-        else if (!Application::GetInstance().Schedule([f = std::string(from->valuestring), t = std::string(to->valuestring)] {
+        else if (!TaskExecutor::Schedule([f = std::string(from->valuestring), t = std::string(to->valuestring)] {
                      auto profiles = valet::LoadAssistantProfiles();
                      bool done = false;
                      for (auto& item : profiles.items)
                          if (item.name == f) { item.name = t; done = valet::ValidProfile(item); }
                      ESP_LOGW(TAG, "assistant_name: %s", done && valet::SaveAssistantProfiles(profiles) ? "saved" : "FAILED");
-                 }, Application::TaskDomain::Storage)) error = "BUSY";
+                 }, TaskDomain::Storage)) error = "BUSY";
     } else if (!strcmp(cmd, "udisk")) {
         // 不碰屏幕测一次 U 盘往返：0.5 s 后（先让这条回复发出去）打开 U 盘，`s` 秒后关掉。
         // U 盘开着时调试口不在线，关掉后看调试口能否自己回来。
@@ -600,7 +601,7 @@ void ValetDevLinkHandle(const char* json) {
         Int(root, "s", &s_udisk_s, 8);
         auto& disk = UsbVirtualDisk::GetInstance();
         if (disk.IsGadgetActive() || disk.IsBusy()) error = "BUSY";
-        else if (xTaskCreate([](void*) {
+        else if (FirmwareCreateTask([](void*) {
                      vTaskDelay(pdMS_TO_TICKS(500));
                      ESP_LOGW(TAG, "udisk: on for %d s", s_udisk_s);
                      UsbVirtualDisk::GetInstance().Toggle();
@@ -608,7 +609,7 @@ void ValetDevLinkHandle(const char* json) {
                      ESP_LOGW(TAG, "udisk: off");
                      UsbVirtualDisk::GetInstance().DisableIfActive();
                      vTaskDelete(nullptr);
-                 }, "udisk", 3072, nullptr, 3, nullptr) != pdPASS) error = "NO_MEMORY";
+                 }, "udisk", 3072, nullptr, 3, nullptr, tskNO_AFFINITY, 0) != pdPASS) error = "NO_MEMORY";
     } else if (!strcmp(cmd, "preview")) {
         // Draw a page that cannot be reached while the USB link is up (standby takes the
         // port down) on a throwaway screen, so it can be captured. `home` leaves it.

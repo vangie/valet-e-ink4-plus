@@ -1,0 +1,110 @@
+#pragma once
+
+#include <cstdint>
+#include "lvgl.h"
+#include "ui/common/widgets/screen_options.h"
+#include "ui/common/drawing/font/fontpack_lvgl.h"
+#include "ui/common/drawing/ui_scale.h"
+
+// 设置控件使用公共逻辑尺寸，经 UiSx/UiSy 适配板型。
+constexpr lv_coord_t kSettingsContentPad = UiSx(14);  // 内容区内边距
+constexpr lv_coord_t kSettingsSectionGap = UiSy(17);  // 不同功能分区之间的间距
+
+constexpr lv_coord_t kSettingsBrightnessButtonW = UiSx(51);
+constexpr lv_coord_t kSettingsBrightnessButtonH = UiSy(48);
+constexpr lv_coord_t kSettingsRoundButtonSize = kScreenProgressKnobSize + UiSx(4); // 略大于进度滑块的圆形操作按钮
+constexpr lv_coord_t kSettingsBrightnessSliderGap = UiSx(14);
+
+// Names the Valet pages use for the shared option sizes (now in screen_options.h).
+constexpr lv_coord_t kSettingsOptionH = kScreenOptionH;      // 可选中选项行高
+constexpr lv_coord_t kSettingsOptionGap = kScreenOptionGap;  // 选项间距
+constexpr lv_coord_t kSettingsBorderW = kScreenBorderW;      // 描边宽度
+constexpr lv_coord_t kSettingsSplitLineW = UiSx(2);          // 分区分割线宽
+
+/** @brief 可选中按钮外观：选中黑底白字 / 未选中白底黑字描边 */
+inline void SettingsStyleSelectable(lv_obj_t* btn, lv_obj_t* lbl, bool selected) {
+    ScreenStyleSelectable(btn, lbl, selected);
+}
+
+/** @brief 创建整行可选中选项 */
+inline lv_obj_t* SettingsCreateSelectableOption(lv_obj_t* parent, const char* title, lv_event_cb_t cb,
+                                                intptr_t user_data) {
+    return ScreenCreateSelectableOption(parent, title, cb, user_data);
+}
+
+/** @brief 为已有子标签的亮度按钮设置统一尺寸、边框、主题及字体样式。 */
+void SettingsStyleBrightnessButton(lv_obj_t* button);
+
+/** @brief 创建设置分区标题。 */
+void SettingsCreateSectionTitle(lv_obj_t* page, const char* text);
+
+/** @brief 创建可自动换行的设置说明。 */
+void SettingsCreateSectionHint(lv_obj_t* page, const char* text);
+
+/** @brief 创建功能分区，标题、选项与说明紧凑排列，分区间距由父页统一设置。 */
+lv_obj_t* SettingsCreateSection(lv_obj_t* page, const char* title = nullptr);
+
+/**
+ * @brief 按实际文字宽度分配左右信息，空间不足时换行，可选点击操作和右箭头
+ * @param show_arrow 为 false 时不显示箭头，并保留可动态更新的右侧状态列。
+ */
+lv_obj_t* SettingsCreateListRow(lv_obj_t* parent, const char* title, const char* value,
+                               lv_event_cb_t callback = nullptr, intptr_t data = 0, bool show_arrow = true);
+
+/** @brief 更新列表选项右侧的圆圈实心点选中标记。 */
+void SettingsSetListRowCurrent(lv_obj_t* row, bool current);
+
+/** @brief 沿指定方向按视口翻动内容；实际位置变化时返回 true。 */
+bool SettingsScrollPage(lv_obj_t* page, int direction);
+
+/** @brief 为设置内容容器配置对称留白、滚动条和按视口翻动的手势。 */
+void SettingsAttachPagedScroll(lv_obj_t* page);
+
+/** @brief 按选项数量和文字宽度创建等宽独立方块，指定列数时按该列数排列。 */
+lv_obj_t* SettingsCreateOptionGrid(lv_obj_t* parent, int count, int columns = 0);
+
+/** @brief 创建带标签的开关行，返回原生开关控件。 */
+lv_obj_t* SettingsCreateToggle(lv_obj_t* parent, const char* title, lv_event_cb_t callback);
+
+/** @brief 创建带圆角边框的列表分组，组内各行保持左右排列。 */
+lv_obj_t* SettingsCreateListGroup(lv_obj_t* page);
+
+/** @brief 创建仅含返回图标的导航按钮，位置由所属页管理。 */
+lv_obj_t* SettingsCreateBackButton(lv_obj_t* parent, lv_event_cb_t callback);
+
+// ── Valet controls, sized from sim/ (新设计 → 设置): a small field label, a
+// segmented choice in one frame, and a small note under it.
+/** @brief Small label above a control. */
+lv_obj_t* SettingsValetLabel(lv_obj_t* parent, const char* text);
+/** @brief Small explanatory text under a control; wraps. */
+lv_obj_t* SettingsValetNote(lv_obj_t* parent, const char* text);
+/** @brief One frame holding `count` choices; `columns` < `count` wraps into rows. Returns the frame. */
+lv_obj_t* SettingsValetSegments(lv_obj_t* parent, const char* const* names, int count, lv_event_cb_t cb,
+                                const intptr_t* values = nullptr, int columns = 0);
+/** @brief Mark the chosen segment (index within the frame; -1 for none). */
+void SettingsValetSelect(lv_obj_t* segments, int selected);
+/** @brief Status card: black when all is well, a dashed outline when something needs doing. Returns the card. */
+lv_obj_t* SettingsValetCard(lv_obj_t* parent, const char* title, const char* detail, bool ok = true,
+                            bool device_icon = false);
+/** @brief Change a card's two lines. Unchanged text is not redrawn (a redraw is a panel refresh). */
+void SettingsValetCardSet(lv_obj_t* card, const char* title, const char* detail);
+/** @brief A place for a status card whose kind (solid / dashed) may change while the page is open. */
+lv_obj_t* SettingsValetCardSlot(lv_obj_t* parent);
+/** @brief Show this state in the slot: the card is rebuilt only when its kind changes, and
+ *         unchanged text is not redrawn. */
+void SettingsValetCardShow(lv_obj_t* slot, const char* title, const char* detail, bool ok = true,
+                           bool device_icon = false);
+/** @brief Page header band: back chevron and title. Returns the title label; its parent is the band. */
+lv_obj_t* SettingsValetHeader(lv_obj_t* parent, const char* title, lv_event_cb_t back);
+/** @brief A ruled row: strong title, small detail under it. With a callback it is tappable and
+ *         shows a chevron. `first` adds the rule above. Returns the detail label; its parent is the row. */
+lv_obj_t* SettingsValetRow(lv_obj_t* parent, const char* title, const char* detail,
+                           lv_event_cb_t callback = nullptr, intptr_t data = 0, bool first = false);
+/** @brief A container that lays its children out two to a line; give each child SettingsValetHalf(). */
+lv_obj_t* SettingsValetPairs(lv_obj_t* parent);
+/** @brief Size a button for a SettingsValetPairs container. */
+void SettingsValetHalf(lv_obj_t* button, int height = 70);
+/** @brief Outlined (or solid) button of the design's height; width is the caller's. */
+lv_obj_t* SettingsValetButton(lv_obj_t* parent, const char* text, lv_event_cb_t cb, intptr_t data = 0, bool solid = false);
+/** @brief Vertical space between two fields. */
+void SettingsValetGap(lv_obj_t* parent, int height = 38);

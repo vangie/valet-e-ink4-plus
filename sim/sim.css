@@ -140,3 +140,35 @@ h1 { margin: 0; font-size: 32px; font-weight: 650; letter-spacing: -0.03em; }
 }
 
 .diagnostic-detail { border:1px solid currentColor; padding:12px; margin-bottom:12px; }
+
+/* 页头「输入法」按钮和输入法查看器（页面外框，不在设备屏幕里）。 */
+.top-tools { display: flex; gap: 8px; align-items: center; }
+.ime-open { border: 1px solid #c4c0b5; background: #fbfaf7; border-radius: 8px; padding: 6px 12px; font: 12px "Avenir Next", "PingFang SC", sans-serif; color: #161616; }
+.ime-open:hover { background: #dedbd2; }
+body.ime-open { overflow: hidden; }
+.ime-viewer { position: fixed; inset: 0; z-index: 50; background: rgba(40, 34, 24, 0.42); display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 24px 16px; font-family: "Avenir Next", "PingFang SC", sans-serif; }
+.ime-viewer[hidden] { display: none; }
+.ime-card { width: min(1120px, 100%); background: #ece8df; border-radius: 14px; padding: 16px 18px 18px; box-shadow: 0 18px 50px rgba(20, 16, 8, 0.3); }
+.ime-card header { display: flex; gap: 14px; align-items: baseline; }
+.ime-card header b { font-size: 18px; white-space: nowrap; }
+.ime-card header span { flex: 1; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.ime-x { border: 0; background: none; font-size: 22px; line-height: 1; padding: 0 4px; color: #5c584f; }
+.ime-tools { display: flex; gap: 14px; align-items: center; margin: 10px 0 12px; font-size: 13px; }
+.ime-tools label { display: flex; gap: 6px; align-items: center; }
+.ime-tools button { border: 1px solid #c4c0b5; background: #fbfaf7; border-radius: 8px; padding: 4px 10px; font-size: 12px; }
+.ime-body { display: grid; grid-template-columns: 1fr 250px; gap: 18px; align-items: start; }
+.ime-screens { display: flex; gap: 22px; flex-wrap: wrap; justify-content: center; }
+.ime-screen-wrap { width: 320px; }
+.ime-label { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.ime-shell { width: 320px; height: 570px; border-radius: 16px; background: #f4f2f7; box-shadow: 0 0 0 1px #cfccd2, 0 8px 22px rgba(40, 32, 18, 0.14); padding: 7px; }
+/* 屏幕按 246×438 画（真屏 684×1216 的 0.36），放大 1.3 倍看清楚。 */
+.ime-screen.panel { position: relative; left: 0; top: 0; transform: scale(1.3); transform-origin: 0 0; }
+.ime-now { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: #3d3a34; min-height: 3em; }
+.ime-states h3 { margin: 0 0 8px; font-size: 14px; }
+.ime-state-list { display: flex; flex-direction: column; gap: 6px; }
+.ime-state-list button { text-align: left; border: 1px solid #c4c0b5; background: #fbfaf7; border-radius: 8px; padding: 6px 9px; display: flex; flex-direction: column; gap: 2px; }
+.ime-state-list button b { font-size: 13px; }
+.ime-state-list button span { font-size: 11.5px; line-height: 1.4; color: var(--muted); }
+.ime-state-list button.on { background: #161616; border-color: #161616; color: #fbfaf7; }
+.ime-state-list button.on span { color: #d8d5cc; }
+@media (max-width: 980px) { .ime-body { grid-template-columns: 1fr; } }

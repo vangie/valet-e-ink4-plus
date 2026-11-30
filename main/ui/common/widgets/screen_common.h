@@ -1,0 +1,70 @@
+#pragma once
+
+#include <cstddef>
+#include <functional>
+#include "lvgl.h"
+
+struct EpdStatusBar {
+    lv_obj_t* bar = nullptr;
+    lv_obj_t* overlay = nullptr;
+    lv_obj_t* network_label = nullptr;
+    lv_obj_t* mute_label = nullptr;
+    lv_obj_t* battery_pct_label = nullptr;
+    lv_obj_t* battery_label = nullptr;
+    lv_obj_t* status_label = nullptr;
+    lv_obj_t* notification_label = nullptr;
+    lv_obj_t* low_battery_popup = nullptr;
+    lv_coord_t height = 0;
+};
+
+/** @brief 获取通用顶部状态栏高度 */
+lv_coord_t ScreenStatusBarHeight();
+
+/** @brief 创建通用状态栏 */
+EpdStatusBar ScreenCreateStatusBar(lv_obj_t* scr, bool show_rule = true);
+
+/**
+ * @brief 创建统一的顶部居中提示，由调用方管理内容和生命周期
+ * @note 须在 LVGL 线程或持有 UI 锁时调用
+ */
+lv_obj_t* ScreenCreateToast(lv_obj_t* parent, const char* text);
+
+/**
+ * @brief 在顶部状态栏下方显示黑底白字圆角提示，3 秒后自动消失
+ * @param text 提示文本，调用时复制；空指针或空字符串不显示
+ * @note 须在 LVGL 线程或持有 UI 锁时调用；连续调用替换提示并重新计时
+ */
+void ScreenShowToast(const char* text);
+
+/** @brief 应用网点背景样式；尺寸与位置由调用方布局管理，全局显示入口负责边界裁剪 */
+void ScreenApplyDotBackdrop(lv_obj_t* obj);
+
+/** @brief 应用公共弹窗卡片样式并限制可视高度；溢出时纵向滚动，padding 为卡片内边距 */
+void ScreenStyleDialogCard(lv_obj_t* card, lv_coord_t padding);
+
+/** @brief 弹出层的遮罩：铺满父对象，盖一层网点（墨水屏上看着发灰，表示下面的页面被盖住了）。
+ *         可点（点在遮罩上不会落到下面的页面）；点遮罩本身要不要关闭由调用方决定。 */
+lv_obj_t* ScreenPopupMask(lv_obj_t* parent);
+/** @brief 把已有的遮罩画成同样的网点（只画点，点之间透出下面的页面）。所有弹出层的遮罩都用它。 */
+void ScreenApplyPopupDots(lv_obj_t* obj);
+/** @brief 弹出面板顶上的黑底白字标题栏（和阅读页悬窗的标题栏同一种画法）。
+ *         `close_text` 为空就不放右边的关闭文字；`close_cb` 在点关闭时调用。返回标题栏，其第 0 个子对象是标题。 */
+lv_obj_t* ScreenPopupTitleBar(lv_obj_t* panel, const char* title, const lv_font_t* title_font, const char* close_text,
+                              const lv_font_t* close_font, lv_event_cb_t close_cb, void* user_data = nullptr);
+
+struct ScreenDialogAction {
+    const char* text; // 按钮文案
+    std::function<void()> run; // 选择后执行的操作，空表示取消
+};
+
+/** @brief 取消公共居中选项窗，不执行操作 */
+void ScreenDismissChoiceDialog();
+
+/**
+ * @brief 创建无网点遮罩的居中选项窗，按钮竖排；父对象销毁时取消回调，最多三个选项
+ * @note 在 LVGL 线程调用；接纳后接管 actions 中的回调
+ */
+lv_obj_t* ScreenShowChoiceDialog(lv_obj_t* parent, const char* title, ScreenDialogAction* actions, size_t count);
+
+/** @brief 显示删除确认窗；仅点击删除后执行回调 */
+void ScreenConfirmDelete(lv_obj_t* parent, std::function<void()> confirmed);

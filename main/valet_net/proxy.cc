@@ -1,15 +1,15 @@
 #include "proxy.h"
 
-#include "application.h"
+#include "sysmgmt/tasks/task_executor.h"
 #include "assets/lang_config.h"
-#include "board.h"
-#include "dual_network_board.h"
+#include "boards/common/board/board.h"
+#include "boards/common/board/dual_network_board.h"
 #include "http.h"
-#include "power_policy.h"
+#include "sysmgmt/power/policy/power_policy.h"
 #include "shadowsocks.h"
 #include "trojan.h"
 #include "auto_link.h"
-#include "settings.h"
+#include "infra/storage/settings.h"
 
 #include <cstdio>
 #include <cstring>
@@ -33,7 +33,7 @@ std::mutex s_mutex;
 Prefs s_prefs;
 
 const char* Text(const char* zh, const char* en) {
-    return std::strcmp(Lang::Current(), "zh-CN") == 0 ? zh : en;
+    return std::strcmp(LangCurrent(), "zh-CN") == 0 ? zh : en;
 }
 
 net_proxy::Config ToConfig(const Prefs& prefs) {
@@ -71,7 +71,10 @@ bool OnWifi() {
 
 void Init() {
     // The switches are per way of getting online: after a live switch the other one applies.
-    DualNetworkBoard::SetSwitchedHook([](NetworkType) { Apply(Get()); });
+    DualNetworkBoard::SetSwitchedHook([](NetworkType) {
+        Apply(Get());
+        PowerPolicy::GetInstance().RequestReevaluate();   // 换了网络，电源策略按新网络重新评估
+    });
     ss::Install();
     trojan::Install();
     autolink::Init();
@@ -108,7 +111,7 @@ Prefs Get() {
 
 bool Update(const Prefs& prefs) {
     // NVS is written from the storage worker: this may be called from the UI task.
-    if (!Application::GetInstance().Schedule([prefs]() {
+    if (!TaskExecutor::Schedule([prefs]() {
         Settings store(kStore, true);
         store.SetInt("wifi", prefs.on_wifi ? 1 : 0);
         store.SetInt("cell", prefs.on_cell ? 1 : 0);
@@ -122,7 +125,7 @@ bool Update(const Prefs& prefs) {
         store.SetInt("insecure", prefs.insecure ? 1 : 0);
         store.SetInt("more", static_cast<int>(prefs.more_kind));
         if (!store.Commit()) ESP_LOGE(TAG, "the proxy choice was not saved");
-    }, Application::TaskDomain::Storage)) return false;
+    }, TaskDomain::Storage)) return false;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
         s_prefs = prefs;

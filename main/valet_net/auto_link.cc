@@ -1,11 +1,12 @@
 #include "auto_link.h"
 
-#include "application.h"
-#include "board.h"
-#include "dual_network_board.h"
-#include "power_policy.h"
-#include "protocols/valet_protocol.h"
-#include "standby_screen/standby_screen.h"
+#include "sysmgmt/system_state.h"
+#include "infra/tasks/task_create.h"
+#include "boards/common/board/board.h"
+#include "boards/common/board/dual_network_board.h"
+#include "sysmgmt/power/policy/power_policy.h"
+#include "business/conversation/valet_protocol.h"
+#include "sysmgmt/power/standby_presentation.h"
 
 #include <algorithm>
 #include <atomic>
@@ -50,7 +51,7 @@ void Notify(uint32_t bit) {
 
 // 正在提问、通话或下载：这时网好好的，不去换它
 bool Busy() {
-    const auto state = Application::GetInstance().GetDeviceState();
+    const auto state = SystemState::GetInstance().Device();
     return ValetProtocol::Live() || state == kDeviceStateListening || state == kDeviceStateSpeaking ||
            PowerPolicy::GetInstance().IsHeld(PowerNeed::OtaDownload);
 }
@@ -131,7 +132,7 @@ void Task(void*) {
         }
 
         // 在 4G 上：要不要看看有没有存过的 Wi-Fi
-        if (dual->GetNetworkType() != NetworkType::CELLULAR || StandbyScreen::IsActive()) continue;
+        if (dual->GetNetworkType() != NetworkType::CELLULAR || StandbyPresentation::IsActive()) continue;
         const bool force = (bits & kForce) != 0;
         const bool probe = (bits & (kProbe | kForce)) != 0;
         if (ValetProtocol::Live()) {                  // 通话中绝不换：挂断后再看
@@ -167,7 +168,7 @@ void Init() {
     WifiStation::GetInstance().OnNoSavedNetwork([] { Notify(kMiss); });
     DualNetworkBoard::SetWakeHook([] { Notify(kProbe); });
     // 内部内存的栈：扫描会初始化 Wi-Fi 驱动，切换会写 NVS
-    if (xTaskCreate(Task, "auto_link", kStack, nullptr, 3, &s_task) != pdPASS) {
+    if (FirmwareCreateTask(Task, "auto_link", kStack, nullptr, 3, &s_task, tskNO_AFFINITY, 0) != pdPASS) {
         s_task = nullptr;
         ESP_LOGE(TAG, "task not created; automatic switching is off");
         return;

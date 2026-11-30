@@ -1,5 +1,5 @@
 #pragma once
-// 在线书库的网络层：拉一页 feed（文本）。下载书走 reader::DownloadCloudBook。
+// 在线书库的网络层：拉一页 feed（文本）。下载书走 DownloadCloudBook。
 // 走和书下载同一条路（Board 的 Http），所以代理、局域网直连都自动生效。
 #include <string>
 

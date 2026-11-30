@@ -1,5 +1,5 @@
 #include "assistant_profiles.h"
-#include "settings.h"
+#include "infra/storage/settings.h"
 #include <cassert>
 #include <iostream>
 #include <string_view>
@@ -12,7 +12,7 @@ std::string persisted;
 std::string legacy;
 bool fail_commit = false;
 }
-Settings::Settings(const std::string& ns, bool writable) : ns_(ns), read_write_(writable) {}
+Settings::Settings(const std::string&, bool writable) : read_write_(writable) {}
 Settings::~Settings() = default;
 std::string Settings::GetString(const std::string& key, const std::string& fallback) {
     return key == "assistants_v1" && persisted.empty() && !legacy.empty() ? legacy : fallback;

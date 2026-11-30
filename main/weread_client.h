@@ -10,8 +10,8 @@
 #include <vector>
 
 #include "opds_client.h"
-#include "reader/download_gate.h"
-#include "reader/reader_types.h"
+#include "infra/network/http/download_gate.h"
+#include "business/reader/reader_types.h"
 
 namespace valet::weread {
 
@@ -114,11 +114,11 @@ bool UploadProgress(const std::string& book_id,
 bool IsWeReadBook(const std::string& book_path, std::string* book_id_out = nullptr);
 
 /** @brief 探测本地书籍来源（读取 .sync 区分微信读书、自建同步书库、在线书库与本地书籍） */
-reader::BookSource DetectBookSource(const std::string& book_path);
+BookSource DetectBookSource(const std::string& book_path);
 /** @brief 书籍来源角标短名（如 "微读" / "书库"，本地返回空串） */
-const char* BookSourceRibbonText(reader::BookSource src);
+const char* BookSourceRibbonText(BookSource src);
 /** @brief 书籍来源全称（如 "微信读书" / "在线书库"，本地返回空串） */
-const char* BookSourceFullName(reader::BookSource src);
+const char* BookSourceFullName(BookSource src);
 
 /** @brief 根据本地书籍路径和 EPUB spine 下标反查对应的微信读书 chapterUid；未找到返回空串 */
 std::string ChapterUidForSpine(const std::string& book_path, int spine_index);

@@ -2,11 +2,12 @@
 #include "pairing.h"
 #include "assistant_profiles.h"
 #include "library_sources.h"
-#include "protocols/valet_protocol.h"
-#include "application.h"
-#include "power_policy.h"
-#include "board.h"
-#include "dual_network_board.h"
+#include "business/conversation/valet_protocol.h"
+#include "sysmgmt/tasks/task_executor.h"
+
+#include "sysmgmt/power/policy/power_policy.h"
+#include "boards/common/board/board.h"
+#include "boards/common/board/dual_network_board.h"
 #include "wifi_station.h"
 #include <esp_http_server.h>
 #include <esp_log.h>
@@ -132,8 +133,8 @@ void PairWhileOpen(uint32_t generation, std::string id) {
             .callback = [](void*) {
                 uint32_t generation; std::string id;
                 { std::lock_guard<std::mutex> lock(s_mutex); generation = s_pair_generation; id = s_pair_id; }
-                Application::GetInstance().Schedule([generation, id] { PairWhileOpen(generation, id); },
-                                                    Application::TaskDomain::Network);
+                TaskExecutor::Schedule([generation, id] { PairWhileOpen(generation, id); },
+                                                    TaskDomain::Network);
             },
             .arg = nullptr, .dispatch_method = ESP_TIMER_TASK, .name = "valet_pair", .skip_unhandled_events = true,
         };
@@ -188,7 +189,7 @@ esp_err_t Mutate(httpd_req_t* req) {
         s_status.saving = true;
         s_status.note = "正在保存到设备";
     }
-    if (!Application::GetInstance().Schedule([generation, action, id, profile]() {
+    if (!TaskExecutor::Schedule([generation, action, id, profile]() {
         {
             std::lock_guard<std::mutex> lock(s_mutex);
             if (!s_status.running || s_status.generation != generation || esp_timer_get_time() >= s_expires) return;
@@ -214,9 +215,9 @@ esp_err_t Mutate(httpd_req_t* req) {
                           : action == "add" ? "已保存，正在连接助理…" : "已保存到设备。";
         }
         if (saved && action == "add")
-            Application::GetInstance().Schedule([generation, id = profile.id] { PairWhileOpen(generation, id); },
-                                                Application::TaskDomain::Network);
-    }, Application::TaskDomain::Storage)) {
+            TaskExecutor::Schedule([generation, id = profile.id] { PairWhileOpen(generation, id); },
+                                                TaskDomain::Network);
+    }, TaskDomain::Storage)) {
         std::lock_guard<std::mutex> lock(s_mutex);
         s_status.saving = false;
         s_status.note = "设备繁忙，请重试";
@@ -417,9 +418,9 @@ void CloseSetupSession() {
         s_status.running = false; s_status.saving = false; s_access.clear();
         generation = ++s_status.generation;
     }
-    Application::GetInstance().Schedule([generation] {
+    TaskExecutor::Schedule([generation] {
         { std::lock_guard<std::mutex> lock(s_mutex); if (generation != s_status.generation) return; }
         StopSetupServer();
-    }, Application::TaskDomain::Network);
+    }, TaskDomain::Network);
 }
 }

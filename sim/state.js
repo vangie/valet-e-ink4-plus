@@ -31,7 +31,7 @@ const liveNoBook = ["没带书。你想聊三国里的哪一段？", "可以先�
 const PROVIDERS = { baiwen: "百问", xiaozhi: "小智", yunxin: "网易", agent: "自建" };
 
 const state = {
-  design: "v2", // "v2" 新设计（随行）| "classic" 原始设计（官方 2.0.80）
+  design: "v2", // "v2" 新设计（随行）| "classic" 原始设计（官方 2.0.85）
   screen: "home",
   vcomRead: false,
   vcom: 1200,
@@ -47,7 +47,7 @@ const state = {
   homePage: 0,
   // 设置页：list = 分类列表，其他值 = 具体分类 ID
   settingsScreen: "list",
-  settingsTab: "net",
+  settingsTab: "home", // 原始设计：home = 分组首页，其他值 = 那一项
   settingsPage: 0,
   todos: [
     { text: "买宣纸", done: false },
@@ -172,6 +172,16 @@ const state = {
   off: false,
   booting: false,
   bootTo: "home",
+  // 官方 2.0.83–2.0.85 新增的设置，两个页签共用（新设计以后按固件位置放入口）。
+  standbyOff: 1800,      // 待机自动关机：1800 / 3600 / 10800 / 86400 秒，默认 30 分钟（BOARD_STANDBY_OFF_SECONDS）
+  keyBindings: null,     // 按键自定义：null = 出厂默认，否则 { key: [短按位掩码, 长按位掩码] }（upstream.js 的 KEY_DEFAULTS）
+  gestures: true,        // 手势识别：左右滑动翻页及返回，默认开
+  systemFont: "",        // 系统字体：SD 卡 fonts_ttf 里的文件名，空 = 默认字体
+  textAlign: "justify",  // 文字排版 → 对齐方式：left 左对齐 | justify 两端对齐（默认）
+  inlineImages: true,    // 文字排版 → 页内插图，关闭后居中显示「[插图]」
+  footerMask: 3,         // 底栏信息：bit0 章节名、bit1 进度、bit2 电量、bit3 时间（BOARD_READER_FOOTER_MASK_DEFAULT）
+  footerLayout: "bottom", // 信息布局：bottom 全部底部 | split 上下分栏
+  imeDict: true,         // SD 卡 fonts_ime/zh-CN/pinyin-dictionary.bin 在不在（原始设计的拼音候选全靠它）
 };
 
 const panel = document.querySelector("#panel");

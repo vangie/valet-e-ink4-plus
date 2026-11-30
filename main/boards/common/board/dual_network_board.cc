@@ -1,13 +1,14 @@
-#include "assets/lang_cellular.h"
-#include "dual_network_board.h"
-#include "nt26_board.h"
-#include "wifi_board.h"
-#include "application.h"
-#include "display.h"
-#include "assets/lang_config.h"
-#include "settings.h"
+#include <new>
 #include "sdkconfig.h"
-#include "power_policy.h"
+#include "sysmgmt/system_control.h"
+#include "dual_network_board.h"
+#include "assets/lang_cellular.h"
+#include "assets/lang_config.h"
+#include "infra/storage/settings.h"
+#include "nt26_board.h"
+#include "ui/common/drawing/display.h"
+#include "wifi_board.h"
+#include "infra/tasks/task_create.h"
 #include <algorithm>
 #include <esp_log.h>
 #include <esp_timer.h>
@@ -16,7 +17,7 @@
 #include <freertos/task.h>
 #include <wifi_station.h>
 
-static const char *TAG = "DualNetworkBoard";
+static const char* TAG = "DualNetworkBoard";
 
 namespace {
 std::atomic<DualNetworkBoard::SwitchedHook> s_switched_hook{nullptr};
@@ -39,7 +40,7 @@ cellular_ri_pin_(cellular_ri_pin) {
     const NetworkType type = LoadNetworkTypeFromSettings(default_net_type);
     network_type_.store(type);
     {
-        #if CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL
+        #if CONFIG_PRODUCT_GLOBAL
         network_mode_.store(NetworkMode::WIFI);
         #else
         Settings settings("network", false);
@@ -52,11 +53,11 @@ cellular_ri_pin_(cellular_ri_pin) {
 }
 
 NetworkType DualNetworkBoard::LoadNetworkTypeFromSettings(int32_t default_net_type) {
-    #if CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL
+    #if CONFIG_PRODUCT_GLOBAL
     (void)default_net_type;
     return NetworkType::WIFI;
     #else
-    Settings settings("network", true);
+    Settings settings("network");
     // default_net_type: 1=4G, 0=WiFi；NVS 无记录时用该默认值
     const int fallback = (default_net_type == 0) ? 0 : 1;
     int network_type = settings.GetInt("type", fallback);
@@ -64,10 +65,13 @@ NetworkType DualNetworkBoard::LoadNetworkTypeFromSettings(int32_t default_net_ty
     #endif
 }
 
-void DualNetworkBoard::SaveNetworkTypeToSettings(NetworkType type) {
+bool DualNetworkBoard::SaveNetworkTypeToSettings(NetworkType type) try {
     Settings settings("network", true);
     int network_type = (type == NetworkType::CELLULAR) ? 1 : 0;
-    settings.SetInt("type", network_type);
+    return settings.SetInt("type", network_type) && settings.Commit();
+} catch (const std::bad_alloc&) {
+    ESP_LOGE(TAG, "operation=save_network_type result=no_memory");
+    return false;
 }
 
 Board& DualNetworkBoard::BoardFor(NetworkType type) {
@@ -93,7 +97,7 @@ void DualNetworkBoard::SetSwitchedHook(SwitchedHook hook) { s_switched_hook.stor
 void DualNetworkBoard::SetWakeHook(WakeHook hook) { s_wake_hook.store(hook); }
 
 bool DualNetworkBoard::SetNetworkMode(NetworkMode mode) {
-    #if CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL
+    #if CONFIG_PRODUCT_GLOBAL
     if (mode != NetworkMode::WIFI) return false;
     #endif
     {
@@ -112,7 +116,7 @@ bool DualNetworkBoard::SetNetworkMode(NetworkMode mode) {
 }
 
 bool DualNetworkBoard::SwitchToNetworkType(NetworkType type) {
-    #if CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL
+    #if CONFIG_PRODUCT_GLOBAL
     if (type != NetworkType::WIFI) {
         return false;
     }
@@ -146,21 +150,21 @@ bool DualNetworkBoard::SwitchToNetworkType(NetworkType type) {
     SaveNetworkTypeToSettings(type);
     ESP_LOGI(TAG, "switched to %s in %d ms (no restart)", type == NetworkType::CELLULAR ? "4G" : "WiFi",
              static_cast<int>((esp_timer_get_time() - t0) / 1000));
+    // 钩子（valet_net/proxy.cc 注册）重设代理并让电源策略重新评估；板级不直接依赖 sysmgmt。
     if (const auto hook = s_switched_hook.load()) hook(type);
-    PowerPolicy::GetInstance().RequestReevaluate();
     if (auto* display = GetDisplay()) display->UpdateStatusBar(true);
     // 新网络在后台连上，下一次用网不必等注册（4G 约 10–15 秒）
-    if (xTaskCreate([](void* arg) {
+    if (FirmwareCreateTask([](void* arg) {
             static_cast<DualNetworkBoard*>(arg)->Active().StartNetwork();
             vTaskDelete(nullptr);
-        }, "net_start", kStartStack, this, 4, nullptr) != pdPASS) {
+        }, "net_start", kStartStack, this, 4, nullptr, tskNO_AFFINITY, 0) != pdPASS) {
         ESP_LOGW(TAG, "background network start not created; it starts on first use");
     }
     return true;
 }
 
 std::string DualNetworkBoard::GetBoardType() {
-    return Active().GetBoardType();
+    return BOARD_TYPE;
 }
 
 void DualNetworkBoard::StartNetwork() {
@@ -203,8 +207,8 @@ NetworkInterface* DualNetworkBoard::GetNetwork() {
     return Active().GetNetwork();
 }
 
-const char* DualNetworkBoard::GetNetworkStateIcon() {
-    return Active().GetNetworkStateIcon();
+NetworkStatus DualNetworkBoard::GetNetworkStatus() {
+    return Active().GetNetworkStatus();
 }
 
 void DualNetworkBoard::SetPowerSaveMode(bool enabled) {
