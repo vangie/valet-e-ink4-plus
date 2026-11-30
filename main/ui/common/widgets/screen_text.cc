@@ -121,3 +121,31 @@ std::string ScreenLayoutTitleTwoLines(const char* text, const lv_font_t* font, l
     line2.append(kEllipsis);
     return line1 + "\n" + line2;
 }
+
+int32_t ScreenTextInkCentreOffset(const lv_font_t* font, const char* text) {
+    if (font == nullptr || text == nullptr) return 0;
+    const int32_t line_h = lv_font_get_line_height(font);
+    int32_t top = line_h, bottom = 0;
+    const auto* bytes = reinterpret_cast<const uint8_t*>(text);
+    size_t remaining = std::strlen(text);
+    while (remaining > 0) {
+        uint32_t cp = 0;
+        const size_t consumed = Utf8Next(bytes, remaining, &cp);
+        if (consumed == 0) break;
+        bytes += consumed;
+        remaining -= consumed;
+        lv_font_glyph_dsc_t g{};
+        if (!lv_font_get_glyph_dsc(font, &g, cp, 0) || g.box_h == 0) continue;
+        const int32_t glyph_bottom = line_h - font->base_line - g.ofs_y;   // 字形下沿（行框内，从上往下）
+        top = std::min(top, glyph_bottom - int32_t(g.box_h));
+        bottom = std::max(bottom, glyph_bottom);
+    }
+    if (bottom <= top) return 0;
+    const int32_t twice = line_h - top - bottom;   // 要挪的距离 ×2，四舍五入
+    return twice >= 0 ? (twice + 1) / 2 : -((1 - twice) / 2);
+}
+
+void ScreenLabelCentreInk(lv_obj_t* label) {
+    lv_obj_set_style_translate_y(label, ScreenTextInkCentreOffset(lv_obj_get_style_text_font(label, LV_PART_MAIN),
+                                                                  lv_label_get_text(label)), 0);
+}

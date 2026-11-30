@@ -11,6 +11,7 @@
 #include "sysmgmt/tasks/task_executor.h"
 #include "business/conversation/conversation_presentation.h"
 #include "ui/home/pixel/home_pixel.h"
+#include "ui/home/valet_page.h"
 #include "assets/lang_config.h"
 #include "boards/common/storage/SdCardManager.hpp"
 #include "business/app_store/app_store.h"
@@ -419,6 +420,7 @@ bool HomePageRepeatStep(int page_delta) {
     // 长按调度传入阅读器的十页步长，首页只取方向逐页循环。
     const int next = (Home_page + (page_delta > 0 ? 1 : pages - 1)) % pages;
     Home_page = next;
+    g_valet_home_page = next;
     ScreenNavigateTo(HomeScreen::Create);
     return true;
 }
@@ -681,6 +683,7 @@ lv_obj_t* HomeScreen::Create() {
     if (Home_page >= pages || Home_page < 0) {
         Home_page = 0;
     }
+    g_valet_home_page = Home_page;   // 从这一屏出去的页，页脚写「‹ 今天」还是「‹ 全部应用」
     ESP_LOGI(TAG, "layout apps=%d pages=%d per_page=%d style=%d slash=%d", kTotalApps, pages, kAppsPerPage, card_style,
              Home_slash_layout ? 1 : 0);
 

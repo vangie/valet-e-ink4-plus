@@ -3,6 +3,9 @@
 #include <cstring>
 #include <esp_timer.h>
 #include <lvgl.h>
+#include "ui/common/widgets/screen_text.h"
+#include "ui/home/valet_page.h"
+#include "ui/apps/book/book_screen.h"
 #include "src/misc/cache/instance/lv_image_cache.h"
 #include "ui/common/widgets/storage_error_text.h"
 #include "ui/apps/book/shelf/book_bookshelf.h"
@@ -42,8 +45,9 @@
 
 constexpr lv_coord_t kGalleryPageEdge = 4;  // 右侧与下侧书页层叠边宽（2px 白 + 2px 黑）
 
+// 封面网格贴着内容区左边（多选圆圈在封面右上角，不需要左边留位）
 static lv_coord_t ShelfSideInset() {
-    return kShelfCoverCheckSize / 2;
+    return 0;
 }
 
 static lv_coord_t ShelfColumnGap() {
@@ -124,6 +128,7 @@ lv_obj_t* CreateBookshelfScreen() {
                 s.shelf.list_scr = nullptr;
                 s.shelf.list_body = nullptr;
                 s.shelf.list_footer = nullptr;
+                s.shelf.page_foot = nullptr;
                 s.shelf.multi_bar = nullptr;
                 s.shelf.shelf_title_lbl = nullptr;
                 s.shelf.shelf_view_cover_btn = nullptr;
@@ -158,7 +163,7 @@ lv_obj_t* CreateBookshelfScreen() {
     st.shelf.shelf_view_cover_btn = nullptr;
     st.shelf.shelf_view_list_btn = nullptr;
 
-    const lv_coord_t body_h = LV_VER_RES - status.height - kFooterH;
+    const lv_coord_t body_h = LV_VER_RES - status.height - kValetPageFootH;
     if (st.shelf.list_page < 0) {
         st.shelf.list_page = 0;
     }
@@ -168,7 +173,8 @@ lv_obj_t* CreateBookshelfScreen() {
     lv_obj_set_size(body, LV_HOR_RES, body_h);
     lv_obj_align(body, LV_ALIGN_TOP_MID, 0, status.height);
     lv_obj_set_style_bg_opa(body, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_pad_all(body, kListPad, 0);
+    lv_obj_set_style_pad_ver(body, kListPad, 0);
+    lv_obj_set_style_pad_hor(body, kShelfSide, 0);
     lv_obj_set_flex_flow(body, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(body, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_row(body, kShelfHeaderGap, 0);
@@ -178,7 +184,7 @@ lv_obj_t* CreateBookshelfScreen() {
     // 标题行：左「我的书架」/当前文件夹，右封面|列表切换
     lv_obj_t* header = lv_obj_create(body);
     lv_obj_remove_style_all(header);
-    lv_obj_set_size(header, Book_ContentWidth(), kShelfHeaderH);
+    lv_obj_set_size(header, ShelfContentWidth(), kShelfHeaderH);
     lv_obj_set_style_bg_opa(header, LV_OPA_TRANSP, 0);
     lv_obj_set_flex_flow(header, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(header, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -205,13 +211,16 @@ lv_obj_t* CreateBookshelfScreen() {
             lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
             const int size = a.x2 - a.x1 + 1;
             const int w = 2;
-            const intptr_t kind = reinterpret_cast<intptr_t>(lv_event_get_user_data(e));
+            const intptr_t data = reinterpret_cast<intptr_t>(lv_event_get_user_data(e));
+            const intptr_t kind = data & 1;
+            const lv_color_t ink = (data & 2) ? UiColorBackground() : UiColorForeground();
+            const lv_color_t paper = (data & 2) ? UiColorForeground() : UiColorBackground();
             auto X = [&](int tenths) { return a.x1 + tenths * size / 240; };
             auto Y = [&](int tenths) { return a.y1 + tenths * size / 240; };
             auto L = [&](int x1, int y1, int x2, int y2) {
                 lv_draw_line_dsc_t ld;
                 lv_draw_line_dsc_init(&ld);
-                ld.color = UiColorForeground();
+                ld.color = ink;
                 ld.width = w;
                 ld.opa = LV_OPA_COVER;
                 ld.round_start = ld.round_end = 1;
@@ -223,9 +232,9 @@ lv_obj_t* CreateBookshelfScreen() {
                 if (fill_white) {
                     lv_draw_rect_dsc_t rd;
                     lv_draw_rect_dsc_init(&rd);
-                    rd.bg_color = UiColorBackground();
+                    rd.bg_color = paper;
                     rd.bg_opa = LV_OPA_COVER;
-                    rd.border_color = UiColorForeground();
+                    rd.border_color = ink;
                     rd.border_width = w;
                     rd.border_opa = LV_OPA_COVER;
                     rd.radius = LV_RADIUS_CIRCLE;
@@ -236,7 +245,7 @@ lv_obj_t* CreateBookshelfScreen() {
                 } else {
                     lv_draw_arc_dsc_t arc;
                     lv_draw_arc_dsc_init(&arc);
-                    arc.color = UiColorForeground();
+                    arc.color = ink;
                     arc.width = w;
                     arc.opa = LV_OPA_COVER;
                     arc.center = {static_cast<lv_value_precise_t>(X(cx)), static_cast<lv_value_precise_t>(Y(cy))};
@@ -258,18 +267,44 @@ lv_obj_t* CreateBookshelfScreen() {
                 Circle(150, 168, 24, true);
             }
         };
-        auto make_head_btn = [&](const char* text, intptr_t icon_kind, lv_event_cb_t cb, bool mr) {
-            lv_obj_t* btn = lv_obj_create(header);
+        // 「搜书 / 设定」：一个外框里的一对，左黑右白，中间斜切一道（同提问页「这一页 / 随口问」；用户 2026-12-01）
+        lv_obj_t* pair = lv_obj_create(header);
+        lv_obj_remove_style_all(pair);
+        lv_obj_set_size(pair, LV_SIZE_CONTENT, kShelfViewToggleH);
+        lv_obj_set_flex_flow(pair, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(pair, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_border_width(pair, 2, 0);
+        lv_obj_set_style_border_color(pair, UiColorForeground(), 0);
+        Book_DisableScroll(pair);
+        lv_obj_clear_flag(pair, LV_OBJ_FLAG_CLICKABLE);
+        // 左半黑块：右边沿斜切（底边比顶边短 kCut）
+        lv_obj_add_event_cb(pair, [](lv_event_t* e) {
+            auto* obj = static_cast<lv_obj_t*>(lv_event_get_target(e));
+            auto* left = lv_obj_get_child(obj, 0);
+            if (!left) return;
+            lv_area_t a, l;
+            lv_obj_get_coords(obj, &a);
+            lv_obj_get_coords(left, &l);
+            constexpr int kCut = 12;
+            lv_draw_triangle_dsc_t fill;
+            lv_draw_triangle_dsc_init(&fill);
+            fill.color = UiColorForeground();
+            fill.opa = LV_OPA_COVER;
+            const lv_value_precise_t x0 = a.x1, y0 = a.y1, y1 = a.y2, xt = l.x2 + kCut / 2, xb = l.x2 - kCut / 2;
+            fill.p[0] = {x0, y0}; fill.p[1] = {xt, y0}; fill.p[2] = {xb, y1};
+            lv_draw_triangle(lv_event_get_layer(e), &fill);
+            fill.p[1] = {xb, y1}; fill.p[2] = {x0, y1};
+            lv_draw_triangle(lv_event_get_layer(e), &fill);
+        }, LV_EVENT_DRAW_MAIN, nullptr);
+        auto make_head_btn = [&](const char* text, intptr_t icon_kind, lv_event_cb_t cb, bool dark) {
+            lv_obj_t* btn = lv_obj_create(pair);
             lv_obj_remove_style_all(btn);
-            lv_obj_set_size(btn, LV_SIZE_CONTENT, kShelfViewToggleH);
-            lv_obj_set_style_pad_hor(btn, UiSx(10), 0);
+            lv_obj_set_size(btn, LV_SIZE_CONTENT, lv_pct(100));
+            lv_obj_set_style_pad_left(btn, dark ? UiSx(10) : UiSx(14), 0);
+            lv_obj_set_style_pad_right(btn, dark ? UiSx(14) : UiSx(10), 0);
             lv_obj_set_style_pad_column(btn, UiSx(5), 0);
             lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
             lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-            if (mr) lv_obj_set_style_margin_right(btn, UiSx(8), 0);
-            lv_obj_set_style_border_width(btn, 2, 0);
-            lv_obj_set_style_border_color(btn, UiColorForeground(), 0);
-            lv_obj_set_style_radius(btn, 4, 0);
             Book_DisableScroll(btn);
             lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
             HapticAttachClick(btn);
@@ -279,12 +314,13 @@ lv_obj_t* CreateBookshelfScreen() {
             lv_obj_set_size(ic_obj, UiSx(19), UiSx(19));
             Book_DisableScroll(ic_obj);
             lv_obj_clear_flag(ic_obj, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_add_event_cb(ic_obj, draw_head_icon, LV_EVENT_DRAW_MAIN, reinterpret_cast<void*>(icon_kind));
+            lv_obj_add_event_cb(ic_obj, draw_head_icon, LV_EVENT_DRAW_MAIN, reinterpret_cast<void*>(icon_kind | (dark ? 2 : 0)));
             lv_obj_t* lbl = lv_label_create(btn);
             lv_label_set_text(lbl, text);
             lv_obj_set_style_text_font(lbl, Book_ItemFont(), 0);
-            lv_obj_set_style_text_color(lbl, UiColorForeground(), 0);
+            lv_obj_set_style_text_color(lbl, dark ? UiColorBackground() : UiColorForeground(), 0);
             lv_obj_clear_flag(lbl, LV_OBJ_FLAG_CLICKABLE);
+            ScreenLabelCentreInk(lbl);
             return btn;
         };
         const bool zh = std::strcmp(LangCurrent(), "zh-CN") == 0;
@@ -295,7 +331,8 @@ lv_obj_t* CreateBookshelfScreen() {
 
     lv_obj_t* list_body = lv_obj_create(body);
     lv_obj_remove_style_all(list_body);
-    lv_obj_set_width(list_body, Book_ContentWidth());
+    lv_obj_set_width(list_body, ShelfContentWidth());
+    lv_obj_add_flag(list_body, LV_OBJ_FLAG_OVERFLOW_VISIBLE);   // 最右一列的多选圆圈伸进右边距
     lv_obj_set_flex_grow(list_body, 1);
     lv_obj_set_flex_flow(list_body, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(list_body, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
@@ -304,24 +341,20 @@ lv_obj_t* CreateBookshelfScreen() {
     Book_DisableScroll(list_body);
     st.shelf.list_body = list_body;
 
-    // 底栏槽：页码与多选共用，不改书籍区高度
+    // 底栏：统一页脚（左边页码，右边「‹ 上一层」）；多选时多选栏盖在上面
     lv_obj_t* foot = lv_obj_create(scr);
     lv_obj_remove_style_all(foot);
-    lv_obj_set_size(foot, LV_HOR_RES, kFooterH);
+    lv_obj_set_size(foot, LV_HOR_RES, kValetPageFootH);
     lv_obj_align(foot, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_set_style_bg_opa(foot, LV_OPA_TRANSP, 0);
     Book_DisableScroll(foot);
     lv_obj_clear_flag(foot, LV_OBJ_FLAG_CLICKABLE);
-
-    lv_obj_t* page_lbl = lv_label_create(foot);
-    lv_obj_set_width(page_lbl, LV_HOR_RES - 16);
-    lv_obj_set_style_text_align(page_lbl, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_font(page_lbl, Book_ItemFont(), 0);
-    lv_obj_set_style_text_color(page_lbl, UiColorForeground(), 0);
-    lv_label_set_text(page_lbl, "1/1");
-    lv_obj_align(page_lbl, LV_ALIGN_CENTER, 0, 0);
-    Book_DisableScroll(page_lbl);
+    lv_obj_t* page_lbl = ValetPageFootCreate(foot, "1/1", ValetBackName(), [](lv_event_t*) {
+        // 和盖板返回键同一条路（不翻页）：子文件夹先退一层，书架最上层回打开书架的地方
+        BookScreen::OnVkKey("vk_home");
+    });
     st.shelf.list_footer = page_lbl;
+    st.shelf.page_foot = lv_obj_get_parent(page_lbl);
 
     st.shelf.multi_bar = lv_obj_create(foot);
     lv_obj_remove_style_all(st.shelf.multi_bar);
@@ -478,7 +511,7 @@ void RenderBookshelfPage() {
         return;
     }
 
-    const lv_coord_t content_w = Book_ContentWidth();
+    const lv_coord_t content_w = ShelfContentWidth();
     const lv_coord_t cell_w = ShelfBookWidth();
     const lv_coord_t cover_h = st.shelf.shelf_cover_h > 0 ? st.shelf.shelf_cover_h : (cell_w * 4 / 3);
 
@@ -489,6 +522,7 @@ void RenderBookshelfPage() {
         auto* row = lv_obj_create(st.shelf.list_body);
         lv_obj_remove_style_all(row);
         lv_obj_set_size(row, content_w, cover_h + title_block_h + UiSy(6) + kShelfCoverCheckSize / 2);
+        lv_obj_add_flag(row, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
         Book_DisableScroll(row);
         lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
         for (int col = 0; col < kShelfCols && row_start + col < end; ++col) {
@@ -502,7 +536,9 @@ void RenderBookshelfPage() {
             const lv_coord_t circle_inset = kShelfCoverCheckSize / 2;
             lv_obj_set_size(cell, cell_w + circle_inset + kGalleryPageEdge,
                             cover_h + title_block_h + UiSy(6) + circle_inset);
-            lv_obj_set_pos(cell, ShelfSideInset() + col * (cell_w + ShelfColumnGap()), 0);
+            // 第一列贴左边线、最后一列（连书页层叠边）贴右边线，整除余下的像素摊进列间距
+            const lv_coord_t span = content_w - cell_w - kGalleryPageEdge;
+            lv_obj_set_pos(cell, col * span / (kShelfCols - 1), 0);
             auto* cover = lv_obj_get_child(cell, 0);
             lv_obj_set_pos(cover, 0, circle_inset);
             auto* title = lv_obj_get_child(cell, 1);
@@ -521,5 +557,7 @@ void RenderBookshelfPage() {
 }
 
 lv_coord_t ShelfBookWidth() {
-    return (Book_ContentWidth() - 2 * ShelfSideInset() - ShelfColumnGap() * (kShelfCols - 1)) / kShelfCols;
+    // 最右一本的书页层叠边（kGalleryPageEdge）正好落在内容区右边线上
+    return (ShelfContentWidth() - 2 * ShelfSideInset() - ShelfColumnGap() * (kShelfCols - 1) - kGalleryPageEdge) /
+           kShelfCols;
 }

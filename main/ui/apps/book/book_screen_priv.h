@@ -71,10 +71,13 @@ struct BookUiState {
 
         enum class NavRoot : uint8_t { kHome = 0, kShelf };
         NavRoot back_root = NavRoot::kHome;
+        // 书架从哪进来的：全部应用（返回回到全部应用）还是阅读首页的「书架」（返回回阅读首页）
+        bool shelf_from_launcher = false;
 
         lv_obj_t* list_scr = nullptr;
         lv_obj_t* list_body = nullptr;
         lv_obj_t* list_footer = nullptr;  // 页码；多选时靠右下
+        lv_obj_t* page_foot = nullptr;    // 书架统一页脚（页码 + 「‹ 上一层」）；多选时藏起来
         lv_obj_t* multi_bar = nullptr;    // 取消 / 全选 / 移除
         bool shelf_multi = false;
         bool delete_stopping = false;              // UI 已请求停止当前批次

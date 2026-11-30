@@ -293,6 +293,7 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("serve"); p.add_argument("--port")
     sub.add_parser("info"); sub.add_parser("status"); sub.add_parser("stop")
+    p = sub.add_parser("vk", help="touch key under the screen: home (back), prev, next"); p.add_argument("name", choices=["home", "prev", "next"])
     sub.add_parser("mem", help="internal RAM + every task stack (size, internal or PSRAM, least free)")
     sub.add_parser("release"); sub.add_parser("attach"); sub.add_parser("home"); sub.add_parser("settle")
     p = sub.add_parser("preview"); p.add_argument("name", choices=["standby"])
@@ -375,6 +376,8 @@ def main():
             request.update(x2=args.x2, y2=args.y2, hold=hold)
         dev(request)
         time.sleep((args.ms + hold) / 1000 + 0.05)
+    elif args.command == "vk":
+        dev({"cmd": "vk", "name": args.name})
     elif args.command == "key":
         dev({"cmd": "key", "name": args.name, "ms": args.ms})
         time.sleep(args.ms / 1000 + 0.05)

@@ -445,6 +445,14 @@ void ValetDevLinkHandle(const char* json) {
             Int(root, "hold", &hold, 0);
             error = StartGesture(x1, y1, x2, y2, ms, hold);
         }
+    } else if (!strcmp(cmd, "vk")) {
+        // 盖板触摸键（屏幕下方 返回 / 上一页 / 下一页）：按一下再抬起，和手指点一样走 VkKey_PostTouch
+        const auto* name = cJSON_GetObjectItemCaseSensitive(root, "name");
+        static const char* const kVk[] = {"vk_home", "vk_prev", "vk_next"};
+        const char* key = nullptr;
+        if (cJSON_IsString(name)) for (const char* k : kVk) if (!strcmp(name->valuestring, k + 3)) key = k;
+        if (!key) error = "BAD_KEY";
+        else { VkKey_PostTouch(VkTouchPhase::kDown, key); VkKey_PostTouch(VkTouchPhase::kUp, key); }
     } else if (!strcmp(cmd, "key")) {
         const auto* name = cJSON_GetObjectItemCaseSensitive(root, "name");
         Int(root, "ms", &ms, 100);

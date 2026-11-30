@@ -1,3 +1,5 @@
+#include "ui/home/home_valet_font.h"
+#include "ui/common/widgets/screen_text.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -1140,10 +1142,8 @@ lv_obj_t* BuildAssistant(lv_obj_t* host, lv_coord_t top) {
         header_h += kPanelHeadH;
     } else {
         // Back, what this page is, who answers; "新对话" on the right while there is a conversation.
+        // 统一页头（同「全部应用」）：没有横线，标题 40 px；提问页没有页脚，返回箭头留在标题前（用户 2026-12-01）
         auto* head = ValetBox(scr, 0, header_h, LV_HOR_RES, kValetHeadH);
-        lv_obj_set_style_border_width(head, 3, 0);
-        lv_obj_set_style_border_side(head, LV_BORDER_SIDE_BOTTOM, 0);
-        lv_obj_set_style_border_color(head, UiColorForeground(), 0);
         lv_obj_set_style_bg_color(head, UiColorBackground(), 0);
         lv_obj_set_style_bg_opa(head, LV_OPA_COVER, 0);
         auto* back = ValetBox(head, 0, 0, 96, 90);
@@ -1153,8 +1153,10 @@ lv_obj_t* BuildAssistant(lv_obj_t* host, lv_coord_t top) {
         lv_obj_align(ValetIconBox(back, kIconBack, 44), LV_ALIGN_LEFT_MID, 28, 0);
         auto* title = lv_label_create(head);
         lv_label_set_text(title, live_now ? ValetText("通话", "Call") : ValetText("提问", "Ask"));
-        lv_obj_set_style_text_font(title, ValetStrong(), 0);
+        const lv_font_t* title_font = ScreenFontHasText(&kValetTitleFont, lv_label_get_text(title)) ? &kValetTitleFont : ValetStrong();
+        lv_obj_set_style_text_font(title, title_font, 0);
         lv_obj_align(title, LV_ALIGN_LEFT_MID, 96, 0);
+        ScreenLabelCentreInk(title);
         lv_obj_update_layout(title);
         std::string who = AssistantScreen::DisplayName();
         if (custom) {

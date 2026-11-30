@@ -43,6 +43,9 @@ void ScreenNavigateTo(lv_obj_t* (*create)(), lv_obj_t* (*return_to)() = nullptr)
 /** @brief 返回上一屏 */
 void ScreenNavigateBack();
 
+/** @brief 按返回会回到哪一屏（VkKey 屏名；栈空是 "home"，不知道是 ""）：页脚写「‹ 上一层的名字」用。 */
+const char* ScreenBackScreen();
+
 /** @brief 标记当前是否为首页 */
 void ScreenSetIsHome(bool is_home);
 

@@ -548,8 +548,9 @@ function v2Shelf() {
     : state.shelfView === "list"
       ? renderShelfList(all)
       : renderShelfGrid(all, "gallery");
-  const rightAct = `<div class="v-lhead-acts">${searchBtn}${libBtn}</div>`;
-  return `${bar()}<main class="v-page" style="position:relative">${v2Head(L("我的书架", "My Shelf"), count, rightAct)}<div class="v-pane v-lib">${body}</div>${renderSearchKbOverlay()}</main>`;
+  // 搜书、设定：一个框里的一对，中间一道斜切，左黑右白（用户 2026-12-01）
+  const rightAct = `<div class="v-lhead-acts v-lpair">${searchBtn}${libBtn}</div>`;
+  return `${bar()}<main class="v-page" style="position:relative">${v2Head(L("我的书架", "My Shelf"), count, rightAct)}<div class="v-pane v-lib">${body}</div>${v2Foot("1 / 1")}${renderSearchKbOverlay()}</main>`;
 }
 
 // ── 书库浏览页（对应固件 kScreenOpds）──────────────────────────────────────

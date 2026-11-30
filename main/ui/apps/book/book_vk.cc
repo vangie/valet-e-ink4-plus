@@ -5,6 +5,7 @@
 #include <lvgl.h>
 #include "business/conversation/conversation_presentation.h"
 #include "ui/apps/book/book_vk.h"
+#include "ui/common/runtime/screen_common_nav.h"
 #include "boards/common/storage/sd_access.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "ui/common/drawing/display_orient.h"
@@ -100,6 +101,16 @@ bool BookScreen::OnBootLongPress() {
     if (AssistantScreen::PanelBootLongPress()) return true;   // 悬窗里按住说话
     RequestOpenAssistantFromBook();
     return true;
+}
+
+// 书架最上层按返回：回到打开书架的地方。从全部应用进来的走系统返回（首页保留在全部应用那一页），
+// 从阅读首页进来的回阅读首页。
+static void LeaveShelf() {
+    if (Book_State().shelf.shelf_from_launcher) {
+        ScreenNavigateBack();
+    } else {
+        BookLvAsync(BackToReadingHomeAsync);
+    }
 }
 
 bool BookScreen::OnVkKeyLongPress(const char* key_name) {
@@ -311,7 +322,7 @@ bool BookScreen::OnVkKey(const char* key_name) {
                 st.shelf.list_page = 0;
                 BookLvAsync(ShelfReloadAndRenderAsync);
             } else {
-                BookLvAsync(BackToReadingHomeAsync);
+                LeaveShelf();
             }
             return true;
         }
@@ -328,7 +339,7 @@ bool BookScreen::OnVkKey(const char* key_name) {
                 BookLvAsync(ShelfReloadAndRenderAsync);
                 return true;
             }
-            BookLvAsync(BackToReadingHomeAsync);
+            LeaveShelf();
             return true;
         }
         if (std::strcmp(key_name, "vk_next") == 0) {

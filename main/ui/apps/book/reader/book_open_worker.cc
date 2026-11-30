@@ -329,6 +329,7 @@ void OnOpenShelfClicked(lv_event_t* /*e*/) {
     if (st.reader.opening.load()) {
         return;
     }
+    st.shelf.shelf_from_launcher = false;   // 阅读首页里的「书架」：返回回阅读首页
     if (lv_async_call(OpenBookshelfAsync, nullptr) != LV_RESULT_OK) {
         ESP_LOGW(TAG, "operation=navigate stage=enqueue result=full");
         ScreenShowToast(LangString_COMMON_MEMORY_RETRY);

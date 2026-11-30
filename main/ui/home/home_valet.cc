@@ -28,6 +28,8 @@
 #include "ui/common/drawing/font/fontpack_lvgl.h"
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/common/widgets/screen_common.h"
+#include "ui/common/widgets/screen_text.h"
+#include "ui/home/valet_page.h"
 
 #include <algorithm>
 #include <atomic>
@@ -47,7 +49,7 @@
 namespace {
 constexpr char kLog[] = "HomeValet";
 constexpr int kSide = 33;                 // left and right margin
-constexpr int kWidth = 684 - 2 * kSide;   // 618
+constexpr int kWidth = 680 - 2 * kSide;   // 614：界面宽 680（面板 684 两边各内缩 2），左右边距相等
 constexpr int kHeroH = 284;
 constexpr int kWhoY = kHeroH, kWhoH = 60;
 constexpr int kPairY = kWhoY + kWhoH + 6, kPairH = 372;
@@ -97,7 +99,7 @@ void Call(lv_event_t*) { valet::SelectStandaloneContext(); AssistantScreen::Requ
 void Read(lv_event_t*) { ScreenNavigateTo(BookScreen::CreateLatest); }
 void Tasks(lv_event_t*) { ScreenNavigateTo(ChecklistScreen::Create); }
 void OpenAssistantSettings(lv_event_t*) { ScreenNavigateTo(SettingsScreen::CreateAssistant); }
-void Apps(lv_event_t*) { Home_page = 1; ScreenNavigateTo(HomeScreen::Create); }
+void Apps(lv_event_t*) { Home_page = 1; g_valet_home_page = 1; ScreenNavigateTo(HomeScreen::Create); }
 
 lv_obj_t* Box(lv_obj_t* parent, int x, int y, int w, int h, lv_event_cb_t click = nullptr) {
     auto* box = lv_obj_create(parent);
@@ -596,7 +598,7 @@ void BuildTodoList(lv_obj_t* root) {
 }
 
 // ── Footer: which page, and the way to the other one
-void Today(lv_event_t*) { Home_page = 0; ScreenNavigateTo(HomeScreen::Create); }
+void Today(lv_event_t*) { Home_page = 0; g_valet_home_page = 0; ScreenNavigateTo(HomeScreen::Create); }
 void BuildFoot(lv_obj_t* root, int height) {
     auto* foot = Box(root, kSide, height - kFootH, kWidth, kFootH);
     const int pages = Home_PageCount();
@@ -624,20 +626,85 @@ void BuildFoot(lv_obj_t* root, int height) {
 }
 
 // ── App pages: a title, two columns of four, the same footer
-constexpr int kAppsTop = 100, kCellW = 298, kCellH = 195, kCellGapX = 22, kCellGapY = 22;
-// Three books and a board, on the 24-unit grid the design draws its icons on.
-void DrawShelfIcon(lv_event_t* e) {
+constexpr int kAppsTop = 100, kCellW = (kWidth - 22) / 2, kCellH = 195, kCellGapX = 22, kCellGapY = 22;
+// 应用图标都是线条画：240 格（框 30–210 宽），5 px 圆头线，和设计稿的 24 格图标一致。
+// 每个图标是若干折线（-1 断开，-2 结束）加几个圆（半径负数 = 实心点）。
+constexpr int16_t kIconLines[][48] = {
+    // 书架：三本书和一块板
+    {50, 40, 50, 195, -1, 95, 40, 95, 195, -1, 135, 55, 180, 195, -1, 30, 200, 210, 200, -2},
+    // 壁纸：画框、山
+    {30, 40, 210, 40, 210, 200, 30, 200, 30, 40, -1, 30, 170, 90, 110, 135, 155, 160, 130, 210, 175, -2},
+    // 阅读：翻开的书
+    {120, 60, 75, 40, 30, 40, 30, 180, 75, 180, 120, 200, 165, 180, 210, 180, 210, 40, 165, 40, 120, 60,
+     -1, 120, 60, 120, 200, -2},
+    // 每日清单：第一行打了勾，另两行是短横
+    {32, 62, 50, 80, 78, 46, -1, 100, 64, 210, 64, -1, 38, 124, 68, 124, -1, 100, 124, 210, 124,
+     -1, 38, 184, 68, 184, -1, 100, 184, 210, 184, -2},
+    // 传输：向上的箭头和托盘
+    {120, 150, 120, 45, -1, 75, 90, 120, 45, 165, 90, -1, 30, 140, 30, 200, 210, 200, 210, 140, -2},
+    // workbuddy：对话气泡
+    {30, 45, 210, 45, 210, 160, 110, 160, 65, 200, 65, 160, 30, 160, 30, 45, -2},
+    // 应用商店：购物袋
+    {40, 90, 200, 90, 190, 200, 50, 200, 40, 90, -1, 85, 90, 85, 75, -1, 155, 90, 155, 75, -2},
+    // 设置：三条调节杆
+    {30, 60, 126, 60, -1, 174, 60, 210, 60, -1, 30, 120, 56, 120, -1, 104, 120, 210, 120,
+     -1, 30, 180, 106, 180, -1, 154, 180, 210, 180, -2},
+};
+struct IconRing { uint8_t icon; int16_t cx, cy, r, start, end; };
+constexpr IconRing kIconRings[] = {
+    {1, 160, 80, 17, 0, 360},                                       // 壁纸的太阳
+    {5, 75, 102, -9, 0, 360}, {5, 120, 102, -9, 0, 360}, {5, 165, 102, -9, 0, 360}, // 气泡里三个点
+    {6, 120, 75, 35, 180, 360},                                     // 袋子提手
+    {7, 150, 60, 22, 0, 360}, {7, 80, 120, 22, 0, 360}, {7, 130, 180, 22, 0, 360}, // 调节钮
+};
+enum LineIcon : uint8_t { kIconShelf, kIconWall, kIconBook, kIconTasks, kIconCloud, kIconBuddy, kIconStore, kIconSettings };
+void DrawLineIcon(lv_event_t* e) {
     lv_area_t a;
     lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
     const int w = a.x2 - a.x1;
-    auto x = [&](int tenths) { return a.x1 + tenths * w / 240; };
-    auto y = [&](int tenths) { return a.y1 + tenths * w / 240; };
+    const auto data = reinterpret_cast<uintptr_t>(lv_event_get_user_data(e));
+    const bool white = data & 1;
+    const int icon = static_cast<int>(data >> 1);
+    auto x = [&](int v) { return a.x1 + v * w / 240; };
+    auto y = [&](int v) { return a.y1 + v * w / 240; };
     auto* layer = lv_event_get_layer(e);
-    const bool white = lv_event_get_user_data(e) != nullptr;
-    Line(layer, x(50), y(40), x(50), y(195), 5, white, true);
-    Line(layer, x(95), y(40), x(95), y(195), 5, white, true);
-    Line(layer, x(135), y(55), x(180), y(195), 5, white, true);
-    Line(layer, x(30), y(200), x(210), y(200), 5, white, true);
+    const int16_t* p = kIconLines[icon];
+    while (*p != -2) {
+        while (p[2] >= 0) {
+            Line(layer, x(p[0]), y(p[1]), x(p[2]), y(p[3]), 5, white, true);
+            p += 2;
+        }
+        p += 2;
+        if (*p == -1) ++p;
+    }
+    for (const auto& ring : kIconRings) {
+        if (ring.icon != icon) continue;
+        lv_draw_arc_dsc_t arc;
+        lv_draw_arc_dsc_init(&arc);
+        arc.color = white ? lv_color_white() : lv_color_black();
+        const int r = (ring.r < 0 ? -ring.r : ring.r) * w / 240 + 3;
+        arc.width = ring.r < 0 ? r : 5;
+        arc.rounded = ring.end - ring.start < 360;
+        arc.center = {static_cast<lv_value_precise_t>(x(ring.cx)), static_cast<lv_value_precise_t>(y(ring.cy))};
+        arc.radius = r;
+        arc.start_angle = ring.start;
+        arc.end_angle = ring.end;
+        lv_draw_arc(layer, &arc);
+    }
+}
+int LineIconFor(const AppEntry& entry) {
+    if (entry.icon_path && std::strcmp(entry.icon_path, kHomeValetShelfIcon) == 0) return kIconShelf;
+    if (!entry.installed_id.empty()) return -1;
+    switch (entry.builtin_id) {
+    case UiAppId::Wallpaper: return kIconWall;
+    case UiAppId::Book: return kIconBook;
+    case UiAppId::Checklist: return kIconTasks;
+    case UiAppId::Cloud: return kIconCloud;
+    case UiAppId::WorkBuddy: return kIconBuddy;
+    case UiAppId::Store: return kIconStore;
+    case UiAppId::Settings: return kIconSettings;
+    default: return -1;
+    }
 }
 void BuildAppName(lv_obj_t* cell, const AppEntry& entry, int style) {
     auto* name = Label(cell, Home_AppLabel(entry), Small(), false, kCellW - 24);
@@ -655,9 +722,10 @@ void BuildAppName(lv_obj_t* cell, const AppEntry& entry, int style) {
 // 128 px one-bit images with their own resampler. Returns the icon, centred on
 // (cx, cy) inside `parent`.
 lv_obj_t* AppIcon(lv_obj_t* parent, const AppEntry& entry, int edge, int cx, int cy, bool white) {
-    if (entry.icon_path && std::strcmp(entry.icon_path, kHomeValetShelfIcon) == 0) {
+    if (const int line = LineIconFor(entry); line >= 0) {
         auto* art = Box(parent, cx - edge / 2, cy - edge / 2, edge, edge);
-        lv_obj_add_event_cb(art, DrawShelfIcon, LV_EVENT_DRAW_MAIN, white ? reinterpret_cast<void*>(1) : nullptr);
+        lv_obj_add_event_cb(art, DrawLineIcon, LV_EVENT_DRAW_MAIN,
+                            reinterpret_cast<void*>(static_cast<uintptr_t>(line << 1 | (white ? 1 : 0))));
         return art;
     }
     auto* icon = lv_image_create(parent);
@@ -685,7 +753,7 @@ lv_obj_t* AppIcon(lv_obj_t* parent, const AppEntry& entry, int edge, int cx, int
 // Slanted tiles, from the design's 246-unit grid (x 2.78): rows of 206 px every
 // 228; the cut leans one way on even rows and the other on odd rows, and dark
 // and light alternate like a checkerboard.
-constexpr int kTileH = 206, kTilePitch = 228, kTileL = 35, kTileR = 649, kTileNear = 267, kTileFar = 389, kTileGap = 20;
+constexpr int kTileH = 206, kTilePitch = 228, kTileL = kSide, kTileR = kSide + kWidth, kTileNear = 265, kTileFar = 387, kTileGap = 20;
 void DrawTile(lv_event_t* e) {
     const intptr_t flags = reinterpret_cast<intptr_t>(lv_event_get_user_data(e));
     const bool right = flags & 1, dark = flags & 2, odd = flags & 4;
@@ -727,11 +795,11 @@ void BuildTiles(lv_obj_t* root, int start, int total) {
         const bool long_name = std::strlen(text) > 15 || (static_cast<unsigned char>(text[0]) < 0x80 && std::strlen(text) > 5);
         constexpr int kIcon = 89;
         // Icon on the outer side, name towards the cut.
-        const int icon_x = side ? 586 - x : (long_name ? 92 : 108) - x;
+        const int icon_x = side ? 584 - x : (long_name ? 90 : 106) - x;
         AppIcon(hit, entry, kIcon, icon_x, kTileH / 2, dark);
         auto* name = Label(hit, text, long_name ? Small() : Body(), dark);
-        if (side) lv_obj_align(name, LV_ALIGN_RIGHT_MID, -(kTileR - 525), 0);
-        else lv_obj_align(name, LV_ALIGN_LEFT_MID, (long_name ? 150 : 167) - x, 0);
+        if (side) lv_obj_align(name, LV_ALIGN_RIGHT_MID, -(kTileR - 523), 0);
+        else lv_obj_align(name, LV_ALIGN_LEFT_MID, (long_name ? 148 : 165) - x, 0);
     }
 }
 void BuildAppCell(lv_obj_t* root, int slot, const AppEntry& entry, int style) {
@@ -795,8 +863,12 @@ void HomeValet_BuildApps(lv_obj_t* screen, lv_coord_t status_height, int style) 
     s = Ui{};
     const int height = LV_VER_RES - status_height;
     auto* root = Box(screen, 0, status_height, LV_HOR_RES, height);
-    auto* title = Label(root, Text("全部应用", "All apps"), Strong());
-    lv_obj_set_pos(title, kSide, 20);
+    // 和设计稿一样：40 px 半粗，笔画上下居中在状态栏和第一行应用之间
+    const char* title_text = Text("全部应用", "All apps");
+    const lv_font_t* title_font = ScreenFontHasText(&kValetTitleFont, title_text) ? &kValetTitleFont : Strong();
+    auto* title = Label(root, title_text, title_font);
+    lv_obj_set_pos(title, kSide, kAppsTop / 2 - lv_font_get_line_height(title_font) / 2);
+    ScreenLabelCentreInk(title);
     const int total = static_cast<int>(kValetApps.size());
     const int start = (Home_page - 1) * kHomeValetAppsPerPage;
     if (style == HomeScreen::kCardStyleSlash) BuildTiles(root, start, total);

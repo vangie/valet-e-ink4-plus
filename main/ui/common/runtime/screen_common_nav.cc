@@ -31,7 +31,9 @@ void ScreenOpenNetworkSettings() {
 
 static bool ScreenCommon_on_home = true;
 static ScreenFactory ScreenCommon_back_stack[kMaxBack] = {};
+static const char* ScreenCommon_back_names[kMaxBack] = {};  // 每层是从哪一屏离开的（VkKey 屏名），页脚「‹ 上一层」用
 static int ScreenCommon_back_depth = 0;
+static const char* s_leaving_screen = nullptr;
 
 enum class ScreenCommonNavigationKind {
     None,  // 无待处理导航
@@ -79,7 +81,9 @@ static void ExecuteNavigation(const ScreenCommonPendingNavigation& target) {
         const char* cur = VkKey_ActiveScreen();
         if (cur != nullptr && std::strcmp(cur, kHomeScreen) != 0 && std::strcmp(cur, "none") != 0) {
             if (ScreenFactory factory = target.return_to ? target.return_to : VkKey_GetScreenFactory(cur)) {
+                s_leaving_screen = cur;
                 ScreenCommon_PushBackFactory(factory);
+                s_leaving_screen = nullptr;
                 ESP_LOGI(TAG, "navigate to: push back factory for %s (depth=%d)", cur, ScreenCommon_back_depth);
             }
         }
@@ -154,6 +158,7 @@ void ScreenCommon_ClearBackStack() {
     ScreenCommon_back_depth = 0;
     for (int i = 0; i < kMaxBack; ++i) {
         ScreenCommon_back_stack[i] = nullptr;
+        ScreenCommon_back_names[i] = nullptr;
     }
 }
 
@@ -162,12 +167,15 @@ void ScreenCommon_PushBackFactory(ScreenFactory factory) {
         return;
     }
     if (ScreenCommon_back_depth < kMaxBack) {
+        ScreenCommon_back_names[ScreenCommon_back_depth] = s_leaving_screen;
         ScreenCommon_back_stack[ScreenCommon_back_depth++] = factory;
     } else {
         for (int i = 1; i < kMaxBack; ++i) {
             ScreenCommon_back_stack[i - 1] = ScreenCommon_back_stack[i];
+            ScreenCommon_back_names[i - 1] = ScreenCommon_back_names[i];
         }
         ScreenCommon_back_stack[kMaxBack - 1] = factory;
+        ScreenCommon_back_names[kMaxBack - 1] = s_leaving_screen;
         ESP_LOGW(TAG, "back stack full, drop oldest");
     }
 }
@@ -179,7 +187,14 @@ ScreenFactory ScreenCommon_PopBackFactory() {
     --ScreenCommon_back_depth;
     ScreenFactory f = ScreenCommon_back_stack[ScreenCommon_back_depth];
     ScreenCommon_back_stack[ScreenCommon_back_depth] = nullptr;
+    ScreenCommon_back_names[ScreenCommon_back_depth] = nullptr;
     return f;
+}
+
+const char* ScreenBackScreen() {
+    if (ScreenCommon_back_depth <= 0) return kHomeScreen;
+    const char* name = ScreenCommon_back_names[ScreenCommon_back_depth - 1];
+    return name ? name : "";
 }
 
 void ScreenCommon_GoHomeAsync(void* /*user_data*/) {

@@ -16,9 +16,12 @@ from compress_lvgl_font import decode_pixels, encode_pixels  # noqa: E402  上�
 
 FONTS = Path(__file__).resolve().parent / "ttf-fonts/MiSans"
 # 40 px 半粗标题用到的字：首页两块、提问页和通话页的大标题。界面字库的中文最大只有 30 px。
-TITLE_CHARS = ("提问通话接着读阅" "想什么？这一页" "日星期一二三四五六"
+# （以前的「日星期二三四五六」没有地方再用这套字，删了省 app 分区。）
+TITLE_CHARS = ("提问通话接着读阅" "想什么？这一页"
                "还没连上你的助手"   # 提问页：选了「自建」但没连助理
-               "AskCalRedWhtsonyurmi?bgp' Nc")
+               "全部应用我书架"     # 全部应用页、书架页的标题（My bookshelf / All apps）
+               "设置手网络显示与库声音蓝牙备代理定添加来源"  # 设置各页的标题（统一页头 40 px）
+               "AskCalRedWhtsonyurmi?bgp' NcMf")
 
 
 def font_source(name, weight, size, chars, bpp=2):

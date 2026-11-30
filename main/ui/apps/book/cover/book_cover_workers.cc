@@ -134,7 +134,12 @@ static void AsyncListCoverDone(void* user_data) {
             if (msg->metadata_ready) {
                 ApplyShelfEntryMetadata(msg->info, target.host, msg->progress_ready);
             }
-            if (target.slot && !msg->cover.empty()) {
+            // 首帧已经从缓存画上的同一张封面：不再换一次图（换图会让这一格再刷一次屏）
+            const bool same = target.slot && target.slot->width == msg->cover.width &&
+                              target.slot->height == msg->cover.height &&
+                              target.slot->pixels.size() == msg->cover.pixels.size() &&
+                              std::memcmp(target.slot->pixels.data(), msg->cover.pixels.data(), msg->cover.pixels.size()) == 0;
+            if (target.slot && !msg->cover.empty() && !same) {
                 *target.slot = std::move(msg->cover);
                 ApplyListCoverImage(target.host, *target.slot, target.format);
             }

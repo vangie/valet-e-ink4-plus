@@ -43,6 +43,7 @@
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/screen_common_nav.h"
+#include "ui/home/valet_page.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/apps/settings/settings_common.h"
 
@@ -209,6 +210,7 @@ static lv_obj_t* CreateBookHome(bool continue_latest, const std::string& resume_
                 s.shelf.list_scr = nullptr;
                 s.shelf.list_body = nullptr;
                 s.shelf.list_footer = nullptr;
+                s.shelf.page_foot = nullptr;
                 s.shelf.multi_bar = nullptr;
                 s.shelf.shelf_multi = false;
                 s.shelf.shelf_selected.clear();
@@ -231,21 +233,26 @@ static lv_obj_t* CreateBookHome(bool continue_latest, const std::string& resume_
     lv_obj_set_size(body, LV_HOR_RES, body_h);
     lv_obj_align(body, LV_ALIGN_TOP_MID, 0, status.height);
     lv_obj_set_style_bg_opa(body, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_pad_top(body, 0, 0);
-    lv_obj_set_style_pad_bottom(body, kListPad + kHomeBottomPad, 0);
+    lv_obj_set_style_pad_all(body, 0, 0);
     lv_obj_set_flex_flow(body, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(body, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
-    lv_obj_set_style_pad_row(body, UiSy(20), 0);
     Book_DisableScroll(body);
     lv_obj_clear_flag(body, LV_OBJ_FLAG_CLICKABLE);
 
-    auto* heading = SettingsValetHeader(body, LangString_HOME_APP_BOOK,
-                                       [](lv_event_t*) { ScreenNavigateBack(); });
-    lv_obj_clear_flag(lv_obj_get_parent(heading), LV_OBJ_FLAG_CLICKABLE);
+    // 统一页头页脚（同「全部应用」）：大标题贴左边线，页脚右边「‹ 上一层」
+    ValetPageHeadCreate(body, LangString_HOME_APP_BOOK);
+    auto* foot_slot = lv_obj_create(scr);
+    lv_obj_remove_style_all(foot_slot);
+    lv_obj_set_size(foot_slot, LV_HOR_RES, kValetPageFootH);
+    lv_obj_align(foot_slot, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_clear_flag(foot_slot, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(foot_slot, LV_OBJ_FLAG_CLICKABLE);
+    ValetPageFootCreate(foot_slot, nullptr, ValetBackName(), [](lv_event_t*) { ScreenNavigateBack(); });
+    lv_obj_set_style_pad_bottom(body, kValetPageFootH, 0);
 
     lv_obj_t* list_body = lv_obj_create(body);
     lv_obj_remove_style_all(list_body);
-    lv_obj_set_width(list_body, Book_ContentWidth());
+    lv_obj_set_width(list_body, LV_HOR_RES - 2 * kValetPageSide);
     lv_obj_set_flex_grow(list_body, 1);
     Book_DisableScroll(list_body);
     st.shelf.list_body = list_body;
@@ -306,6 +313,7 @@ lv_obj_t* BookScreen::CreateLatest() {
 
 lv_obj_t* BookScreen::CreateShelf() {
     Book_State().shelf.list_page = 0;
+    Book_State().shelf.shelf_from_launcher = true;   // 全部应用里的「书架」
     return CreateBookshelfScreen();
 }
 

@@ -172,7 +172,8 @@ lv_obj_t* CreateCoverSlot(lv_obj_t* parent, const BookInfo& info, lv_coord_t w, 
         lv_obj_center(ph_lbl);
     } else {
         const lv_coord_t text_left = (tpl == 0) ? 20 : 14;
-        const lv_coord_t text_w = std::max<int>(24, w - 2 * kCoverFrameBorder - text_left - 24);
+        // 右边给角标（微读/书库）留出位置：第一行字不钻到角标底下
+        const lv_coord_t text_w = std::max<int>(24, w - 2 * kCoverFrameBorder - text_left - 36);
         lv_obj_set_width(ph_lbl, text_w);
         const lv_coord_t lh = (title_f && title_f->line_height > 0) ? title_f->line_height : 28;
         lv_obj_set_style_max_height(ph_lbl, lh * 2 + 4, 0);
@@ -185,7 +186,8 @@ lv_obj_t* CreateCoverSlot(lv_obj_t* parent, const BookInfo& info, lv_coord_t w, 
     if (!directory && cover_out) {
         cached = GetListThumbnail(info.path.c_str(), CoverFrameInner(w), CoverFrameInner(h), info.file_size, info.mtime,
                                   *cover_out);
-        if (cached) {
+        // 缓存里的空图 = 已确认这本书没有封面：保留画出来的占位封面（书名），不能当成一张空白封面
+        if (cached && !cover_out->empty()) {
             lv_image_set_src(img, &cover_out->dsc);
             lv_obj_center(img);
             lv_obj_remove_flag(img, LV_OBJ_FLAG_HIDDEN);
@@ -235,8 +237,9 @@ lv_obj_t* CreateBookCoverCell(lv_obj_t* parent, const BookInfo& info, int index,
         EnqueueListCoverFill(info, CoverFrameInner(cell_w), CoverFrameInner(cover_h), host, cover_store.back().get());
     }
 
-    const int pct_x10 = !directory && st.shelf.back_root != BookUiState::NavRoot::kShelf &&
-                            BookReaderPrefsShowShelfProgress() != 0
+    // 书架上进度本来由后台核对后补；内存里已有的进度首帧就画上（后台核对同值不会再刷）
+    const bool on_shelf = st.shelf.back_root == BookUiState::NavRoot::kShelf;
+    const int pct_x10 = !directory && (on_shelf || BookReaderPrefsShowShelfProgress() != 0)
                             ? Book_CachedProgressX10OrZero(info.path.c_str())
                             : -1;
     if (pct_x10 > 0) {

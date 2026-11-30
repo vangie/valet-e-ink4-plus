@@ -23,6 +23,7 @@
 #include "weread_client.h"
 
 #include <algorithm>
+#include "ui/common/widgets/screen_text.h"
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -99,6 +100,7 @@ void Rebuild();
 void UpdateHeading() {
     if (s_ui.heading && lv_obj_is_valid(s_ui.heading)) {
         lv_label_set_text(s_ui.heading, SettingsShelfPage_Title());
+        ScreenLabelCentreInk(s_ui.heading);
     }
 }
 

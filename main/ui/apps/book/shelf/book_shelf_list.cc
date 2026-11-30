@@ -2,10 +2,12 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <esp_attr.h>
 #include <esp_log.h>
 #include <esp_timer.h>
 #include <lvgl.h>
 #include "ui/common/widgets/screen_text.h"
+#include "ui/home/home_valet_font.h"
 #include "assets/lang_screen.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "assets/lang_config.h"
@@ -111,14 +113,40 @@ void UpdateShelfTitleLabel() {
     const char* raw = title.c_str();
     // 留给右侧「搜书」「设定」
     const lv_coord_t toggle_w = UiSx(192);
-    const lv_coord_t max_w = Book_ContentWidth() - toggle_w;
+    const lv_coord_t max_w = ShelfContentWidth() - toggle_w;
     const lv_coord_t budget = max_w > 40 ? max_w : 40;
+    // 「我的书架」和设计稿一样用 40 px 半粗；文件夹名这套小字库多半没有，就用原来的标题字
+    const lv_font_t* font = ScreenFontHasText(&kValetTitleFont, raw) ? &kValetTitleFont : UiFont(UiFontRole::TitleEmphasis);
+    if (font == nullptr) font = Book_ListFont();
+    lv_obj_set_style_text_font(st.shelf.shelf_title_lbl, font, 0);
     lv_obj_set_width(st.shelf.shelf_title_lbl, budget);
     lv_label_set_long_mode(st.shelf.shelf_title_lbl, LV_LABEL_LONG_DOT);
     Book_SetFilenameMiddle(st.shelf.shelf_title_lbl, raw);
+    ScreenLabelCentreInk(st.shelf.shelf_title_lbl);
 }
 
 static SdDirectoryPage s_shelf_directory;
+
+// Valet：书架为了快，目录只读文件名，大小、修改时间、来源（微读/书库）要等后台逐本 stat 后才有；
+// 封面缓存按大小 + 时间认，首帧全不命中，封面、角标、进度只能一本本补上，每次打开都刷 8–9 次屏。
+// 记住上次核对过的属性，首帧先按它画（缓存命中就整页一次画好），后台照常核对，变了再改。
+// 固定小表、按路径哈希认（不存路径，省 app 分区）：哈希撞了只是首帧猜错，后台核对后会改回来。
+struct KnownShelfMeta { uint32_t key; uint32_t bytes; int64_t mtime; BookSource source; };
+EXT_RAM_BSS_ATTR static KnownShelfMeta s_known_meta[128];   // 放 PSRAM，不占内部 RAM
+static unsigned s_known_next = 0;
+
+// 找这本书那一格；没有时 make 为真就占一个新格（轮流覆盖最旧的）
+static KnownShelfMeta* KnownShelfSlot(const std::string& path, bool make) {
+    uint32_t key = 2166136261u;   // FNV-1a；0 留给空位
+    for (unsigned char c : path) key = (key ^ c) * 16777619u;
+    key |= 1u;
+    for (auto& item : s_known_meta) if (item.key == key) return &item;
+    if (!make) return nullptr;
+    auto* slot = &s_known_meta[s_known_next++ % 128];
+    slot->key = key;
+    return slot;
+}
+
 static lv_timer_t* s_shelf_directory_timer = nullptr;
 static std::string s_requested_dir;
 static int s_requested_page = -1;
@@ -133,7 +161,8 @@ void CancelShelfDirectory() {
     CancelShelfDelete();
     Book_State().shelf.screen_change_pending.store(false);
     s_shelf_directory.Cancel();
-    ClearListThumbnailCache();
+    // Valet：离开书架不清封面缩略图缓存，下次打开直接用，不再一本本重新解码（每次 8–9 次刷屏、6–7 秒）。
+    // 缓存按文件大小 + 修改时间认，书变了自然不命中；换卡、内存紧、增删书（InvalidateBookLibraryCache）时另有清理。
     if (s_shelf_directory_timer) {
         lv_timer_del(s_shelf_directory_timer);
     }
@@ -183,6 +212,11 @@ static void ShelfDirectoryTick(lv_timer_t*) {
             entry.book.format = DetectFormatByPath(entry.name.c_str());
             entry.book.file_size = item.bytes;
             entry.book.mtime = item.mtime;
+            if (const auto* known = item.directory || item.bytes || item.mtime ? nullptr : KnownShelfSlot(entry.path, false)) {
+                entry.book.file_size = known->bytes;
+                entry.book.mtime = known->mtime;
+                entry.book.source = known->source;
+            }
             st.shelf.books.push_back(entry.book);
             st.shelf.shelf_entries.push_back(std::move(entry));
         }
@@ -429,7 +463,7 @@ void RenderBookshelfListPage() {
         return;
     }
 
-    const lv_coord_t row_w = Book_ContentWidth();
+    const lv_coord_t row_w = ShelfContentWidth();
     const lv_font_t* item_font = Book_ItemFont();
     const lv_font_t* sub_font = fontpack_lv_font_get(25, 2);
     if (!sub_font) sub_font = item_font;
@@ -575,6 +609,11 @@ void ApplyShelfEntryMetadata(const BookInfo& info, lv_obj_t* host, bool progress
     if (entry == st.shelf.shelf_entries.end()) {
         return;
     }
+    if (auto* known = KnownShelfSlot(info.path, true)) {
+        known->bytes = uint32_t(info.file_size);
+        known->mtime = info.mtime;
+        known->source = info.source;
+    }
     st.shelf.books[index].file_size = info.file_size;
     st.shelf.books[index].mtime = info.mtime;
     st.shelf.books[index].source = info.source;
@@ -639,7 +678,7 @@ void ApplyShelfEntryMetadata(const BookInfo& info, lv_obj_t* host, bool progress
     }
 
     // 3. 作者列（25px 字号，最多占行宽 28%）
-    const lv_coord_t row_w = Book_ContentWidth();
+    const lv_coord_t row_w = ShelfContentWidth();
     const lv_coord_t lead_used = st.shelf.shelf_multi ? (kShelfCheckSize + kShelfListColGap) : 0;
     lv_coord_t author_used = 0;
     if (!entry->book.author.empty()) {

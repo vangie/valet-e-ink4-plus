@@ -24,6 +24,9 @@
 #include "ui/apps/book/reader/book_reader_orient.h"
 #include "ui/apps/settings/bluetooth/bluetooth_screen.h"
 #include "ui/apps/settings/settings_common.h"
+#include "ui/home/valet_page.h"
+#include "ui/home/home_valet_font.h"
+#include "ui/common/widgets/screen_text.h"
 #include "ui/apps/settings/settings_conversation_tab.h"
 #include "ui/apps/settings/settings_font_tab.h"
 #include "ui/apps/settings/settings_frontlight_tab.h"
@@ -111,6 +114,7 @@ struct SettingsShellUi {
     int active_tab = -1;
     bool content_built = false;
     lv_obj_t* heading = nullptr;
+    lv_obj_t* back_name = nullptr;   // 页脚「‹ …」：总览时是打开设置前那一屏，里面一层时是上一层的名字
     int group = -1;
     bool direct = false; // the open page is the whole group, with no list in between
     bool direct_exit = false; // opened via shortcut from another screen (e.g. Shelf -> [设定]); back exits Settings directly
@@ -233,6 +237,8 @@ static const char* Text(const char* zh, const char* en) {
 }
 static void ShowOverview();
 static void ShowGroup(int group);
+// 换页头标题：按字换字体（40 px 标题字没有的字就用 30 px 粗体），按笔画居中；页脚跟着写「‹ 上一层」
+static void SetHeading(const char* text);
 // Design sizes are panel pixels measured from sim/ (新设计 → 设置).
 static void DrawLine(lv_layer_t* layer, int x1, int y1, int x2, int y2, int width) {
     lv_draw_line_dsc_t line;
@@ -397,7 +403,7 @@ static lv_obj_t* AddQuickBox() {
 }
 static void OpenTab(lv_event_t* e) {
     ShowTab(TabIndexOf(static_cast<SettingsTab>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)))));
-    lv_label_set_text(s_ui.heading, TabTitle(kTabs[s_ui.active_tab].id));
+    SetHeading(TabTitle(kTabs[s_ui.active_tab].id));
     lv_obj_scroll_to_y(s_ui.content_page, 0, LV_ANIM_OFF);
 }
 static void OpenGroup(lv_event_t* e) {
@@ -510,7 +516,7 @@ static void ShowProxy() {
     ClearContent();
     s_ui.group = 1;
     s_ui.proxy = true;
-    lv_label_set_text(s_ui.heading, Text("代理", "Proxy"));
+    SetHeading(Text("代理", "Proxy"));
     SettingsProxyPage_Build(s_ui.content_page);
 }
 static void ShowShelf(bool from_shortcut = false) {
@@ -519,7 +525,7 @@ static void ShowShelf(bool from_shortcut = false) {
     s_ui.shelf = true;
     s_ui.direct_exit = from_shortcut;
     SettingsShelfPage_SetHeadingLabel(s_ui.heading);
-    lv_label_set_text(s_ui.heading, SettingsShelfPage_Title());
+    SetHeading(SettingsShelfPage_Title());
     SettingsShelfPage_Build(s_ui.content_page);
     if (from_shortcut) {
         VkKey_SetScreenFactory(kScreenId, SettingsScreen::CreateShelf);
@@ -572,7 +578,7 @@ static void ShowGroup(int group) {
     s_book_ask_note = nullptr;
     ClearContent();
     s_ui.group = group;
-    lv_label_set_text(s_ui.heading, Text(kGroups[group].zh, kGroups[group].en));
+    SetHeading(Text(kGroups[group].zh, kGroups[group].en));
     switch (group) {
         case 0:
             ShowTab(TabIndexOf(SettingsTab::kConversation));
@@ -710,7 +716,7 @@ static void ShowGroup(int group) {
 static void ShowOverview() {
     ClearContent();
     s_ui.group = -1;
-    lv_label_set_text(s_ui.heading, Text("设置", "Settings"));
+    SetHeading(Text("设置", "Settings"));
     auto* quick = AddQuickBox();
     // 灯关着时记住的亮度不算数：格子全空、写「关」，和下拉栏一致
     auto& front = Frontlight::GetInstance();
@@ -761,6 +767,19 @@ static void BackClicked(lv_event_t*) {
     // From the overview, go back to where settings was opened from (the app page, or the
     // home page's assistant row), not always to the first home page.
     if (!NavigateUp() && !ScreenLvAsync([](void*) { ScreenNavigateBack(); })) ScreenNavigateBack();
+}
+
+static void SetHeading(const char* text) {
+    if (!s_ui.heading) return;
+    const lv_font_t* font = ScreenFontHasText(&kValetTitleFont, text) ? &kValetTitleFont : StrongFont();
+    if (lv_obj_get_style_text_font(s_ui.heading, LV_PART_MAIN) != font) lv_obj_set_style_text_font(s_ui.heading, font, 0);
+    if (std::strcmp(lv_label_get_text(s_ui.heading), text) != 0) lv_label_set_text(s_ui.heading, text);
+    lv_obj_set_style_translate_y(s_ui.heading, ScreenTextInkCentreOffset(font, text), 0);
+    if (s_ui.back_name) {
+        // 总览这一层返回到打开设置前那一屏；里面的页返回到上一层
+        const bool overview = std::strcmp(text, Text("设置", "Settings")) == 0;
+        ValetPageFootSetBack(s_ui.back_name, overview ? ValetBackName() : Text("设置", "Settings"));
+    }
 }
 
 static void OnScreenDeleted(lv_event_t* e) {
@@ -854,26 +873,16 @@ static lv_obj_t* CreateInternal() {
     lv_obj_set_style_pad_row(body, 0, 0);
     lv_obj_clear_flag(body, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_clear_flag(body, LV_OBJ_FLAG_CLICKABLE);
-    auto* header = lv_obj_create(body);
-    lv_obj_remove_style_all(header);
-    lv_obj_set_size(header, lv_pct(100), 94);
-    lv_obj_set_style_border_width(header, 3, 0);
-    lv_obj_set_style_border_side(header, LV_BORDER_SIDE_BOTTOM, 0);
-    lv_obj_set_style_border_color(header, lv_color_black(), 0);
-    lv_obj_clear_flag(header, LV_OBJ_FLAG_SCROLLABLE);
-    auto* back = lv_obj_create(header);
-    lv_obj_remove_style_all(back);
-    lv_obj_set_size(back, 96, 90);
-    lv_obj_clear_flag(back, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(back, LV_OBJ_FLAG_CLICKABLE);
-    HapticAttachClick(back);
-    lv_obj_add_event_cb(back, BackClicked, LV_EVENT_CLICKED, nullptr);
-    lv_obj_align(AddGlyph(back, kGlyphBack, 44), LV_ALIGN_LEFT_MID, 28, 0);
-    s_ui.heading = lv_label_create(header);
-    lv_obj_set_style_text_font(s_ui.heading, StrongFont(), 0);
-    lv_obj_set_width(s_ui.heading, LV_HOR_RES - 140);
-    lv_label_set_long_mode(s_ui.heading, LV_LABEL_LONG_DOT);
-    lv_obj_align(s_ui.heading, LV_ALIGN_LEFT_MID, 96, 0);
+    // 统一页头页脚（同「全部应用」）：大标题贴左边线；页脚右边「‹ 上一层」，和盖板返回键同一条路
+    s_ui.heading = ValetPageHeadCreate(body, Text("设置", "Settings")).title;
+    auto* foot_slot = lv_obj_create(scr);
+    lv_obj_remove_style_all(foot_slot);
+    lv_obj_set_size(foot_slot, LV_HOR_RES, kValetPageFootH);
+    lv_obj_align(foot_slot, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_clear_flag(foot_slot, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(foot_slot, LV_OBJ_FLAG_CLICKABLE);
+    s_ui.back_name = ValetPageFootBackLabel(ValetPageFootCreate(foot_slot, nullptr, ValetBackName(), BackClicked));
+    lv_obj_set_style_pad_bottom(body, kValetPageFootH, 0);
 
     lv_obj_t* content = lv_obj_create(body);
     lv_obj_remove_style_all(content);
@@ -881,7 +890,7 @@ static lv_obj_t* CreateInternal() {
     lv_obj_set_flex_grow(content, 1);
     lv_obj_set_style_bg_opa(content, LV_OPA_TRANSP, 0);
     lv_obj_set_style_pad_hor(content, 33, 0);
-    lv_obj_set_style_pad_top(content, 30, 0);
+    lv_obj_set_style_pad_top(content, 0, 0);   // 页头本身留了上下空白
     lv_obj_set_style_pad_bottom(content, 16, 0);
     lv_obj_set_flex_flow(content, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(content, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
@@ -917,7 +926,7 @@ static lv_obj_t* CreateInternal() {
         const bool whole_group = open_tab == SettingsTab::kConversation || open_tab == SettingsTab::kNetwork ||
                                  open_tab == SettingsTab::kFrontlight;
         s_ui.direct = whole_group;
-        lv_label_set_text(s_ui.heading, whole_group ? Text(kGroups[s_ui.group].zh, kGroups[s_ui.group].en)
+        SetHeading(whole_group ? Text(kGroups[s_ui.group].zh, kGroups[s_ui.group].en)
                                                     : TabTitle(kTabs[s_ui.active_tab].id));
     }
     s_open_overview = true;
@@ -1011,7 +1020,7 @@ void SettingsScreen::ReloadAppearance() {
 
 void SettingsScreen::SetTitle(const char* title) {
     if (s_ui.heading && title) {
-        lv_label_set_text(s_ui.heading, title);
+        SetHeading(title);
     }
 }
 

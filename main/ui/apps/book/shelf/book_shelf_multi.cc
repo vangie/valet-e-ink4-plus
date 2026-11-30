@@ -72,14 +72,7 @@ void RefreshShelfFooterMode() {
             lv_obj_align(st.shelf.multi_bar, LV_ALIGN_CENTER, 0, -3);  // 整体居中并上移 6px
             lv_obj_clear_flag(st.shelf.multi_bar, LV_OBJ_FLAG_HIDDEN);
         }
-        if (st.shelf.list_footer != nullptr) {
-            lv_obj_set_width(st.shelf.list_footer, LV_SIZE_CONTENT);
-            lv_obj_set_style_text_align(st.shelf.list_footer, LV_TEXT_ALIGN_RIGHT, 0);
-            lv_obj_set_style_text_font(st.shelf.list_footer, Book_ItemFont(), 0);
-            lv_obj_align(st.shelf.list_footer, LV_ALIGN_RIGHT_MID, -10, 0);
-            lv_obj_clear_flag(st.shelf.list_footer, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_move_foreground(st.shelf.list_footer);
-        }
+        if (st.shelf.page_foot != nullptr) lv_obj_add_flag(st.shelf.page_foot, LV_OBJ_FLAG_HIDDEN);
         if (st.reader.status_label != nullptr && lv_obj_is_valid(st.reader.status_label)) {
             char buf[32];
             std::snprintf(buf, sizeof(buf), LangString_BOOK_SELECTED_FMT, ShelfSelectedCount());
@@ -91,13 +84,7 @@ void RefreshShelfFooterMode() {
             lv_obj_set_width(st.shelf.multi_bar, lv_pct(100));
             lv_obj_align(st.shelf.multi_bar, LV_ALIGN_CENTER, 0, 0);
         }
-        if (st.shelf.list_footer != nullptr) {
-            lv_obj_set_width(st.shelf.list_footer, LV_HOR_RES - 16);
-            lv_obj_set_style_text_align(st.shelf.list_footer, LV_TEXT_ALIGN_CENTER, 0);
-            lv_obj_set_style_text_font(st.shelf.list_footer, Book_ItemFont(), 0);
-            lv_obj_align(st.shelf.list_footer, LV_ALIGN_CENTER, 0, 0);
-            lv_obj_clear_flag(st.shelf.list_footer, LV_OBJ_FLAG_HIDDEN);
-        }
+        if (st.shelf.page_foot != nullptr) lv_obj_clear_flag(st.shelf.page_foot, LV_OBJ_FLAG_HIDDEN);
         if (st.reader.status_label != nullptr && lv_obj_is_valid(st.reader.status_label)) {
             // 书架页标题在内容区；状态栏仅多选时显示「已选 n」
             lv_label_set_text(st.reader.status_label, "");

@@ -62,6 +62,8 @@ const V2_ICONS = {
   plane: '<path d="M10.5 3.5h1.8l3.4 7h4.1a1.7 1.7 0 0 1 0 3.4h-4.1l-3.4 7h-1.8l1.6-7H8.3l-1.6 2.2H5l1-3.9-1-3.9h1.7l1.6 2.2h3.8z"/>',
   mute: '<path d="M4 9.5v5h3.5l5 4v-13l-5 4zM16.5 9.5l5 5M21.5 9.5l-5 5"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  upload: '<path d="M12 15V4.5M7.5 9 12 4.5 16.5 9M4.5 14v5.5h15V14"/>',
+  hotspot: '<circle cx="12" cy="12" r="1.6"/><path d="M8.6 15.4a4.8 4.8 0 0 1 0-6.8M15.4 8.6a4.8 4.8 0 0 1 0 6.8M5.8 18.2a8.8 8.8 0 0 1 0-12.4M18.2 5.8a8.8 8.8 0 0 1 0 12.4"/>',
   newchat: '<path d="M3.6 4.6h16.8v11.8H10.4l-4 3.8v-3.8H3.6z"/><path d="M12 7.6v5.8M9.1 10.5h5.8"/>',
   pause: '<path d="M8.5 5v14M15.5 5v14"/>',
   stop: '<rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor" stroke="none"/>',
@@ -74,8 +76,12 @@ const V2_ICONS = {
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/>',
   sliders: '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.3" fill="var(--paper)"/><circle cx="15" cy="17" r="2.3" fill="var(--paper)"/>',
   shelf: '<path d="M5 4v15.5M9.5 4v15.5M13.5 5.5l4.5 14M3 20h18"/>',
+  // 壁纸：画框和书架图标一样宽，里面一座山、一个太阳；线条同一套
+  wall: '<rect x="3" y="4" width="18" height="16"/><circle cx="16" cy="8" r="1.7"/><path d="M3 17l6-6 4.5 4.5 2.5-2.5 5 4.5"/>',
   buddy: '<path d="M4 4.5h16v11.5h-9l-4.5 4v-4H4z"/><path d="M8.5 10.3h.01M12 10.3h.01M15.5 10.3h.01"/>',
   store: '<path d="M5 8.5h14l-1 12H6zM9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
+  tasks: '<path d="M3.2 6.2l1.8 1.8 2.8-3.4M10 6.4h11M3.8 12.4h3M10 12.4h11M3.8 18.4h3M10 18.4h11"/>',
+  tune: '<path d="M3 6h9.6M17.4 6H21M3 12h2.6M10.4 12H21M3 18h7.6M15.4 18H21"/><circle cx="15" cy="6" r="2.2"/><circle cx="8" cy="12" r="2.2"/><circle cx="13" cy="18" r="2.2"/>',
   sentence: '<path d="M4 6h16M4 12h16M4 18h9"/><path d="M17 16v4h3"/>',
   quest: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17.2h.01"/>',
   expand: '<path d="M4 9V4h5M4 4l5.5 5.5M20 9V4h-5M20 4l-5.5 5.5M4 15v5h5M4 20l5.5-5.5M20 15v5h-5M20 20l-5.5-5.5"/>',
@@ -198,9 +204,42 @@ function v2QuickPanel() {
     </section>`;
 }
 
-function v2Head(title, sub = "", right = "") {
-  return `<header class="v-head"><button class="v-back" data-back aria-label="${L("返回", "Back")}">${ic("back")}</button>
-    <div class="v-title"><b>${title}</b>${sub ? `<span>${sub}</span>` : ""}</div><div class="v-right">${right}</div></header>`;
+// ── 页面统一语言（2026-12-01）：和「全部应用」一屏一样。
+// 页头：大标题（14.4px 半粗，机器 40px）贴左边线，旁边一行灰色小字，右边放操作；不画返回箭头、不画横线。
+// 页脚：左边页码，右边「‹ 上一层的名字」——和「全部应用」底下的「‹ 今天」同一个样子；返回也可以按盖板返回键。
+// 左右边线 12px（机器 33px），标题、列表、网格、按钮的两端都对齐这两条线。
+// 两项选择用斜切条（同提问页「这一页 / 随口问」）；主操作是黑块，次操作是细框；空页一句大字加一句灰字。
+// back：提问页底下是「按住说话 / 通话」，放不下页脚，返回箭头留在标题前面（用户 2026-12-01）
+function v2Head(title, sub = "", right = "", back = false) {
+  const arrow = back ? `<button class="v-back" data-back aria-label="${L("返回", "Back")}">${ic("back")}</button>` : "";
+  return `<header class="v-head${back ? " has-back" : ""}">${arrow}<div class="v-title"><b>${title}</b>${sub ? `<span>${sub}</span>` : ""}</div><div class="v-right">${right}</div></header>`;
+}
+// 返回去哪：上一屏的名字
+function v2BackName() {
+  if (state.screen === "transfer" && state.xferView) return names().transfer;
+  if (state.screen === "settings" && state.settingsScreen && state.settingsScreen !== "list") return names().settings;
+  const prev = stack[stack.length - 1] || "home";
+  if (prev === "home") return state.homePage ? L("全部应用", "All apps") : L("今天", "Today");
+  if (prev === "detail") return L("阅读", "Reading");
+  if (prev === "reader") return L("正文", "Book");
+  return names()[prev] || L("返回", "Back");
+}
+function v2Foot(left = "") {
+  return `<footer class="v-foot v-pfoot"><span class="v-pg">${left}</span><button data-back>${ic("back")}${v2BackName()}</button></footer>`;
+}
+// 两项的斜切选择条：选中的那一半是黑块
+function v2Pick(items, current, attr) {
+  const first = String(items[0][0]) === String(current);
+  return `<div class="v-subject ${first ? "at-book" : "at-solo"}">${items.map(([id, name]) =>
+    `<button ${attr}="${id}" class="${String(id) === String(current) ? "on" : ""}">${name}</button>`).join("")}</div>`;
+}
+// 空页：一句大字，一句灰字说接下来怎么做
+function v2Empty(head, note) {
+  return `<div class="v-empty"><b>${head}</b><p>${note}</p></div>`;
+}
+// 编号步骤（黑底白字的序号，同首页待办的计数块）
+function v2Steps(steps) {
+  return `<ol class="v-steps">${steps.map((s, i) => `<li><i>${i + 1}</i><div>${s}</div></li>`).join("")}</ol>`;
 }
 
 // ── 可以问的话（假数据）。一项是 [按钮上的字, 问的那句, 回答分页, 顺带做的事]。
@@ -463,6 +502,8 @@ function openSetting(id) {
 const V2_PARENT = { power: "device", storage: "device", lang: "device", diag: "device", about: "device", proxy: "net", bt: "sound", pager: "read", library: "read" };
 // 返回 true = 这次返回已经在设置里往上走了一级。
 function v2Back() {
+  if (state.screen === "tasks" && state.taskOpen >= 0) { state.taskOpen = -1; render(); return true; }
+  if (state.screen === "transfer" && state.xferView) { state.xferView = null; render(); return true; }
   if (state.screen === "reader" && state.sheet && state.sheetTab !== "home") {
     state.sheetTab = "home";
     log("返回：回到工具首页。");
@@ -608,10 +649,10 @@ function v2Home() {
 
 function v2AppList() {
   return [
-    ["detail", L("阅读", "Reading"), "book"], ["shelf", L("书架", "Shelf"), "@shelf"],
-    ["tasks", t("todos"), "task"], ["transfer", t("cloud"), "cloud"],
-    ["buddy", "workbuddy", "@buddy"], ["wallpaper", t("walls"), "wallpaper"],
-    ["store", t("shop"), "@store"], ["settings", t("gear"), "setting"],
+    ["detail", L("阅读", "Reading"), "@book"], ["shelf", L("书架", "Shelf"), "@shelf"],
+    ["tasks", t("todos"), "@tasks"], ["transfer", t("cloud"), "@upload"],
+    ["buddy", "workbuddy", "@buddy"], ["wallpaper", t("walls"), "@wall"],
+    ["store", t("shop"), "@store"], ["settings", t("gear"), "@tune"],
   ];
 }
 // 第二屏：官方的斜切应用格，四排。设置 → 显示里的样式只管这一屏。
@@ -724,7 +765,7 @@ function v2Ai() {
     foot = `${pager}<div class="v-talk${state.listening ? " rec" : ""}">${cam}<span data-hold>${holdWord}</span>
       ${callEntry() ? `<button class="tolive" data-live>${ic("wave")}${L("通话", "Call")}</button>` : ""}</div>`;
   }
-  return `${bar()}<main class="v-page v-ai">${v2Head(state.live ? L("通话", "Call") : L("提问", "Ask"), who, fresh + tts)}${top}
+  return `${bar()}<main class="v-page v-ai">${v2Head(state.live ? L("通话", "Call") : L("提问", "Ask"), who, fresh + tts, true)}${top}
     <div class="v-body">${body}</div>${foot}</main>`;
 }
 
@@ -1162,7 +1203,7 @@ function v2Settings() {
   };
   const body = id === "list" ? v2SettingsHome() : v2SettingsPane(id);
   const picker = id === "proxy" && proxyPasswordOnly() && (state.proxyPicker === "proto" || (state.proxyPicker === "cipher" && state.proxyKind === "ss")) ? proxyPicker() : "";
-  return `${bar()}<main class="v-page v-set" style="position:relative">${v2Head(titles[id] || titles.list)}<div class="v-pane${id === "net" ? " is-tight" : ""}">${body}</div>${id === "library" && typeof renderSearchKbOverlay === "function" ? renderSearchKbOverlay() : ""}</main>${picker}`;
+  return `${bar()}<main class="v-page v-set" style="position:relative">${v2Head(titles[id] || titles.list)}<div class="v-pane${id === "net" ? " is-tight" : ""}">${body}</div>${v2Foot()}${id === "library" && typeof renderSearchKbOverlay === "function" ? renderSearchKbOverlay() : ""}</main>${picker}`;
 }
 
 // 待机（2026-11-30 定稿，固件 main/ui/apps/standby/standby_classic.cc 同一版）。
@@ -1284,6 +1325,7 @@ function v2ReadingHome() {
     <p class="v-rh-h">${t("recent")}</p>
     ${v2RecentStack()}
     <button class="v-rh-shelf" data-go="shelf">${ic("shelf")}<b>${L("书架", "Shelf")}</b><span>${L("全部的书", "All books")}</span>${ic("go", "chev")}</button>
+    ${v2Foot()}
   </main>`;
 }
 
@@ -1296,9 +1338,135 @@ function v2Screen() {
   if (s === "settings") return v2Settings();
   if (s === "shelf") return v2Shelf();
   if (s === "detail") return v2ReadingHome();
+  if (s === "tasks") return v2Tasks();
+  if (s === "transfer") return v2Transfer();
+  if (s === "buddy") return v2Buddy();
+  if (s === "wallpaper") return v2Walls();
+  if (s === "wall") return v2Wall();
+  if (s === "store") return v2Store();
   const html = { wallpaper, wall, tasks, transfer, store, shelf, book, buddy, wifi, pager }[s]();
-  return `${bar()}<main class="v-page">${v2Head(names()[s])}<div class="v-app">${html.replace(/^<div class="bar">[\s\S]*?<\/div>/, "")}</div></main>`;
+  // 还没重画的官方页（Wi-Fi、翻页器……）：去掉它自己的那条状态栏，套上统一页头页脚
+  const body = html.startsWith('<div class="bar sb"') ? html.slice(html.indexOf("</span></div>") + "</span></div>".length) : html;
+  return `${bar()}<main class="v-page">${v2Head(names()[s])}<div class="v-app">${body}</div>${v2Foot()}</main>`;
 }
+
+// ── 每日清单
+function v2Tasks() {
+  const done = state.taskTab === "done";
+  const open = state.todos.filter((x) => !x.done).length;
+  const fin = state.todos.length - open;
+  const list = state.todos.filter((x) => done ? x.done : !x.done);
+  const rows = list.length
+    ? `<div class="v-tlist">${list.map((x) => {
+        const i = state.todos.indexOf(x);
+        return `<button class="v-trow${x.done ? " done" : ""}" data-task="${i}"><i>${x.done ? ic("check") : ""}</i><span>${esc(x.text)}</span></button>`;
+      }).join("")}</div>`
+    : done ? v2Empty(L("还没有做完的", "Nothing done yet"), L("做完一条，点它，选「完成」。", "Tap an item and choose Done."))
+      : v2Empty(L("今天没有待办", "Nothing to do today"), L("按住 AI 键说「记一下……」，助理会记到这里。", "Hold the AI key and say “note that…”."));
+  const item = state.taskOpen >= 0 ? state.todos[state.taskOpen] : null;
+  const sheet = item ? `<div class="v-mask" data-task-cancel><div class="v-sheet">
+      <p>${esc(item.text)}</p>
+      ${item.done ? "" : `<button class="v-block" data-task-do="done">${L("完成", "Done")}</button>`}
+      <div class="v-two"><button class="v-line" data-task-do="del">${L("删掉", "Delete")}</button><button class="v-line" data-task-cancel>${L("算了", "Cancel")}</button></div>
+    </div></div>` : "";
+  return `${bar()}<main class="v-page" style="position:relative">${v2Head(names().tasks, L(`${open} 条没做`, `${open} open`))}
+    ${v2Pick([["todo", L("待办", "To do")], ["done", L(`做完了 ${fin}`, `Done ${fin}`)]], state.taskTab, "data-ttab")}
+    <div class="v-pane">${rows}</div>${v2Foot("1 / 1")}${sheet}</main>`;
+}
+
+// ── 传输：一页看全。上面是手机推过来、等着存的；下面是三种从电脑手机往里传的办法，点进去一步一步做。
+function v2Transfer() {
+  const view = state.xferView;
+  if (view === "local") {
+    const on = state.localService;
+    return `${bar()}<main class="v-page">${v2Head(L("同一 Wi-Fi 上传", "Upload over Wi-Fi"), on ? L("开着", "On") : L("关着", "Off"))}
+      <div class="v-pane">
+        ${on ? v2Steps([L("手机或电脑连上和本机同一个 Wi-Fi", "Join the same Wi-Fi as this device"),
+                        `${L("浏览器打开", "Open in a browser")}<code class="v-code">${esc(state.localServiceUrl)}</code>`,
+                        L("把书、字库、壁纸拖进去，传完会出现在书架和壁纸里", "Drop books, fonts or wallpapers; they appear on the shelf and in Wallpaper")])
+             : v2Empty(L("还没开", "Not started"), L("开了以后，在同一个 Wi-Fi 下用浏览器传书、字库和壁纸。只有 4G 时用「设备开热点」。", "Once on, upload from a browser on the same Wi-Fi. On 4G only, use the hotspot instead."))}
+      </div>
+      <div class="v-acts">${on ? `<button class="v-line wide" data-local-service>${L("关掉", "Stop")}</button>` : `<button class="v-block" data-local-service>${L("开始上传", "Start")}</button>`}</div>
+      ${v2Foot()}</main>`;
+  }
+  if (view === "ap") {
+    return `${bar()}<main class="v-page">${v2Head(L("设备开热点", "Device hotspot"), L("不用路由器", "No router needed"))}
+      <div class="v-pane">${v2Steps([
+        `${L("手机连 Wi-Fi「Metalio-EINK」，或扫下面的码", "Join Wi-Fi “Metalio-EINK” or scan the code")}<span class="v-qr">QR</span>`,
+        `${L("浏览器打开", "Open in a browser")}<code class="v-code">http://192.168.4.1</code>`])}</div>
+      ${v2Foot()}</main>`;
+  }
+  if (view === "usb") {
+    return `${bar()}<main class="v-page">${v2Head(L("当 U 盘用", "USB disk"), state.usb ? L("已接上电脑", "Connected") : L("没接", "Off"))}
+      <div class="v-pane">${v2Empty(state.usb ? L("电脑里能看到它了", "It shows up on the computer") : L("用数据线接上电脑", "Connect to a computer"),
+        state.usb ? t("usbOnHint") : t("usbOffHint"))}</div>
+      <div class="v-acts">${state.usb ? `<button class="v-line wide" data-usb>${t("usbOn")}</button>` : `<button class="v-block" data-usb>${t("usbOff")}</button>`}</div>
+      ${v2Foot()}</main>`;
+  }
+  const kinds = { "书籍": L("书", "Book"), "壁纸": L("壁纸", "Wallpaper"), "字体": L("字库", "Font") };
+  const inbox = PUSH.map(([name, kind]) => `<div class="v-row"><span><b>${esc(name)}</b><em>${kinds[kind]} · ${L("手机推来的", "from your phone")}</em></span><button class="v-line sm">${L("存下", "Save")}</button></div>`).join("");
+  const ways = [
+    ["local", "upload", L("同一 Wi-Fi 上传", "Upload over Wi-Fi"), state.localService ? L(`开着 · ${state.localServiceUrl}`, `On · ${state.localServiceUrl}`) : L("浏览器里传书、字库、壁纸", "Books, fonts, wallpapers from a browser")],
+    ["ap", "hotspot", L("设备开热点", "Device hotspot"), L("没有路由器时，手机直连本机", "No router: connect your phone directly")],
+    ["usb", "device", L("当 U 盘用", "USB disk"), state.usb ? L("已接上电脑", "Connected") : L("数据线接电脑，直接拷文件", "Copy files over a cable")],
+  ].map(([id, icon, name, note]) => `<button class="v-row" data-xfer="${id}">${ic(icon)}<span><b>${name}</b><em>${note}</em></span>${ic("go", "chev")}</button>`).join("");
+  return `${bar()}<main class="v-page">${v2Head(names().transfer, "", `<button class="v-ltag-btn" data-crefresh>${L("刷新", "Refresh")}</button>`)}
+    <div class="v-pane">
+      <p class="v-sec">${L("手机推来的", "From your phone")}<em>${PUSH.length}</em></p>
+      <nav class="v-rows">${inbox}</nav>
+      <p class="v-sec">${L("从电脑、手机传进来", "Send from a computer or phone")}</p>
+      <nav class="v-rows">${ways}</nav>
+    </div>${v2Foot()}</main>`;
+}
+
+// ── workbuddy
+function v2Buddy() {
+  if (!state.buddyBound) {
+    return `${bar()}<main class="v-page">${v2Head("workbuddy", L("还没绑定", "Not linked"))}
+      <div class="v-pane">${v2Steps([
+        `${L("用手机扫这个码登录", "Scan this code with your phone")}<span class="v-qr big">QR<b>5 min</b></span>`,
+        L("在手机上点「授权」，这台设备就绑定到你的 workbuddy 助理", "Tap Authorise on the phone to link this device")])}
+        <button class="v-line dashed" data-buddy-ok>${t("pretend")}</button></div>
+      ${v2Foot()}</main>`;
+  }
+  const menu = state.buddyMenu ? `<nav class="v-rows"><button class="v-row" data-buddy-sync><span><b>${t("sync")}</b></span></button><button class="v-row" data-buddy-relink><span><b>${t("relink")}</b></span></button></nav>` : "";
+  return `${bar()}<main class="v-page">${v2Head("workbuddy", L("在线", "Online"), `<button class="v-ltag-btn" data-buddy-menu>${L("更多", "More")}</button>`)}
+    <div class="v-pane">${menu}${v2Empty(t("ready"), `${t("todayWork")}<br>${t("hold")}`)}</div>
+    ${v2Foot()}</main>`;
+}
+
+// ── 壁纸：和书架一样的三列，两端贴边线；末尾一格「传壁纸」去传输页
+function v2Walls() {
+  const used = WALLS.map(([name, use], i) => [name, use, i]).filter(([name]) => name !== "空");
+  const cells = used.map(([name, use, i]) => {
+    const tag = use === "standby" ? L("待机", "Standby") : use === "shutdown" ? L("关机", "Off") : "";
+    return `<button class="v-wcell" data-wall="${i}"><i class="v-wimg">${tag ? `<em>${tag}</em>` : ""}</i><span>${name}</span></button>`;
+  }).join("") + `<button class="v-wcell add" data-go="transfer"><i class="v-wimg">${ic("upload")}</i><span>${L("传壁纸", "Add")}</span></button>`;
+  return `${bar()}<main class="v-page">${v2Head(names().wallpaper, L(`${used.length} 张`, `${used.length}`))}
+    <div class="v-pane"><div class="v-wgrid">${cells}</div></div>${v2Foot("1 / 1")}</main>`;
+}
+function v2Wall() {
+  const item = WALLS[state.wallIndex] || WALLS[0];
+  const uses = [["shutdown", L("关机", "Power off")], ["standby", L("待机", "Standby")], ["reading", L("阅读", "Reading")]];
+  return `${bar()}<main class="v-page">${v2Head(item[0], "1.2 MB")}
+    <div class="v-pane"><i class="v-wimg big"></i>
+      <p class="v-sec">${L("用在哪", "Use for")}</p>${v2Seg(uses, state.wallUse, "data-wuse")}</div>
+    <div class="v-acts"><button class="v-line wide" data-wclear>${t("clearSet")}</button></div>${v2Foot()}</main>`;
+}
+
+// ── 应用商店
+function v2Store() {
+  const all = [["阅读计时", "1.0.2", false, "tool"], ["词典", "0.4.0", false, "reading"], ["天气", "1.2.1", true, "tool"]];
+  const mine = state.storeTab === "mine";
+  const list = all.filter(([, , on]) => !mine || on);
+  const rows = list.map(([name, ver, on, cat]) => `<button class="v-row" data-app="${name}"><i class="v-appic">${name[0]}</i><span><b>${name}</b><em>${t(cat)} · ${ver}</em></span>${on ? `<i class="v-installed">${L("已装", "Installed")}</i>` : `<i class="v-line sm">${L("安装", "Install")}</i>`}</button>`).join("");
+  const sheet = state.appName ? `<div class="v-mask"><div class="v-sheet"><p><b>${state.appName}</b></p><p class="v-tip">${L("假壳子不会真的下载。", "The sim does not download anything.")}</p>
+      <button class="v-block">${t("install")}</button><button class="v-line wide" data-app-close>${t("close")}</button></div></div>` : "";
+  return `${bar()}<main class="v-page" style="position:relative">${v2Head(names().store, L(`${all.length} 个`, `${all.length}`))}
+    ${v2Pick([["all", L("全部", "All")], ["mine", L("装好的", "Installed")]], mine ? "mine" : "all", "data-store-tab")}
+    <div class="v-pane"><nav class="v-rows">${rows}</nav></div>${v2Foot("1 / 1")}${sheet}</main>`;
+}
+
 
 panel.addEventListener("click", (e) => {
   if (!isV2() || blocked()) return;
@@ -1415,6 +1583,10 @@ panel.addEventListener("click", (e) => {
     return render();
   }
   if (hit("[data-back]")) return back();
+  if ((el = hit("[data-xfer]"))) { state.xferView = el.dataset.xfer; return render(); }
+  if ((el = hit("[data-store-tab]"))) { state.storeTab = el.dataset.storeTab; return render(); }
+  if (hit("[data-crefresh]")) { toast(L("没有新东西", "Nothing new")); return; }
+  if (hit("[data-task-cancel]") && !hit("[data-task-do]") && (!hit(".v-sheet") || hit("button[data-task-cancel]"))) { state.taskOpen = -1; return render(); }
   if ((el = hit("[data-setting]"))) return openSetting(el.dataset.setting);
   if (hit("[data-float-close]")) return void v2CloseFloat("点了 ✕");
   if (hit("[data-float-toggle]")) return v2ExpandFloat();

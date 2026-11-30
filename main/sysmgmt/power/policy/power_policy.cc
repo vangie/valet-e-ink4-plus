@@ -1,3 +1,4 @@
+#include "sdkconfig.h"
 #include "cx25601n.h"
 #include "driver/usb_serial_jtag.h"
 #include <atomic>
@@ -423,7 +424,9 @@ static void CpuFreqAsyncCb(void* /*arg*/) {
 static std::atomic<uintptr_t> s_last_activity_pc{0};
 
 // Valet 诊断：没插电、又没进待机时，每分钟往日志（SD 卡日志只收 W 级）写一行为什么没进待机
+// 只在测试版里有（发布版省 app 分区）
 static void LogWhyAwakeLocked() {
+#if CONFIG_VALET_DEV_LINK
     static int64_t last_us = 0;
     const int64_t now = esp_timer_get_time();
     if (power_policy_mode == PowerPolicyMode::StandbyUi || now - last_us < 60 * 1000 * 1000) return;
@@ -437,6 +440,7 @@ static void LogWhyAwakeLocked() {
              static_cast<long long>(InactiveUsLocked() / 1000000), static_cast<unsigned long>(needs),
              static_cast<int>(power_policy_mode), static_cast<int>(power_policy_device_state),
              NeedsHardNetActiveLocked() ? 1 : 0, static_cast<unsigned>(s_last_activity_pc.load()));
+#endif
 }
 
 static void TickCb(void* /*arg*/) {
@@ -884,7 +888,9 @@ void PowerPolicy::NotifyUserActivity() {
         return;
     }
 
+#if CONFIG_VALET_DEV_LINK
     s_last_activity_pc.store(reinterpret_cast<uintptr_t>(__builtin_return_address(0)));
+#endif
     power_policy_last_user_activity_us = now;
 
     xSemaphoreGive(power_policy_mu);

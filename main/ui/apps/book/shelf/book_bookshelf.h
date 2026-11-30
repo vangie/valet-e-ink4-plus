@@ -17,6 +17,9 @@ constexpr int64_t kShelfSuppressRowClickUs = 400000;   // 只挡长按行松手�
 constexpr uint64_t kShelfCheckPaintDebounceUs = 280000;
 constexpr lv_coord_t kShelfTitleGap = UiSy(6);
 constexpr int kShelfCols = 3;
+// Valet：书架左右边距和「全部应用」一样（首页 kSide = 33）：标题、按钮、封面网格的两端都对齐这两条线
+constexpr lv_coord_t kShelfSide = 33;
+constexpr lv_coord_t ShelfContentWidth() { return LV_HOR_RES - 2 * kShelfSide; }
 constexpr int kShelfRows = 3;  // 每页固定 3×3
 constexpr lv_coord_t kShelfColGap = UiSx(12);
 constexpr lv_coord_t kShelfRowGap = UiSy(16);    // 上下两排间距

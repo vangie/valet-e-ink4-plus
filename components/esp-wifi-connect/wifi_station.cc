@@ -1,4 +1,5 @@
 #include "wifi_station.h"
+#include "sdkconfig.h"
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -377,11 +378,13 @@ void WifiStation::StartConnect() {
 
     reconnect_count_ = 0;
     if (lp_paused_) return;
+#if CONFIG_VALET_DEV_LINK   // 连网计时日志只在测试版里有（发布版省 app 分区）
     if (resume_started_us_ == 0) {
         resume_started_us_ = esp_timer_get_time();
         resume_associated_us_ = 0;
         connect_kind_ = "connect";
     }
+#endif
     err = esp_wifi_connect();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "STA connect skipped: %s", esp_err_to_name(err));
@@ -464,11 +467,13 @@ void WifiStation::WifiEventHandler(void* arg, esp_event_base_t /*event_base*/, i
                     cfg.sta.scan_method = WIFI_FAST_SCAN;
                     cfg.sta.channel = this_->last_channel_;
                 }
+#if CONFIG_VALET_DEV_LINK
                 this_->resume_started_us_ = esp_timer_get_time();
                 this_->resume_associated_us_ = 0;
                 this_->connect_kind_ = "resume";
                 ESP_LOGW(TAG, "resume: connecting to %s, %s", reinterpret_cast<const char*>(cfg.sta.ssid),
                          same_network ? "trying the last channel first" : "scanning all channels");
+#endif
                 if (this_->lp_paused_ || esp_wifi_set_config(WIFI_IF_STA, &cfg) != ESP_OK) return;
                 this_->reconnect_count_ = 0;
                 this_->scanning_ = false;
@@ -497,10 +502,12 @@ void WifiStation::WifiEventHandler(void* arg, esp_event_base_t /*event_base*/, i
             return;
         }
         this_->HandleScanResult();
+#if CONFIG_VALET_DEV_LINK
     } else if (event_id == WIFI_EVENT_STA_CONNECTED) {
         if (this_->resume_started_us_ != 0 && this_->resume_associated_us_ == 0) {
             this_->resume_associated_us_ = esp_timer_get_time();
         }
+#endif
     } else if (event_id == WIFI_EVENT_STA_DISCONNECTED) {
         xEventGroupClearBits(this_->event_group_, WIFI_EVENT_CONNECTED);
         if (this_->reconnect_count_ < MAX_RECONNECT_COUNT) {
@@ -544,6 +551,7 @@ void WifiStation::IpEventHandler(void* arg, esp_event_base_t /*event_base*/, int
         this_->last_channel_ = ap.primary;
         this_->last_channel_ssid_ = this_->ssid_;
     }
+#if CONFIG_VALET_DEV_LINK
     if (this_->resume_started_us_ != 0) {
         // 待机醒来到能联网各花多久：关联（找 AP + 握手）和拿 IP（DHCP）分开记，写进 SD 日志
         const int64_t now = esp_timer_get_time();
@@ -553,6 +561,7 @@ void WifiStation::IpEventHandler(void* arg, esp_event_base_t /*event_base*/, int
                  int((now - assoc) / 1000), int(ap.primary));
         this_->resume_started_us_ = 0;
     }
+#endif
     xEventGroupSetBits(this_->event_group_, WIFI_EVENT_CONNECTED);
     this_->scanning_ = false;
     if (this_->on_connected_) {

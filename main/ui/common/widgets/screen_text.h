@@ -43,6 +43,15 @@ static inline bool ScreenFontHasText(const lv_font_t* font, const char* text) {
     return true;
 }
 
+/**
+ * @brief 单行文字要往下挪多少才能让笔画（不是行框）上下居中。
+ * @note 中文字体的字形在行框里偏上（30 px 界面字约 3 px），按行框居中看起来偏高；按字体自己的字形尺寸算，换字体也对。
+ */
+int32_t ScreenTextInkCentreOffset(const lv_font_t* font, const char* text);
+
+/** @brief 让单行标签按笔画上下居中（标签已设好字体和文字后调用）。 */
+void ScreenLabelCentreInk(lv_obj_t* label);
+
 /** @brief 按可用宽高优先选择完整换行字号；最小字号仍放不下时省略显示。 */
 static inline void ScreenFitLabel(lv_obj_t* label, int32_t width, int32_t height,
                                   const lv_font_t* preferred = nullptr) {
