@@ -268,8 +268,10 @@ void ApplyCover(ScreenUiCompletion* completion) {
         lv_obj_center(s_cover);
         Show(s_book_slip_box, false);
         lv_obj_invalidate(s_book);
+        // 只有真的换了画面才要再等一帧刷屏；读不到封面时什么都没变，不会再有刷屏，
+        // 这时再去要一帧，待机流程会一直等到 30 秒超时、放弃待机（2026-11-30 拔线后不待机）
+        StandbyScreen_ClassicContentChanged();
     }
-    StandbyScreen_ClassicContentChanged();
 }
 void CoverTask(void* arg) {
     auto* load = static_cast<CoverLoad*>(arg);

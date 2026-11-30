@@ -200,8 +200,22 @@ esp_err_t power_hw_standby_rails_restore(void) {
     return err;
 }
 
-static void SleepAbort(const char* why, unsigned applied) {
+// BOOT（AI 键）当唤醒源：gpio_wakeup_enable 把这颗键的中断改成低电平触发，gpio_wakeup_disable 却不改回来。
+// 键上挂着按键中断，醒来时键还按着，低电平中断会一刻不停地触发，CPU 出不来，中断看门狗复位
+// （2026-11-30 长按 AI 键唤醒时重启）。所以睡前关掉这颗键的普通中断，醒来改回边沿触发再打开。
+static esp_err_t BootWakeArm() {
+    gpio_intr_disable(BOOT_BUTTON_GPIO);
+    return gpio_wakeup_enable(BOOT_BUTTON_GPIO, GPIO_INTR_LOW_LEVEL);
+}
+
+static void BootWakeRelease() {
     gpio_wakeup_disable(BOOT_BUTTON_GPIO);
+    gpio_set_intr_type(BOOT_BUTTON_GPIO, GPIO_INTR_ANYEDGE);   // 和 expander_button_input.cc 的 setup_boot_gpio 一致
+    gpio_intr_enable(BOOT_BUTTON_GPIO);
+}
+
+static void SleepAbort(const char* why, unsigned applied) {
+    BootWakeRelease();
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
     ESP_LOGW(TAG, "%s (applied=0x%x)", why, applied);
     if ((applied & kLsRails) != 0) {
@@ -351,11 +365,10 @@ esp_err_t power_hw_light_sleep_once(uint64_t max_sleep_us) {
         return ESP_ERR_INVALID_STATE;
     }
     if (KeyBindingsNeedsWake(BindingKey::Boot) || KeyBindingsWakesToAi(BindingKey::Boot)) {
-        esp_err_t boot_error = gpio_wakeup_enable(BOOT_BUTTON_GPIO, GPIO_INTR_LOW_LEVEL);
+        esp_err_t boot_error = BootWakeArm();
         if (boot_error == ESP_OK) boot_error = esp_sleep_enable_gpio_wakeup();
         if (boot_error != ESP_OK || gpio_get_level(BOOT_BUTTON_GPIO) == 0) {
             SleepAbort("abort light sleep: BOOT wake", applied);
-            gpio_wakeup_disable(BOOT_BUTTON_GPIO);
             return boot_error == ESP_OK ? ESP_ERR_INVALID_STATE : boot_error;
         }
     }
@@ -399,7 +412,7 @@ esp_err_t power_hw_light_sleep_once(uint64_t max_sleep_us) {
         if (!(wake_port & (1u << (EPD_IO_VOL_DOWN & 7)))) key_latch |= 1u << 3;
     }
     s_key_wake_latch.store(key_latch);
-    gpio_wakeup_disable(BOOT_BUTTON_GPIO);
+    BootWakeRelease();
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
     esp_rom_printf("PowerHw: light_sleep wake err=%s cause=%d power_low=%d\n", esp_err_to_name(err), (int)cause,
                    s_gpio_wake_power_low ? 1 : 0);
