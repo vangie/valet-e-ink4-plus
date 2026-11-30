@@ -169,6 +169,9 @@ void StatusBarIconsAttach(const EpdStatusBar& bar) {
     const int net_w = lv_obj_get_style_width(lv_obj_get_parent(bar.network_label), LV_PART_MAIN);
     MakeIconView(bar.network_label, net_w, kIconH + 8, DrawNetwork);
     lv_obj_align(bar.network_label, LV_ALIGN_LEFT_MID, 0, 0);
+    // 上游 2.0.85 把 Wi-Fi 字形居中在槽里，右边电量组再让出同样的半个槽来对称；Valet 的网络图标贴左，
+    // 所以右边也贴边，不留那半个槽，两侧都只留 bar 的 kStatusPadH
+    if (lv_obj_t* right = lv_obj_get_parent(bar.battery_label)) lv_obj_set_style_pad_right(right, 0, 0);
     MakeIconView(bar.battery_label, kBattTotalW, kBattH, DrawBattery);
     lv_obj_set_style_translate_y(bar.battery_label, kIconNudgeY + 2, 0);   // 电池框比网络图标矮，单独对准数字
     MakeIconView(bar.mute_label, Icon(VALET_ICON_SB_MUTE)->header.w, kIconH, DrawMute);
