@@ -1,4 +1,6 @@
 #include "net_proxy.h"
+#include <mutex>
+#include <vector>
 #include <unistd.h>
 #include <algorithm>
 #include <cstring>
@@ -23,6 +25,34 @@ EspSsl::~EspSsl() {
         event_group_ = nullptr;
     }
 }
+
+#ifdef CONFIG_ESP_TLS_CLIENT_SESSION_TICKETS
+// 每个主机记一份上次的 TLS 会话：下次连同一主机时带上，服务器认就跳过证书和密钥交换（实测整套握手 ~1.7 s）。
+// 服务器不认就自动走完整握手，结果一样。只存在内存里，重启后第一次照常完整握手。
+namespace {
+std::mutex s_sessions_mutex;
+struct SavedSession { std::string host; int port; esp_tls_client_session_t* session; };
+std::vector<SavedSession> s_sessions;
+
+esp_tls_client_session_t* TakeSession(const std::string& host, int port) {
+    std::lock_guard<std::mutex> lock(s_sessions_mutex);
+    for (auto it = s_sessions.begin(); it != s_sessions.end(); ++it) {
+        if (it->host == host && it->port == port) { auto* session = it->session; s_sessions.erase(it); return session; }
+    }
+    return nullptr;
+}
+
+void KeepSession(const std::string& host, int port, esp_tls_client_session_t* session) {
+    if (!session) return;
+    std::lock_guard<std::mutex> lock(s_sessions_mutex);
+    for (auto& item : s_sessions) {
+        if (item.host == host && item.port == port) { esp_tls_free_client_session(item.session); item.session = session; return; }
+    }
+    if (s_sessions.size() >= 4) { esp_tls_free_client_session(s_sessions.front().session); s_sessions.erase(s_sessions.begin()); }
+    s_sessions.push_back({host, port, session});
+}
+}  // namespace
+#endif
 
 bool EspSsl::Connect(const std::string& host, int port) {
     if (!event_group_) {
@@ -91,7 +121,15 @@ bool EspSsl::Connect(const std::string& host, int port) {
             return false;
         }
     }
+#ifdef CONFIG_ESP_TLS_CLIENT_SESSION_TICKETS
+    esp_tls_client_session_t* offered = TakeSession(host, port);
+    cfg.client_session = offered;
+#endif
     int ret = esp_tls_conn_new_sync(host.c_str(), host.length(), port, &cfg, tls_client_);
+#ifdef CONFIG_ESP_TLS_CLIENT_SESSION_TICKETS
+    if (offered) esp_tls_free_client_session(offered);
+    if (ret == 1) KeepSession(host, port, esp_tls_get_client_session(tls_client_));
+#endif
     if (ret != 1) {
         esp_tls_error_handle_t last_error;
         if (esp_tls_get_error_handle(tls_client_, &last_error) == ESP_OK) {

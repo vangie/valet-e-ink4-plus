@@ -480,6 +480,7 @@ void ValetDevLinkHandle(const char* json) {
         else ESP_LOGW(TAG, "proxy: %s %s:%d wifi=%d cell=%d", prefs.kind == net_proxy::Kind::kSocks5 ? "socks5"
                       : prefs.kind == net_proxy::Kind::kShadowsocks ? "shadowsocks" : prefs.kind == net_proxy::Kind::kTrojan ? "trojan" : "http",
                       prefs.host.c_str(), prefs.port, prefs.on_wifi, prefs.on_cell);
+#if CONFIG_VALET_DEV_AUDIO_PROBE
     } else if (!strcmp(cmd, "voiceprobe")) {
         // 仅测试版：从 url 下载 play.raw 播放并录音，把麦克风和参考传回 url/upload
         extern void ValetVoiceProbe(const char* base);
@@ -491,6 +492,7 @@ void ValetDevLinkHandle(const char* json) {
         int stall = 0, amp = 0;
         Int(root, "stall", &stall, 0); Int(root, "amp", &amp, 0);
         ValetAudioProbe(stall, amp);
+#endif
     } else if (!strcmp(cmd, "droplink")) {
         // 仅测试版：关掉当前和助理的连接（发关闭帧，网关回关闭），看通话能不能自己接回来。
         ValetProtocol::DropLinkForTest();

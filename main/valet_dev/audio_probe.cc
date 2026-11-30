@@ -3,7 +3,7 @@
 // 记下它写出去时的样本序号，再在录到的声音里找它出现的位置。两者之差就是这一路的延迟（样本数）。
 // 中途可以故意让循环停一下（模拟墨水屏刷新时音频任务抢不到 CPU），看停顿之后延迟变不变。
 #include "sdkconfig.h"
-#if CONFIG_VALET_DEV_LINK
+#if CONFIG_VALET_DEV_LINK && CONFIG_VALET_DEV_AUDIO_PROBE
 #include "sysmgmt/audio/audio_runtime.h"
 #include "infra/tasks/task_create.h"
 #include "boards/common/board/board.h"

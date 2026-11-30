@@ -50,4 +50,13 @@ config VALET_DEV_LINK
         Anyone with the USB cable can drive the device, so keep this off in
         builds that leave the desk. Driven by tools/dev/valetdev.py.
 
+config VALET_DEV_AUDIO_PROBE
+    bool "Dev link: audio probes (voiceprobe / audioprobe)"
+    depends on VALET_DEV_LINK
+    default n
+    help
+        Speaker-to-mic delay and voice round-trip probes for audio work.
+        Off by default to keep the test image inside the app partition;
+        turn it on in sdkconfig.devtest when measuring audio.
+
 endmenu
