@@ -101,11 +101,17 @@ inline bool FirmwarePsramCanAllocate(size_t bytes, size_t working = 0) {
 inline std::mutex firmware_internal_budget_mutex;  // 保护任务创建、JPEG 工作区及图像和正文的内部 RAM 回退分配
 
 /** @brief 供统一任务创建入口估算内部 RAM 余量；调用方须串行保护检查与创建。 */
+// Valet：建任务的余量线单独设为 32 KB（其余仍按 50 KB）。提问页开着时音频 DMA 和 TLS 常驻约 39 KB，
+// 内部 RAM 只剩 ~56 KB，50 KB 线下连上游 8 KB 的网络/存储/音频工作任务都建不起来，回答直接丢
+// （2026-11-30 实测）。合并 2.0.85 之前 Valet 没有这条线，同样的占用下提问和通话一直正常；
+// 健康运行时内部 RAM 历史最低 34.6 KB，32 KB 仍在它之下留了余量。
+inline constexpr uint32_t kFirmwareTaskFloorBytes = 32 * 1024;
+
 inline bool FirmwareTaskMemoryAvailable(size_t stack_bytes, uint32_t stack_caps) {
     const size_t internal_bytes = sizeof(StaticTask_t) +
         ((stack_caps & MALLOC_CAP_SPIRAM) != 0 ? 0 : stack_bytes);
     return heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >=
-           kFirmwareInternalFloorBytes + internal_bytes;
+           kFirmwareTaskFloorBytes + internal_bytes;
 }
 
 /**

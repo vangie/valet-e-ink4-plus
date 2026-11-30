@@ -114,7 +114,9 @@ void SystemMonitor_Start() {
                 last_loop_end_us = static_cast<uint64_t>(esp_timer_get_time());
             }
         },
-        "sys_mon", 4096, nullptr, 1, nullptr, tskNO_AFFINITY, 0);
+        // Valet：栈放 PSRAM，常驻任务省下 4 KB 内部 RAM（提问页开着时后台存储任务就差这点过不了余量线）。
+        // 这里只读电量计（I2C）和打日志，不碰 Flash。
+        "sys_mon", 4096, nullptr, 1, nullptr, tskNO_AFFINITY, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (result != pdPASS) {
         ESP_LOGE("SystemMonitor", "task creation failed");
     }

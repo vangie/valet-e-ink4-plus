@@ -121,7 +121,7 @@ void ValetProtocol::RunReceiver() {
         DrainPlayback();
     }
     xEventGroupSetBits(events_, kExit);
-    vTaskDelete(nullptr);
+    vTaskDeleteWithCaps(nullptr);   // 栈在 PSRAM（WithCaps 创建），必须这样退出
 }
 void ValetProtocol::StopReceiver() {
     closing_ = true;
@@ -146,7 +146,10 @@ bool ValetProtocol::ConnectOnce(bool bootstrap) {
         if (opened_ && session_live_) { StartReconnect(); return; }
         SetError("助理连接已断开，请重新进入");
     });
-    if (FirmwareCreateTask([](void* arg) { static_cast<ValetProtocol*>(arg)->RunReceiver(); }, "valet_receive", 10240, this, 4, &receiver_, tskNO_AFFINITY, 0) != pdPASS) return false;
+    // 栈放 PSRAM：提问页开着时音频 DMA 吃掉约 32 KB 内部 RAM，只剩 ~59 KB，10 KB 内部栈过不了 50 KB 余量线，
+    // 收不到回答（2026-11-30「连不上助理」）。这个任务只解析消息、转交别的任务，不碰 Flash，PSRAM 栈安全。
+    if (FirmwareCreateTask([](void* arg) { static_cast<ValetProtocol*>(arg)->RunReceiver(); }, "valet_receive", 10240, this, 4, &receiver_, tskNO_AFFINITY,
+                           MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) return false;
     const auto endpoint = valet::wire::Endpoint(profile_.connection.url);
     const int64_t started = esp_timer_get_time();
     const bool socket_connected = !endpoint.empty() && socket_->Connect(endpoint.c_str());
