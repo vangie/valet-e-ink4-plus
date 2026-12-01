@@ -4,6 +4,7 @@
 #include <functional>
 #include <new>
 #include <utility>
+#include <vector>
 #include <esp_log.h>
 #include "assets/lang_config.h"
 #include "boards/common/storage/sd_access.h"
@@ -11,6 +12,7 @@
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/apps/settings/settings_keys.h"
 #include "ui/apps/settings/settings_common.h"
+#include "ui/home/valet_page.h"
 #include "ui/apps/settings/settings_screen.h"
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "ui/common/drawing/ui_scale.h"
@@ -158,9 +160,8 @@ void SettingsKeysRefresh() {
         return;
     }
     if (!s_saving) {
-        lv_obj_set_state(s_gesture_toggle, LV_STATE_CHECKED, KeyBindingsGesturesEnabled());
+        SettingsValetSelect(s_gesture_toggle, KeyBindingsGesturesEnabled() ? 1 : 0);
     }
-    lv_obj_set_state(s_gesture_toggle, LV_STATE_DISABLED, s_saving);
 }
 
 static void SaveResult(BindingSaveResult result) {
@@ -276,67 +277,61 @@ static void Gesture(lv_event_t *event) {
     ScreenLvAsync(RebuildAsync);
 }
 
-static void StyleSection(lv_obj_t *section) {
-    lv_obj_set_style_border_width(section, UiSx(1), 0);
-    lv_obj_set_style_border_color(section, UiColorForeground(), 0);
-    lv_obj_set_style_border_opa(section, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(section, 0, 0);
-    lv_obj_set_style_pad_all(section, UiSx(8), 0);
-    lv_obj_set_style_shadow_width(section, UiSx(2), 0);
-    lv_obj_set_style_shadow_ofs_y(section, UiSy(1), 0);
-    lv_obj_set_style_shadow_color(section, UiColorForeground(), 0);
-    lv_obj_set_style_shadow_opa(section, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(section, UiColorBackground(), 0);
-    lv_obj_set_style_bg_opa(section, LV_OPA_COVER, 0);
-}
-
 static void BuildEditor() {
     lv_obj_clean(s_body);
-    auto *gestures = ScreenCreateOptionGrid(s_body, 2);
-    StyleSection(gestures);
-    for (bool long_press : {false, true}) {
-        const char *title = long_press ? SettingsKeysText("长按", "Long press") : SettingsKeysText("短按", "Short press");
-        auto *button = ScreenCreateSelectableOption(gestures, title, Gesture, long_press);
-        lv_obj_set_style_pad_all(button, UiSx(4), 0);
-        lv_obj_set_style_min_height(button, 0, 0);
-        lv_obj_set_height(button, std::max<int>(UiSy(44), ScreenTextHeight(UiFont(UiFontRole::Caption)) + UiSy(12)));
-        ScreenStyleSelectable(button, lv_obj_get_child(button, 0), s_long == long_press);
-        lv_obj_set_style_border_width(button, UiSx(1), 0);
-    }
+    const lv_coord_t w = LV_HOR_RES - UiSx(32);
+    const char *press_labels[] = {SettingsKeysText("短按", "Short press"), SettingsKeysText("长按", "Long press")};
+    const intptr_t press_user[] = {0, 1};
+    ValetSlantCreate(s_body, w, 76, press_labels, 2, s_long ? 0b10u : 0b01u, false, Gesture, nullptr, press_user);
+
     for (bool local : {false, true}) {
-        auto *group = Container(s_body);
-        StyleSection(group);
-        Text(group,
-             local ? SettingsKeysText("局部功能", "Page functions") : SettingsKeysText("全局功能", "Global functions"),
-             true);
-        auto *grid = ScreenCreateOptionGrid(group, 2);
-        lv_obj_set_style_pad_row(grid, UiSy(5), 0);
+        SettingsValetGap(s_body, 20);
+        SettingsValetLabel(
+            s_body, local ? SettingsKeysText("局部功能", "Page functions") : SettingsKeysText("全局功能", "Global functions"));
+        std::vector<decltype(&kActions[0])> items;
         for (const auto &action : kActions) {
             const bool action_local = (BindingBit(action.action) & kBindingLocalActions) != 0;
-            if (action_local != local || !KeyBindingsActionSupported(action.action)) {
-                continue;
-            }
-            auto *button =
-                ScreenCreateSelectableOption(grid, ActionName(action), Choose, static_cast<intptr_t>(action.action));
-            lv_obj_set_style_pad_hor(button, UiSx(4), 0);
-            lv_obj_set_style_pad_ver(button, UiSy(2), 0);
-            lv_obj_set_style_min_height(button, 0, 0);
-            lv_obj_set_height(button, std::max<int>(UiSy(35), ScreenTextHeight(UiFont(UiFontRole::Caption)) +
-                                                                  2 * (UiSy(2) + kScreenBorderW)));
-            auto *label = lv_obj_get_child(button, 0);
-            lv_obj_set_style_text_font(label, UiFont(UiFontRole::Caption), 0);
-            const bool selected = action.action == BindingAction::None
-                                      ? KeyBindingsGet(s_key, s_long) == 0
-                                      : (KeyBindingsGet(s_key, s_long) & BindingBit(action.action)) != 0;
-            ScreenStyleSelectable(button, label, selected);
-            lv_obj_set_style_border_width(button, UiSx(1), 0);
-            if (!KeyBindingsCanBind(s_key, s_long, KeyBindingsCandidate(KeyBindingsGet(s_key, s_long), action.action))) {
-                lv_obj_add_state(button, LV_STATE_DISABLED);
-                lv_obj_set_style_border_width(button, 0, 0);
-                lv_obj_set_style_text_opa(label, LV_OPA_50, 0);
-                lv_obj_add_event_cb(button, ScreenDrawDisabledBorder, LV_EVENT_DRAW_MAIN_END, nullptr);
+            if (action_local == local && KeyBindingsActionSupported(action.action)) {
+                items.push_back(&action);
             }
         }
+        auto *stack = lv_obj_create(s_body);
+        lv_obj_remove_style_all(stack);
+        lv_obj_set_size(stack, w, LV_SIZE_CONTENT);
+        lv_obj_clear_flag(stack, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
+        lv_obj_t *rows[16] = {};
+        int row_count = 0;
+        for (size_t i = 0; i < items.size() && row_count < 16; i += 2) {
+            const int cnt = (i + 1 < items.size()) ? 2 : 1;
+            const char *labels[2] = {};
+            intptr_t users[2] = {};
+            uint32_t fill = 0;
+            for (int c = 0; c < cnt; ++c) {
+                const auto *act = items[i + c];
+                labels[c] = ActionName(*act);
+                users[c] = static_cast<intptr_t>(act->action);
+                const bool selected = act->action == BindingAction::None
+                                          ? KeyBindingsGet(s_key, s_long) == 0
+                                          : (KeyBindingsGet(s_key, s_long) & BindingBit(act->action)) != 0;
+                if (selected) {
+                    fill |= (1u << c);
+                }
+            }
+            auto *row = ValetSlantCreate(stack, w, 68, labels, cnt, fill, (row_count % 2) == 1, Choose, nullptr, users);
+            for (int c = 0; c < cnt; ++c) {
+                const auto *act = items[i + c];
+                if (!KeyBindingsCanBind(s_key, s_long, KeyBindingsCandidate(KeyBindingsGet(s_key, s_long), act->action))) {
+                    if (auto *cell = ValetSlantCell(row, c)) {
+                        lv_obj_clear_flag(cell, LV_OBJ_FLAG_CLICKABLE);
+                        if (auto *lbl = lv_obj_get_child(cell, 0)) {
+                            lv_obj_set_style_text_opa(lbl, LV_OPA_40, 0);
+                        }
+                    }
+                }
+            }
+            rows[row_count++] = row;
+        }
+        ValetSlantStack(rows, row_count, 0, 0);
     }
 }
 
@@ -541,18 +536,21 @@ static void Reset(lv_event_t *event) {
 }
 
 void SettingsKeysBuild(lv_obj_t *page) {
-    auto *gestures = SettingsCreateSection(page, SettingsKeysText("手势开关", "Gesture switch"));
-    auto *gesture_group = SettingsCreateListGroup(gestures);
-    s_gesture_toggle = SettingsCreateToggle(
-        gesture_group, SettingsKeysText("手势识别", "Gesture recognition"), [](lv_event_t *event) {
+    SettingsValetLabel(page, SettingsKeysText("手势识别", "Gesture recognition"));
+    const char *gesture_names[] = {SettingsKeysText("关", "Off"), SettingsKeysText("开", "On")};
+    const intptr_t gesture_vals[] = {0, 1};
+    s_gesture_toggle = SettingsValetSegments(
+        page, gesture_names, 2,
+        [](lv_event_t *event) {
             if (s_saving) {
                 return;
             }
-            const bool enabled = lv_obj_has_state(lv_event_get_current_target_obj(event), LV_STATE_CHECKED);
+            const bool enabled = reinterpret_cast<intptr_t>(lv_event_get_user_data(event)) != 0;
             if (enabled != KeyBindingsGesturesEnabled()) {
                 SubmitSave([enabled] { return KeyBindingsSetGesturesEnabled(enabled); });
             }
-        });
+        },
+        gesture_vals);
     lv_obj_add_event_cb(s_gesture_toggle, [](lv_event_t *event) {
         if (s_gesture_toggle == lv_event_get_target_obj(event)) {
             s_gesture_toggle = nullptr;
@@ -560,25 +558,20 @@ void SettingsKeysBuild(lv_obj_t *page) {
     }, LV_EVENT_DELETE, nullptr);
     SettingsKeysRefresh();
 
-    auto *help = SettingsCreateSection(page, SettingsKeysText("功能自定义说明", "Customization guide"));
-    auto *guide = SettingsCreateListGroup(help);
-    SettingsCreateListRow(guide, SettingsKeysText("功能说明", "Function help"), "", Help);
-    SettingsCreateSectionHint(help, SettingsKeysText("一些按键自定义功能时需要注意的事项",
-                                                   "Notes on customizing key functions."));
-
-    auto *custom = SettingsCreateSection(page, SettingsKeysText("自定义功能", "Custom functions"));
-    auto *list = SettingsCreateListGroup(custom);
+    SettingsValetGap(page, 24);
+    SettingsValetRow(page, SettingsKeysText("功能说明", "Function help"),
+                     SettingsKeysText("一些按键自定义功能时需要注意的事项", "Notes on customizing key functions."), Help);
     for (auto key : kKeyOrder) {
-        SettingsCreateListRow(list, KeyName(key), "", [](lv_event_t *event) {
+        SettingsValetRow(page, KeyName(key), "", [](lv_event_t *event) {
             s_key = static_cast<BindingKey>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
             s_long = false;
             ScreenNavigateTo(SettingsKeysCreate, SettingsScreen::CreateKeys);
         }, static_cast<intptr_t>(key));
     }
 
-    auto *defaults = SettingsCreateSection(page, SettingsKeysText("恢复默认设置", "Restore defaults"));
-    auto *reset = SettingsCreateListGroup(defaults);
-    SettingsCreateListRow(reset, SettingsKeysText("重置按键功能", "Reset key functions"), "", Reset);
+    SettingsValetGap(page, 24);
+    const char *reset_labels[] = {SettingsKeysText("恢复默认", "Restore defaults")};
+    ValetSlantCreate(page, LV_HOR_RES - 2 * kValetPageSide, 76, reset_labels, 1, 0, false, Reset, nullptr);
 }
 
 lv_obj_t *SettingsKeysCreate() {
