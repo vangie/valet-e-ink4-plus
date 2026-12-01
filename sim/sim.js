@@ -17,6 +17,8 @@ function keyHelp() {
     ? (state.speaking ? "短按打断" : "短按收起悬窗") + (state.live ? "" : "；长按在悬窗里说话")
     : v ? `短按${state.sheet ? "收起" : "打开"}工具面板；长按在页面下方的悬窗里问这一页`
       : `短按${state.sheet ? "收起" : "弹出"}阅读卡片；长按带这一页进${askName}`;
+  if (v && (s === "wallpaper" || s === "wall")) ai = s === "wall" ? "长按：以图改图，说怎么改这张" : "长按：以文生图，说想要什么样的壁纸";
+  if (v && s === "wgen") ai = "按住说想要什么样的，松开填进去";
   if (s === "ai") ai = live ? "短按打断助手说话" : "按住说话，松开发送；短按停下回答";
   const vol = readingActive() ? "加 = 上一页，减 = 下一页，长按连翻" : "调音量，长按到最大或静音";
   let menu = "返回上一级；长按回首页";
@@ -49,6 +51,7 @@ function render() {
   if (!isV2()) classicAfterRender();
   if (isV2() && state.float) v2SnapFloatSoon();
   if (isV2() && v2.sel && !v2.drag) v2PlaceSelPop();
+  if (isV2() && state.screen === "wallpaper" && state.wallTab === "community") v2CommAfterRender();
   const where = state.off ? "关机" : state.booting ? "开机中" : state.standby ? "待机" : names()[state.screen];
   nowEl.innerHTML = `<p>现在在「${where}」，按键是：</p><dl>${keyHelp()
     .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;

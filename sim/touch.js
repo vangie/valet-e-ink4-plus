@@ -369,6 +369,11 @@ document.addEventListener("pointercancel", endScrollDrag);
 // 屏上的「按住说话」：按下开始听，松手发送。画面会重画，所以松手在 document 上等。
 let screenHold = false;
 panel.addEventListener("pointerdown", (e) => {
+  if (!blocked() && state.screen === "wgen" && e.target.closest("[data-hold]")) {
+    e.preventDefault();
+    screenHold = "wgen";
+    return wgenListen();
+  }
   if (blocked() || (state.screen !== "ai" && !state.float) || state.live || !e.target.closest("[data-hold]")) return;
   e.preventDefault();
   screenHold = true;
@@ -377,7 +382,9 @@ panel.addEventListener("pointerdown", (e) => {
 });
 document.addEventListener("pointerup", () => {
   if (!screenHold) return;
+  const wgen = screenHold === "wgen";
   screenHold = false;
+  if (wgen) return wgenHeard();
   stopListeningAndSend();
 });
 function dropHold() {

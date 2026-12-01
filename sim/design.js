@@ -82,6 +82,7 @@ const V2_ICONS = {
   store: '<path d="M5 8.5h14l-1 12H6zM9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
   tasks: '<path d="M3.2 6.2l1.8 1.8 2.8-3.4M10 6.4h11M3.8 12.4h3M10 12.4h11M3.8 18.4h3M10 18.4h11"/>',
   refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4.5H15"/>',
+  spark: '<path d="M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9z"/><path d="M18.5 15v5M16 17.5h5"/>',
   tune: '<path d="M3 6h9.6M17.4 6H21M3 12h2.6M10.4 12H21M3 18h7.6M15.4 18H21"/><circle cx="15" cy="6" r="2.2"/><circle cx="8" cy="12" r="2.2"/><circle cx="13" cy="18" r="2.2"/>',
   sentence: '<path d="M4 6h16M4 12h16M4 18h9"/><path d="M17 16v4h3"/>',
   quest: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17.2h.01"/>',
@@ -233,6 +234,24 @@ function v2Pick(items, current, attr) {
   const first = String(items[0][0]) === String(current);
   return `<div class="v-subject ${first ? "at-book" : "at-solo"}">${items.map(([id, name]) =>
     `<button ${attr}="${id}" class="${String(id) === String(current) ? "on" : ""}">${name}</button>`).join("")}</div>`;
+}
+// 一组按钮：一个外框，中间用斜线分开（同书架「搜书 / 设定」）；主按钮那一格填黑，边也是斜的。
+// items = [[属性, 文字], …]；primary = 填黑那一格的下标（-1 不填；也可以是下标数组，几格一起填黑）；tall = 大按钮（图标在上，字在下）
+// flip = 反向斜切（＼）：两排按钮时第二排用，和首页斜切格一样一排正一排反
+function v2Slant(items, primary = -1, tall = false, flip = false) {
+  const n = items.length, s = tall ? 20 : 12;
+  const at = (j, top) => `calc(${(100 * j / n).toFixed(3)}% ${top !== flip ? "+" : "-"} ${j === 0 || j === n ? 0 : s / 2}px)`;
+  const dark = [].concat(primary).filter((k) => k >= 0);
+  const fill = dark.map((k) => `<i class="v-slant-fill" style="clip-path: polygon(${at(k, true)} 0, ${at(k + 1, true)} 0, ${at(k + 1, false)} 100%, ${at(k, false)} 100%)"></i>`).join("");
+  const cuts = items.slice(1).map((_, k) => `<i class="v-slant-cut" style="left: ${(100 * (k + 1) / n).toFixed(3)}%"></i>`).join("");
+  return `<div class="v-slant${tall ? " tall" : ""}${flip ? " flip" : ""}">${fill}${cuts}${items.map(([attrs, text], i) => `<button ${attrs}${dark.includes(i) ? ' class="on"' : ""}>${text}</button>`).join("")}</div>`;
+}
+// 做事的按钮块：按 perRow 分排拼成一块，不留缝，斜线一正一反，黑白相间（第一排第 2 格黑，下一排第 1、3 格黑……）
+function v2Block(items, perRow = 2) {
+  const rows = [];
+  for (let i = 0; i < items.length; i += perRow) rows.push(items.slice(i, i + perRow));
+  if (rows.length === 1) return v2Slant(rows[0], 0);
+  return `<div class="v-slant-stack">${rows.map((row, r) => v2Slant(row, row.map((_, k) => k).filter((k) => (k + r) % 2 === 1), false, r % 2 === 1)).join("")}</div>`;
 }
 // 空页：一句大字，一句灰字说接下来怎么做
 function v2Empty(head, note) {
@@ -504,6 +523,9 @@ const V2_PARENT = { power: "device", storage: "device", lang: "device", diag: "d
 // 返回 true = 这次返回已经在设置里往上走了一级。
 function v2Back() {
   if (state.screen === "tasks" && state.taskOpen >= 0) { state.taskOpen = -1; render(); return true; }
+  if (state.screen === "wgen" && state.wgen.checking) { state.wgen.checking = false; render(); return true; }
+  if (state.screen === "wgen" && state.wgen.picking) { state.wgen.picking = false; render(); return true; }
+  if (state.screen === "wgen") { cancel("wgen"); if (state.wgen.phase === "drawing") log("返回：不画了。"); state.wgen.phase = "idle"; }
   if (state.screen === "transfer" && state.xferView) { state.xferView = null; render(); return true; }
   if (state.screen === "reader" && state.sheet && state.sheetTab !== "home") {
     state.sheetTab = "home";
@@ -810,17 +832,26 @@ function v2SheetMarks() {
 }
 function v2SheetType() {
   const miss = missingGlyphs(state.page);
-  const fonts = ["MiSans", "Source Han", "Song"].map((name) =>
-    `<button data-font="${name}" class="${state.fontName === name ? "on" : ""}">${name === "Song" ? L("宋体", "Song") : name}</button>`).join("");
-  const seg = (items, current, attr) => `<div class="v-seg">${items.map(([id, name]) =>
-    `<button ${attr}="${id}" class="${current === id ? "on" : ""}">${name}</button>`).join("")}</div>`;
+  // 排版里的每一行都是斜切框，选中的那格填黑（同壁纸、社区的切换）
+  const fontList = ["MiSans", "Source Han", "Song"];
+  const fontLabel = { MiSans: "MiSans", "Source Han": L("思源黑体", "Source Han"), Song: L("宋体", "Song") };
+  // 字号一行（中间是现在的字号，不填黑），字体一行（选中的填黑）；挤在一行时字被斜线压住
+  const sizeRow = v2Slant([['data-size="-"', "A−"], ["data-size-now", `<b>${state.fontSize}</b>`], ['data-size="+"', "A+"]]);
+  const fontRow = v2Slant(fontList.map((name) => [`data-font="${name}"`, fontLabel[name]]), fontList.indexOf(state.fontName));
+  const seg = (items, current, attr) => v2Slant(items.map(([id, name]) => [`${attr}="${id}"`, name]), items.findIndex(([id]) => id === current));
   const margins = [["narrow", L("窄", "Narrow")], ["standard", L("标准", "Std")], ["wide", L("宽", "Wide")], ["very", L("很宽", "Wider")]];
   const gaps = [["compact", L("紧", "Tight")], ["standard", L("标准", "Std")], ["relaxed", L("松", "Loose")], ["very", L("很松", "Looser")]];
   return `<div class="v-type">
-    <div class="v-type-size"><button data-size="-">A−</button><b>${state.fontSize}</b><button data-size="+">A+</button><div class="v-seg">${fonts}</div></div>
+    <label>${L("字号", "Size")}</label><div class="v-type-row">${sizeRow}</div>
+    <label>${L("字体", "Font")}</label>${fontRow}
     <label>${L("边距", "Margins")}</label>${seg(margins, state.margin, "data-margin")}
     <label>${L("行距", "Line spacing")}</label>${seg(gaps, state.spacing, "data-spacing")}
     <label>${L("段距", "Paragraphs")}</label>${seg(gaps, state.para, "data-para")}
+    <label>${L("阅读背景（只列阅读背景，不混壁纸）", "Background (reading backgrounds only)")}</label>${(() => {
+      const opts = [["none", L("无", "None")], ...WALLS.map((w, i) => [String(i), w]).filter(([, w]) => w[0] !== "空" && wallKind(w) === "reading").slice(0, 3).map(([i, w]) => [i, w[0]])];
+      const cur = String(WALLS.findIndex((w) => w[1] === "reading")).replace("-1", "none");
+      return v2Slant(opts.map(([id, n]) => [`data-rbg="${id}"`, n]), opts.findIndex(([id]) => id === cur));
+    })()}
     <button class="v-pack" data-setting="read"><span>${L("扩展字库", "Extended fonts")}：${state.fontpack ? L("已安装", "installed") : L(miss ? `未安装，这一页缺 ${miss} 个字` : "未安装", "not installed")}</span>${ic("go")}</button>
   </div>`;
 }
@@ -840,7 +871,7 @@ function v2Reader() {
   const [hui, title] = v2Chapter();
   const pct = Math.round(((state.page + 1) / pages.length) * 100);
   const sheet = state.sheet ? v2Sheet() : "";
-  return `<div class="read v-read">
+  return `<div class="read v-read${WALLS.some((w) => w[1] === "reading") ? " has-bg" : ""}">
     <div class="read-head"><span class="v-chap"><b>${hui}</b><em>${title}</em></span>${marked ? `<button class="v-mark" data-ask>${L("注", "Note")}</button>` : ""}</div>
     <div class="read-body">${v2ReadBody()}</div>
     <div class="read-foot"><span>10:48</span><b>${state.page + 1}</b>${miss ? `<button class="v-miss" data-fontfix>${L(`缺 ${miss} 字`, `${miss} missing`)}</button>` : `<span>${pct}%</span>`}</div>
@@ -848,8 +879,15 @@ function v2Reader() {
 }
 
 // ── 设置：按「我想做什么」分六项，每项直接写着现在的值。不滚动。
-function v2Seg(items, current, attr) {
-  return `<div class="v-seg">${items.map(([id, name]) => `<button ${attr}="${id}" class="${String(current) === String(id) ? "on" : ""}">${name}</button>`).join("")}</div>`;
+// 设置里的切换：斜切框，只填黑选中的那格（选东西的地方不黑白相间）。
+// perRow：一行放不下时分几排，排与排之间不留缝、每隔一排斜线反过来。
+function v2Seg(items, current, attr, perRow = 0) {
+  const idx = items.findIndex(([id]) => String(id) === String(current));
+  const cell = ([id, name]) => [`${attr}="${id}"`, name];
+  if (!perRow || perRow >= items.length) return v2Slant(items.map(cell), idx);
+  const rows = [];
+  for (let i = 0; i < items.length; i += perRow) rows.push(items.slice(i, i + perRow));
+  return `<div class="v-slant-stack">${rows.map((row, r) => v2Slant(row.map(cell), idx >= r * perRow && idx < (r + 1) * perRow ? idx - r * perRow : -1, false, r % 2 === 1)).join("")}</div>`;
 }
 function v2Fld(label, body, note = "") {
   return `<div class="v-fld"><label>${label}</label>${body}${note ? `<p>${note}</p>` : ""}</div>`;
@@ -928,7 +966,7 @@ function assistantConnection() {
   }
   if (state.assistantUnpair) return `<div class="v-setup"><h2>${L("解除配对？", "Unpair assistant?")}</h2><p>${L("此设备将不再连接当前助理，书籍和阅读进度会保留。", "Disconnect this device. Books and reading progress are kept.")}</p><button class="v-line" data-assistant-action="unpair">${L("解除配对", "Unpair")}</button><button class="v-line" data-assistant-action="cancel">${L("取消", "Cancel")}</button></div>`;
   if (state.assistantSetup) return assistantSetupScreen();
-  return `<div class="v-pairing"><div class="v-assistant-heading"><h2>${L("我的助理", "My assistants")} · ${state.assistants.length}</h2><button class="v-line" data-assistant-action="start">＋ ${L("添加助理", "Add assistant")}</button></div><p class="v-tip">${L("点「使用」切换。提问和通话都会使用选中的助理，各自的对话记录分开保存。", "Choose Use to switch both Ask and Call. Conversation histories stay separate.")}</p>${state.assistants.map((item) => `<section class="v-assistant-item ${item.id === state.activeAssistant ? "selected" : ""}"><div><b>${esc(item.name)}</b><span>${esc(item.backend)} · ${item.id === state.activeAssistant ? L("当前使用", "In use") : L("已保存", "Saved")}${item.caps?.live === false ? ` · ${L("通话未配置", "Call not set up")}` : ""}</span></div><div class="v-two">${item.id === state.activeAssistant ? `<span class="v-assistant-current">✓ ${L("正在使用", "In use")}</span>` : `<button class="v-line" data-use-assistant="${esc(item.id)}">${L("使用", "Use")}</button>`}<button class="v-line" data-detail-assistant="${esc(item.id)}">${L("管理", "Manage")}</button></div></section>`).join("")}${state.assistants.length ? "" : `<p class="v-tip">${L("还没有助理。点「添加助理」，用手机或电脑连。", "No assistants yet. Add one using your phone or computer.")}</p>`}</div>`;
+  return `<div class="v-pairing"><div class="v-assistant-heading"><h2>${L("我的助理", "My assistants")} · ${state.assistants.length}</h2><button class="v-line" data-assistant-action="start">＋ ${L("添加助理", "Add assistant")}</button></div><p class="v-tip">${L("点「使用」切换。提问和通话都会使用选中的助理，各自的对话记录分开保存。", "Choose Use to switch both Ask and Call. Conversation histories stay separate.")}</p>${state.assistants.map((item) => `<section class="v-assistant-item ${item.id === state.activeAssistant ? "selected" : ""}"><div><b>${esc(item.name)}</b><span>${esc(item.backend)} · ${item.id === state.activeAssistant ? L("当前使用", "In use") : L("已保存", "Saved")}${item.caps?.live === false ? ` · ${L("通话未配置", "Call not set up")}` : ""}</span></div>${item.id === state.activeAssistant ? v2Slant([["data-noop", `${ic("check")}${L("正在使用", "In use")}`], [`data-detail-assistant="${esc(item.id)}"`, L("管理", "Manage")]], 0) : v2Slant([[`data-use-assistant="${esc(item.id)}"`, L("使用", "Use")], [`data-detail-assistant="${esc(item.id)}"`, L("管理", "Manage")]])}</section>`).join("")}${state.assistants.length ? "" : `<p class="v-tip">${L("还没有助理。点「添加助理」，用手机或电脑连。", "No assistants yet. Add one using your phone or computer.")}</p>`}</div>`;
 }
 
 // 设备上的「添加助理」。配置页在手机或电脑上做事，设备屏幕只显示地址、三步进度和结果。
@@ -1054,8 +1092,8 @@ function v2SettingsPane(id) {
     return `<div class="v-card${state.fontpack ? "" : " bad"}">${ic(state.fontpack ? "check" : "x")}<span><b>${L("扩展字库", "Extended fonts")} · ${state.fontpack ? L("已安装", "installed") : L("未安装", "not installed")}</b>
         <em>${state.fontpack ? L("十万多个汉字，生僻字能显示", "100k+ characters available") : L("机内字库没有的字会画成方框", "Missing characters show as boxes")}</em></span></div>
       <p class="v-tip">${L("这不是屏的限制，是缺字形。把 extended-fonts.fontpack（约 255 MB）传到 SD 卡，再重新打开书。", "Not a screen limit. Copy extended-fonts.fontpack (about 255 MB) to the SD card.")}</p>
-      <div class="v-two"><button class="v-line" data-go="transfer">${L("去传输页上传", "Open Transfer")}</button><button class="v-line dashed" data-fontpack>${state.fontpack ? L("假的：当作没装", "Fake: remove") : L("假的：当作已装好", "Fake: installed")}</button></div>
-      ${v2Fld(L("正文字号", "Text size"), `<div class="v-step"><button data-size="-">A−</button><b>${state.fontSize}</b><button data-size="+">A+</button></div>`, L("字体、边距、行距在正文里点屏幕中间，选「排版」。", "Font, margins and spacing: tap the middle of the page, then Type."))}
+      ${v2Slant([['data-go="transfer"', L("去传输页上传", "Open Transfer")]], 0)}<div class="v-two"><button class="v-line dashed" data-fontpack>${state.fontpack ? L("假的：当作没装", "Fake: remove") : L("假的：当作已装好", "Fake: installed")}</button></div>
+      ${v2Fld(L("正文字号", "Text size"), `<div class="v-type-row">${v2Slant([['data-size="-"', "A−"], ["data-size-now", `<b>${state.fontSize}</b>`], ['data-size="+"', "A+"]])}</div>`, L("字体、边距、行距在正文里点屏幕中间，选「排版」。", "Font, margins and spacing: tap the middle of the page, then Type."))}
       ${v2BookAskField()}
       ${shakeOptions}
       <nav class="v-rows">${v2Row("library", "", L("书架设定", "Shelf & sources"), `${viewLabel} · ${L("来源", "Sources")}：${srcNames}`)}${v2Row("pager", "", L("翻页器", "Page turner"), state.pagerOn ? "PageTurner-A · " + L("已连接", "connected") : L("正文里加 / 减音量键也能翻页", "Volume keys also turn pages"))}</nav>`;
@@ -1072,7 +1110,7 @@ function v2SettingsPane(id) {
       3: L("接收手机等设备播放的声音", "Play audio from a phone here"), 5: L("向连接设备发送按键和语音", "Send keys and voice to a paired device") }[state.btMode];
     const next = { 2: L("点下面的按钮找耳机或音箱。", "Use the button below to find a headset or speaker."), 5: L("在电脑或手机的蓝牙里配对这台设备。", "Pair this device from the computer or phone.") }[state.btMode] || "";
     const action = { 2: L("找耳机或音箱", "Find a headset or speaker"), 5: L("试一下快捷键", "Try the shortcut keys") }[state.btMode];
-    return `${v2Fld(L("声音从哪里出", "Audio route"), v2Seg(Object.entries(BT).map(([k, v]) => [k, pickL(v)]), state.btMode, "data-btmode").replace("v-seg", "v-seg two"), desc + (next ? "<br>" + next : ""))}
+    return `${v2Fld(L("声音从哪里出", "Audio route"), v2Seg(Object.entries(BT).map(([k, v]) => [k, pickL(v)]), state.btMode, "data-btmode", 2), desc + (next ? "<br>" + next : ""))}
       ${action ? `<button class="v-line is-full" data-fake>${action}</button>` : ""}
       <div class="v-rows">
         <div class="v-row"><span><b>${L("蓝牙名称", "Bluetooth name")}</b><em>${esc(state.btName)}</em></span></div>
@@ -1123,12 +1161,12 @@ function v2SettingsPane(id) {
     return v2Fld(L("界面语言", "Language"), v2Seg([["zh", "简体中文"], ["en", "English"]], state.lang, "data-lang"), L("切换后立即生效", "Takes effect immediately"));
   }
   if (id === "diag") {
-    const pair = (items) => `<div class="v-two">${items.map((name) => `<button class="v-line" data-fake>${name}</button>`).join("")}</div>`;
+    const fake = (names) => names.map((name) => ["data-fake", name]);
     return `${v2Fld(L("运行日志", "Runtime log"), v2Seg([["on", L("记录", "Record")], ["off", L("不记录", "Off")]], state.logOn ? "on" : "off", "data-log"),
         L("记在 SD 卡的 metalio/e-ink/logs 里。<br>出了问题时上传，方便查原因。", "Kept on the SD card in metalio/e-ink/logs.<br>Upload it when something goes wrong."))}
-      ${pair([L("上传日志", "Upload logs"), L("清除日志", "Clear logs")])}
-      <div class="v-fld"><label>${L("测试", "Tests")}</label>${pair([L("自动测试", "Auto test"), L("触摸测试", "Touch test"), L("电池测试", "Battery test"), L("老化测试", "Aging test"), L("显示测试", "Display test"), L("UI调节", "UI adjustment")])}</div>
-      <div class="v-fld"><label>${L("设备操作", "Device")}</label>${pair([L("关机", "Power off"), L("重启", "Restart")])}</div>`;
+      ${v2Slant(fake([L("上传日志", "Upload logs"), L("清除日志", "Clear logs")]), 0)}
+      <div class="v-fld"><label>${L("测试", "Tests")}</label>${v2Block(fake([L("自动测试", "Auto test"), L("触摸测试", "Touch test"), L("电池测试", "Battery test"), L("老化测试", "Aging test"), L("显示测试", "Display test"), L("UI调节", "UI adjustment")]))}</div>
+      <div class="v-fld"><label>${L("设备操作", "Device")}</label>${v2Slant(fake([L("关机", "Power off"), L("重启", "Restart")]))}</div>`;
   }
   // 关于：先说这是什么，再是几行平实的信息。地址是假的。
   return `<div class="v-card">${ic("device")}<span><b>${L("Valet 随行", "Valet")}</b><em>${L("固件", "Firmware")} 2.0.82 · Nov 20 2026</em></span></div>
@@ -1344,6 +1382,8 @@ function v2Screen() {
   if (s === "buddy") return v2Buddy();
   if (s === "wallpaper") return v2Walls();
   if (s === "wall") return v2Wall();
+  if (s === "wgen") return v2WallGen();
+  if (s === "cwall") return v2CommWall();
   if (s === "store") return v2Store();
   const html = { wallpaper, wall, tasks, transfer, store, shelf, book, buddy, wifi, pager }[s]();
   // 还没重画的官方页（Wi-Fi、翻页器……）：去掉它自己的那条状态栏，套上统一页头页脚
@@ -1368,7 +1408,7 @@ function v2Tasks() {
   const sheet = item ? `<div class="v-mask" data-task-cancel><div class="v-sheet">
       <p>${esc(item.text)}</p>
       ${item.done ? "" : `<button class="v-block" data-task-do="done">${L("完成", "Done")}</button>`}
-      <div class="v-two"><button class="v-line" data-task-do="del">${L("删掉", "Delete")}</button><button class="v-line" data-task-cancel>${L("算了", "Cancel")}</button></div>
+      ${v2Slant([['data-task-do="del"', L("删掉", "Delete")], ["data-task-cancel", L("算了", "Cancel")]])}
     </div></div>` : "";
   return `${bar()}<main class="v-page" style="position:relative">${v2Head(names().tasks, L(`${open} 条没做`, `${open} open`), `<button class="v-ltag-btn" data-trefresh>${ic("refresh")}${L("刷新", "Refresh")}</button>`)}
     ${v2Pick([["todo", L("待办", "To do")], ["done", L(`做完了 ${fin}`, `Done ${fin}`)]], state.taskTab, "data-ttab")}
@@ -1437,22 +1477,251 @@ function v2Buddy() {
 }
 
 // ── 壁纸：和书架一样的三列，两端贴边线；末尾一格「传壁纸」去传输页
+// 壁纸和阅读背景分开：类型跟着图走（社区下载的跟社区分类，画出来的和以前的算壁纸），可以改。
+function wallKind(w) {
+  return w && w[4] === "reading" ? "reading" : "wallpaper";
+}
+function wallLook(w) {
+  return w[3] ? ` comm k${w[3] % 5}` : w[2] ? ` gen g${w[2] % 3}` : wallKind(w) === "reading" ? " rbg" : "";
+}
+function wallTag(use) {
+  return use === "standby" ? L("待机", "Standby") : use === "shutdown" ? L("关机", "Off") : use === "reading" ? L("在用", "In use") : "";
+}
+
+// ── 壁纸社区（官方的，不用登录）：/xiaozhi/api/community/wallpapers?pageNum&pageSize&resourceType&categoryId
+// 接口的 deviceModel 对壁纸不起作用（会混进 480×800 的彩图），所以按本机屏幕尺寸（state.display）在设备上筛。
+// 列表用图床的缩略图（x-oss-process=image/resize,w_200，7–40 KB）；点进去再取 684×1216 的灰度原图（8 位灰 PNG，设备直接能放）。
+const COMM_CATS = [[0, "全部", "All"], [1, "风景", "Scenery"], [2, "动漫", "Anime"], [3, "简约", "Minimal"], [4, "插画", "Illustration"], [5, "暗黑", "Dark"], [6, "可爱", "Cute"], [7, "文字", "Text"], [8, "抽象", "Abstract"]];
+const COMM_TITLES = ["芙莉莲", "有生之年", "雪夜", "远山", "猫和书", "海边", "一盏灯", "松风", "旧街", "晨雾", "落日", "小狐狸", "星空", "竹影", "纸鹤", "长亭"];
+const COMM_USERS = ["麦辣鸡腿堡", "豆豆", "阿青", "木子", "小满", "Lin"];
+function commItems() {
+  // 假数据：按类型和分类生成一串，id 递减（新的在前）
+  const c = state.comm, total = c.type === "reading" ? 51 : c.cat ? 40 + c.cat * 3 : 120;
+  return Array.from({ length: total }, (_, i) => {
+    const id = 1308 - i * 3 - c.cat * 7 - (c.type === "reading" ? 500 : 0);
+    const cat = c.cat || (id % 8) + 1;
+    return { id, title: COMM_TITLES[id % COMM_TITLES.length], user: COMM_USERS[id % COMM_USERS.length], cat, likes: id % 13, look: id % 5 };
+  });
+}
+function commCatName(id) {
+  const c = COMM_CATS.find(([k]) => k === id) || COMM_CATS[0];
+  return L(c[1], c[2]);
+}
+function v2Community() {
+  const c = state.comm, all = commItems(), list = all.slice(0, c.shown);
+  const cells = list.map((x) => `<button class="v-wcell" data-cw="${x.id}"><i class="v-wimg comm k${x.look}">${c.got.includes(x.id) ? `<em>${L("已下载", "Saved")}</em>` : ""}</i><span>${esc(x.title)}</span></button>`).join("");
+  const more = c.shown < all.length ? `<p class="v-comm-more">${L("往下翻，接着加载", "Keep scrolling for more")}</p>` : `<p class="v-comm-more">${L("到底了", "That's all")}</p>`;
+  const picker = c.picking ? `<div class="v-mask" data-cm-close><div class="v-sheet"><p><b>${L("分类", "Category")}</b></p>
+      <div class="v-slant-stack">${[0, 1, 2].map((r) => {
+        const row = COMM_CATS.slice(r * 3, r * 3 + 3);
+        // 选东西的面板：只填选中的那格（不黑白相间，不然看不出选了哪个）；三排斜线一正一反一正
+        return v2Slant(row.map(([id]) => [`data-cm-cat="${id}"`, commCatName(id)]), row.findIndex(([id]) => id === c.cat), false, r === 1);
+      }).join("")}</div></div></div>` : "";
+  // 一个斜切框三格：壁纸 / 阅读背景（选中的填黑）/ 分类
+  return `<div class="v-comm-bar">${v2Slant([['data-cm-type="wallpaper"', L("壁纸", "Wallpaper")], ['data-cm-type="reading"', L("阅读背景", "Reading")], ["data-cm-pick", `${commCatName(c.cat)} ▾`]], c.type === "reading" ? 1 : 0)}</div>
+    <div class="v-pane v-comm-pane"><div class="v-wgrid">${cells}</div>${more}</div>${picker}`;
+}
+// 社区里的一张：大图 + 谁传的；先下载到「我的」，下载后可以直接设为待机 / 关机 / 阅读背景
+function v2CommWall() {
+  const c = state.comm, x = commItems().find((it) => it.id === c.open) || commItems()[0];
+  const got = c.got.includes(x.id);
+  const mine = WALLS.find((w) => w[3] === x.id);
+  const use = (id, name) => mine && mine[1] === id ? `${ic("check")}${name}` : name;
+  const acts = got
+    ? `<div class="v-wbtns">${wallKind(mine) === "reading" ? v2Slant([['data-cw-use="reading"', use("reading", L("设为阅读背景", "Use for reading"))]]) : v2Slant([['data-cw-use="standby"', use("standby", L("设为待机", "Standby"))], ['data-cw-use="shutdown"', use("shutdown", L("设为关机", "Power-off"))]])}</div>`
+    : `<div class="v-acts"><button class="v-block" data-cw-get>${L("下载到我的壁纸", "Save to my wallpapers")}</button></div>`;
+  return `${bar()}<main class="v-page">${v2Head(esc(x.title), `${commCatName(x.cat)} · ${esc(x.user)}`)}
+    <div class="v-pane"><i class="v-wimg big comm k${x.look}">${got ? `<em>${L("已在我的壁纸里", "In my wallpapers")}</em>` : ""}</i></div>
+    ${acts}${v2Foot()}</main>`;
+}
+function v2CommAfterRender() {
+  const pane = panel.querySelector(".v-comm-pane");
+  if (!pane) return;
+  pane.scrollTop = state.comm.scroll;
+  // 瀑布流：滚到离底部不到一屏就再加载 12 张（设备上是翻到最后一屏时在后台取下一页）
+  pane.addEventListener("scroll", () => {
+    state.comm.scroll = pane.scrollTop;
+    if (pane.scrollTop + pane.clientHeight > pane.scrollHeight - 40 && state.comm.shown < commItems().length && !state.comm.loading) {
+      state.comm.loading = true;
+      later("comm", 350, () => { state.comm.shown += 12; state.comm.loading = false; log(`社区：再取一页（pageNum=${Math.ceil(state.comm.shown / 12)}）。`); render(); });
+    }
+  }, { passive: true });
+}
 function v2Walls() {
   const used = WALLS.map(([name, use], i) => [name, use, i]).filter(([name]) => name !== "空");
-  const cells = used.map(([name, use, i]) => {
-    const tag = use === "standby" ? L("待机", "Standby") : use === "shutdown" ? L("关机", "Off") : "";
-    return `<button class="v-wcell" data-wall="${i}"><i class="v-wimg">${tag ? `<em>${tag}</em>` : ""}</i><span>${name}</span></button>`;
-  }).join("") + `<button class="v-wcell add" data-go="transfer"><i class="v-wimg">${ic("upload")}</i><span>${L("传壁纸", "Add")}</span></button>`;
-  return `${bar()}<main class="v-page">${v2Head(names().wallpaper, L(`${used.length} 张`, `${used.length}`))}
-    <div class="v-pane"><div class="v-wgrid">${cells}</div></div>${v2Foot("1 / 1")}</main>`;
+  const community = state.wallTab === "community";
+  const tabs = v2Pick([["mine", L(`我的 ${used.length}`, `Mine ${used.length}`)], ["community", L("社区", "Community")]], state.wallTab, "data-wtab");
+  const kind = state.mineKind;
+  const ofKind = used.filter(([, , i]) => wallKind(WALLS[i]) === kind);
+  const count = (k) => used.filter(([, , i]) => wallKind(WALLS[i]) === k).length;
+  const cells = ofKind.map(([name, use, i]) => {
+    const tag = wallTag(use);
+    return `<button class="v-wcell" data-wall="${i}"><i class="v-wimg${wallLook(WALLS[i])}">${tag ? `<em>${tag}</em>` : ""}</i><span>${name}</span></button>`;
+  }).join("");
+  // 斜切切换：选中的那格填黑
+  const mineBar = `<div class="v-comm-bar">${v2Slant([['data-mk="wallpaper"', L(`壁纸 ${count("wallpaper")}`, `Wallpapers ${count("wallpaper")}`)], ['data-mk="reading"', L(`阅读背景 ${count("reading")}`, `Reading ${count("reading")}`)]], kind === "reading" ? 1 : 0)}</div>`;
+  const mineBody = cells ? `<div class="v-wgrid">${cells}</div>` : v2Empty(kind === "reading" ? L("还没有阅读背景", "No reading backgrounds") : L("还没有壁纸", "No wallpapers"),
+    kind === "reading" ? L("去「社区」挑一张，或把一张壁纸改成阅读背景。", "Pick one in Community, or turn a wallpaper into one.") : L("去「社区」挑，或用上面的以文生图。", "Pick one in Community, or draw one."));
+  return `${bar()}<main class="v-page" style="position:relative">${v2Head(names().wallpaper, community ? "" : L(`${used.length} 张`, `${used.length}`), `<div class="v-lhead-acts v-lpair"><button class="v-ltag-btn" data-wgen="words">${ic("spark")}${L("以文生图", "Words to picture")}</button><button class="v-ltag-btn" data-wgen="picture">${ic("cam")}${L("以图改图", "Picture to picture")}</button></div>`)}
+    ${tabs}${community ? v2Community() : `${mineBar}<div class="v-pane">${mineBody}</div>`}${v2Foot(community ? `${Math.min(state.comm.shown, commItems().length)} / ${commItems().length}` : "1 / 1")}</main>`;
 }
+// 一张图：页头是名字和大小，大图，下面两排斜切按钮拼成一块（黑白相间）。
+// 壁纸：设为关机 / 待机；阅读背景：设为阅读背景 + 看看效果（大图上叠一段正文）。两边都能改类型。
 function v2Wall() {
   const item = WALLS[state.wallIndex] || WALLS[0];
-  const uses = [["shutdown", L("关机", "Power off")], ["standby", L("待机", "Standby")], ["reading", L("阅读", "Reading")]];
-  return `${bar()}<main class="v-page">${v2Head(item[0], "1.2 MB")}
-    <div class="v-pane"><i class="v-wimg big"></i>
-      <p class="v-sec">${L("用在哪", "Use for")}</p>${v2Seg(uses, state.wallUse, "data-wuse")}</div>
-    <div class="v-acts"><button class="v-line wide" data-wclear>${t("clearSet")}</button></div>${v2Foot()}</main>`;
+  const reading = wallKind(item) === "reading";
+  const tag = wallTag(item[1]);
+  const use = (id, name) => item[1] === id ? `${ic("check")}${name}` : name;
+  const peek = reading && state.wallPeek ? `<div class="v-wpeek"><b>${L("第一回", "Chapter 1")}</b>${L("滚滚长江东逝水，浪花淘尽英雄。是非成败转头空。青山依旧在，几度夕阳红。白发渔樵江渚上，惯看秋月春风。一壶浊酒喜相逢。古今多少事，都付笑谈中。", "Wave upon wave the Yangtze flows east, washing away the heroes of old. Right and wrong, victory and defeat, all turn to nothing in a moment.")}</div>` : "";
+  const rows = reading
+    ? `${v2Slant([['data-wuse="reading"', use("reading", L("设为阅读背景", "Use for reading"))], ["data-wadjust", L("调整", "Adjust")], ['data-wkind="wallpaper"', L("改成壁纸", "Make wallpaper")]], [1])}${v2Slant([["data-wpeek", state.wallPeek ? L("收起效果", "Hide preview") : L("看看效果", "Preview")], ["data-wredo", `${ic("spark")}${L("改这张", "Rework")}`], ["data-wdel", L("删除", "Delete")]], [0, 2], false, true)}`
+    : `${v2Slant([['data-wuse="shutdown"', use("shutdown", L("设为关机", "Power-off"))], ['data-wuse="standby"', use("standby", L("设为待机", "Standby"))], ["data-wadjust", L("调整", "Adjust")]], [1])}${v2Slant([['data-wkind="reading"', L("改成阅读背景", "Make reading bg")], ["data-wredo", `${ic("spark")}${L("改这张", "Rework")}`], ["data-wdel", L("删除壁纸", "Delete")]], [0, 2], false, true)}`;
+  return `${bar()}<main class="v-page">${v2Head(item[0], `${reading ? L("阅读背景", "Reading") : L("壁纸", "Wallpaper")} · 47 KB`)}
+    <div class="v-pane"><i class="v-wimg big${wallLook(item)}">${tag ? `<em>${tag}</em>` : ""}${peek}</i></div>
+    <div class="v-wbtns v-slant-stack">${rows}</div>
+    ${v2Foot()}</main>`;
+}
+
+// ── 画壁纸：说一句（或点一个例子），选个画法，让自己的助理画；也可以照一张已有的壁纸改。
+// 要的尺寸和灰度从设备读（state.display），跟着请求一起送过去，助理那边按它出图、转灰度。
+const WGEN_STYLES = [["ink", "水墨", "Ink"], ["print", "版画", "Woodcut"], ["line", "线描", "Line"], ["photo", "照片", "Photo"]];
+const WGEN_EXAMPLES = [["雪夜里一间小木屋，窗户亮着", "A cabin on a snowy night, one window lit"], ["宋画里的远山和小舟", "Distant hills and a boat, Song style"], ["一只猫睡在一摞书上", "A cat asleep on a pile of books"]];
+function wgenAssistant() {
+  return state.assistants.find((item) => item.id === state.activeAssistant);
+}
+function wgenSrcName() {
+  const g = state.wgen;
+  if (g.src === "last") return L("刚画的这张", "the last one");
+  if (g.src === "photo") return L("刚拍的照片", "the photo");
+  return g.src >= 0 ? (WALLS[g.src] || [""])[0] : "";
+}
+function wgenSpec() {
+  const d = state.display;
+  return `${d.w} × ${d.h} · ${L(`${d.grays} 级灰`, `${d.grays} greys`)}`;
+}
+function v2WallGen() {
+  const g = state.wgen;
+  const who = wgenAssistant();
+  const head = (sub, right = "") => v2Head(g.mode === "picture" ? L("以图改图", "Picture to picture") : L("以文生图", "Words to picture"), sub, right);
+  // 两个一级入口做成斜切页签（同每日清单「待办 / 做完了」），在这一页也能来回切
+  const tabs = v2Pick([["words", L("以文生图", "Words to picture")], ["picture", L("以图改图", "Picture to picture")]], g.mode, "data-wg-mode");
+  // 画图只走自己的助理；官方云和还没配对时说清楚去哪儿开
+  if (state.provider !== "agent" || !agentReady()) {
+    return `${bar()}<main class="v-page">${head("")}<div class="v-pane">${v2Empty(L("画壁纸要用自己的助理", "Drawing needs your own assistant"),
+      L("设置 → 谁来回答，选「自建」并配对 OpenClaw 或 Hermes。官方云不画图。", "Settings → Assistant: choose Custom and pair OpenClaw or Hermes."))}</div>
+      <div class="v-acts"><button class="v-block" data-wg-settings>${L("去设置", "Open settings")}</button></div>${v2Foot()}</main>`;
+  }
+  if (who && who.caps && who.caps.img === false) {
+    return `${bar()}<main class="v-page">${head(esc(who.name))}<div class="v-pane">${v2Empty(L(`「${esc(who.name)}」还不会画图`, `${esc(who.name)} can't draw yet`),
+      L(`${esc(who.backend)} 那边装上带画图的插件就能用；也可以在设置里换一个会画的助理。`, `Update the ${esc(who.backend)} plugin, or switch to an assistant that can draw.`))}</div>
+      <div class="v-acts"><button class="v-line wide" data-wg-settings>${L("换助理", "Switch assistant")}</button></div>${v2Foot()}</main>`;
+  }
+  const src = wgenSrcName();
+  if (g.phase === "drawing") {
+    // 墨水屏不放动画：三步，走到哪一步把那一行换成黑块
+    const steps = [L(`送给 ${who.name}：${src ? `照「${src}」改，` : ""}要 ${wgenSpec()}`, `Sent to ${who.name}: ${wgenSpec()}`),
+      L("在画，一般 20–40 秒", "Drawing, usually 20–40 s"), L(`缩到 ${state.display.w} × ${state.display.h}，转成 ${state.display.grays} 级灰`, `Fit and convert to ${state.display.grays} greys`)];
+    return `${bar()}<main class="v-page">${head(esc(who.name))}<div class="v-pane">
+      <div class="v-wgen-q">${esc(wgenSaid())}<em>${wgenStyleName()}</em></div>
+      <ol class="v-wgen-steps">${steps.map((s, i) => `<li class="${i < g.step ? "done" : i === g.step ? "on" : ""}"><i>${i < g.step ? ic("check") : i + 1}</i><span>${s}</span></li>`).join("")}</ol></div>
+      <div class="v-acts"><button class="v-line wide" data-wg-stop>${L("不画了", "Stop")}</button></div>${v2Foot()}</main>`;
+  }
+  if (g.phase === "done") {
+    return `${bar()}<main class="v-page">${head(L("画好了", "Done"), `<span class="v-wgen-spec">${wgenSpec()}</span>`)}
+      <div class="v-pane"><i class="v-wimg big gen g${g.made % 3}"><em>${L("还没存", "Not saved")}</em></i><p class="v-tip v-wgen-said">${esc(wgenSaid())} · ${wgenStyleName()}</p></div>
+      <div class="v-wbtns">${v2Slant([["data-wg-save", L("存下来", "Save")], ["data-wg-again", L("再画一张", "Again")], ["data-wg-more", `${ic("spark")}${L("接着改", "Refine")}`]], 0)}</div>
+      ${v2Foot()}</main>`;
+  }
+  // 起草：上面是要画什么（说的话或点的例子），照哪张改，画法；最下面「按住说 / 画」
+  const said = g.phase === "listening" ? `<b class="v-wgen-hint">${L("在听……松开就填进来", "Listening… release to fill in")}</b>`
+    : g.prompt ? esc(g.prompt) : g.mode === "picture"
+      ? `<b class="v-wgen-hint">${L("想怎么改就说一句（比如「换成雪天」）；不说就按下面的画法重画。", "Say how to change it, or just pick a style below.")}</b>`
+      : `<b class="v-wgen-hint">${L("按住下面的「按住说」或 AI 键，说想要什么样的。", "Hold the button below or the AI key and describe it.")}</b>`;
+  // 从哪画起：只凭描述 / 拍一张（有摄像头才有）/ 选一张已有的图。选了图，下面一条写着照哪张、能换能去掉。
+  const from = g.src === "photo" ? "photo" : g.src === -1 ? "" : "pick";
+  const fromItems = [...(state.hasCamera ? [["photo", L("拍一张", "Take photo")]] : []), ["pick", L("选一张", "Pick one")]];
+  const thumb = g.src === "photo" ? " photo" : g.src === "last" ? ` gen g${g.made % 3}` : (WALLS[g.src] && WALLS[g.src][2] ? ` gen g${WALLS[g.src][2] % 3}` : "");
+  const again = g.src === "photo" ? `<button class="v-line sm" data-wg-from="photo">${L("重拍", "Retake")}</button>` : g.src !== "last" ? `<button class="v-line sm" data-wg-from="pick">${L("换一张", "Change")}</button>` : "";
+  const srcRow = src ? `<div class="v-wgen-src"><i class="v-wimg${thumb}"></i><span>${L(`照「${esc(src)}」画`, `From “${esc(src)}”`)}<em>${L("保留构图，按描述改", "Keeps the layout, changes what you say")}</em></span>${again}<button data-wg-src-drop aria-label="${L("不照这张", "Drop")}">${ic("x")}</button></div>` : "";
+  // 以图改图：先有一张图。还没有时只给两个大按钮，别的都不出现
+  // 没有摄像头：拍一张的位置换成「从手机传」（去传输页，传进来的图就在壁纸里，回来能选）
+  const phoneTip = state.hasCamera ? "" : `<p class="v-tip">${L("手机里的照片用「传输」传进来，回到这里就能选。", "Send photos from your phone with Transfer, then pick them here.")}</p>`;
+  const fromRow = g.mode !== "picture" ? "" : src ? "" : `<div class="v-wgen-pick0">${v2Slant([...fromItems.map(([id, name]) => [`data-wg-from="${id}"`, `${ic(id === "photo" ? "cam" : "wall")}${name}`]), ...(state.hasCamera ? [] : [['data-go="transfer"', `${ic("upload")}${L("从手机传", "From phone")}`]])], -1, true)}</div>
+      <p class="v-tip">${L("照它的构图改：换季节、换画法、把照片变成画。", "Keeps its layout: change the season, the style, or turn a photo into a painting.")}</p>${phoneTip}`;
+  const picker = g.picking ? `<div class="v-mask" data-wg-pick-close><div class="v-sheet"><p><b>${L("照哪一张画", "Start from which")}</b></p>
+      <div class="v-wgrid v-wgen-pick">${WALLS.map((w, i) => [w, i]).filter(([w]) => w[0] !== "空").map(([w, i]) => `<button class="v-wcell" data-wg-pick="${i}"><i class="v-wimg${w[2] ? ` gen g${w[2] % 3}` : ""}"></i><span>${esc(w[0])}</span></button>`).join("")}</div>
+      <button class="v-line wide" data-wg-pick-close>${L("算了", "Cancel")}</button></div></div>` : "";
+  // 刚拍完：墨水屏没有取景，拍完先放大给人看一眼，不对就重拍。照片只在这一页用，不存进壁纸。
+  if (g.checking) {
+    return `${bar()}<main class="v-page">${head(L("刚拍的", "Just taken"))}
+      <div class="v-pane"><i class="v-wimg big photo"></i><p class="v-tip">${L("只拿来改图，不存进壁纸。", "Only used for this drawing, not saved.")}</p></div>
+      <div class="v-wbtns">${v2Slant([['data-wg-from="photo"', `${ic("cam")}${L("重拍", "Retake")}`], ["data-wg-use-photo", L("用这张", "Use it")]], 1)}</div>
+      ${v2Foot()}</main>`;
+  }
+  const examples = g.prompt || src ? "" : `<div class="v-wgen-ex">${WGEN_EXAMPLES.map(([zh, en], i) => `<button class="v-line sm" data-wg-ex="${i}">${L(zh, en)}</button>`).join("")}</div>`;
+  return `${bar()}<main class="v-page" style="position:relative">${head(esc(who.name), `<span class="v-wgen-spec">${wgenSpec()}</span>`)}
+    ${tabs}<div class="v-pane">${fromRow}${srcRow}${g.mode === "picture" && !src ? "" : `<div class="v-wgen-q${g.phase === "listening" ? " rec" : ""}">${said}</div>${g.mode === "words" ? examples : ""}`}
+      ${g.mode === "picture" && !src ? "" : v2Fld(L("画法", "Style"), v2Slant(WGEN_STYLES.map(([id, zh, en]) => [`data-wg-style="${id}"`, L(zh, en)]), WGEN_STYLES.findIndex(([id]) => id === g.style)))}</div>
+    ${g.mode === "picture" && !src ? "" : `<div class="v-wgen-go"><div class="v-talk${g.phase === "listening" ? " rec" : ""}"><i></i><span data-hold>${g.phase === "listening" ? L("松开填进去", "Release") : L("按住说", "Hold to say")}</span>${(g.mode === "picture" ? src : g.prompt) ? `<button class="tolive" data-wg-draw>${ic("spark")}${L("画", "Draw")}</button>` : ""}</div></div>`}
+    ${v2Foot()}${picker}</main>`;
+}
+function wgenStyleName() {
+  const s = WGEN_STYLES.find(([id]) => id === state.wgen.style) || WGEN_STYLES[0];
+  return L(s[1], s[2]);
+}
+// 以图改图不说话也行：就按画法照原图重画
+function wgenSaid() {
+  const g = state.wgen;
+  return g.prompt || L(`照「${wgenSrcName()}」重画`, `Redraw “${wgenSrcName()}”`);
+}
+function wgenOpen(src, mode = src === -1 ? "words" : "picture") {
+  Object.assign(state.wgen, { mode, src, prompt: "", phase: "idle", step: 0, picking: false, checking: false });
+  if (state.screen !== "wgen") go("wgen"); else render();
+}
+function wgenListen() {
+  cancel("wgen");
+  state.wgen.phase = "listening";
+  log("以文生图 / 以图改图：在听想要什么样的。");
+  render();
+}
+function wgenHeard() {
+  if (state.wgen.phase !== "listening") return;
+  const g = state.wgen;
+  g.prompt = g.src === -1 ? L("雪夜里一间小木屋，窗户亮着", "A cabin on a snowy night, one window lit")
+    : g.src === "photo" ? L("把这张照片画成一幅水墨画", "Turn this photo into an ink painting")
+    : L("换成秋天，叶子都黄了", "Make it autumn, leaves turned yellow");
+  g.phase = "idle";
+  log(`以文生图 / 以图改图：听到「${g.prompt}」。`);
+  render();
+}
+function wgenDraw() {
+  const g = state.wgen;
+  if (g.mode === "picture" ? g.src === -1 : !g.prompt) return;
+  g.phase = "drawing";
+  g.step = 0;
+  const d = state.display;
+  log(`以文生图 / 以图改图：valet.image.generate { prompt: "${g.prompt}", style: ${g.style}, ${g.src === -1 ? "" : g.src === "photo" ? "source: 刚拍的 JPEG, " : "source: 壁纸 PNG, "}target: ${d.w}×${d.h}, ${d.grays} 级灰 }`);
+  render();
+  later("wgen", 900, () => { g.step = 1; render();
+    later("wgen", 2600, () => { g.step = 2; render();
+      later("wgen", 900, () => { g.phase = "done"; g.made += 1; log("以文生图 / 以图改图：收到一张灰度 PNG，没存。"); render(); }); }); });
+}
+function wgenSave() {
+  const g = state.wgen;
+  // 名字就是说的那句（去掉句末标点），网格里放不下自己省略
+  const name = wgenSaid().replace(/[，,。.！!\s]+$/, "") || L("新壁纸", "New");
+  const slot = WALLS.findIndex(([n]) => n === "空");
+  const item = [name, "", g.made];
+  if (slot >= 0) WALLS[slot] = item; else WALLS.push(item);
+  state.wallIndex = slot >= 0 ? slot : WALLS.length - 1;
+  state.wallUse = "";
+  log(`以文生图 / 以图改图：存成「${name}」，放进壁纸。`);
+  // 存好直接看这一张：设为待机 / 关机都在那一页；返回回到壁纸网格
+  while (stack.length && stack[stack.length - 1] !== "wallpaper") stack.pop();
+  if (!stack.length) stack.push("home", "wallpaper");
+  state.screen = "wall";
+  Object.assign(g, { phase: "idle", prompt: "", src: -1 });
+  toast(L("存进壁纸了", "Saved to Wallpaper"));
 }
 
 // ── 应用商店
@@ -1586,6 +1855,72 @@ panel.addEventListener("click", (e) => {
   if (hit("[data-back]")) return back();
   if ((el = hit("[data-xfer]"))) { state.xferView = el.dataset.xfer; return render(); }
   if ((el = hit("[data-store-tab]"))) { state.storeTab = el.dataset.storeTab; return render(); }
+  if ((el = hit("[data-wgen]"))) return wgenOpen(-1, el.dataset.wgen);
+  if ((el = hit("[data-wtab]"))) { state.wallTab = el.dataset.wtab; return render(); }
+  if ((el = hit("[data-mk]"))) { state.mineKind = el.dataset.mk; return render(); }
+  if (hit("[data-wpeek]")) { state.wallPeek = !state.wallPeek; return render(); }
+  if ((el = hit("[data-wkind]"))) {
+    const w = WALLS[state.wallIndex], to = el.dataset.wkind;
+    w[4] = to === "reading" ? "reading" : "";
+    // 用途跟着类型走：改成阅读背景就不再当待机 / 关机，反过来也一样
+    if ((to === "reading" && w[1] && w[1] !== "reading") || (to === "wallpaper" && w[1] === "reading")) w[1] = "";
+    state.mineKind = to;
+    state.wallPeek = false;
+    toast(to === "reading" ? L("改成阅读背景了", "Now a reading background") : L("改成壁纸了", "Now a wallpaper"));
+    return;
+  }
+  if ((el = hit("[data-rbg]"))) {
+    WALLS.forEach((w) => { if (w[1] === "reading") w[1] = ""; });
+    if (el.dataset.rbg !== "none") WALLS[Number(el.dataset.rbg)][1] = "reading";
+    log(`排版：阅读背景换成「${el.textContent}」。`);
+    return render();
+  }
+  if ((el = hit("[data-cm-type]"))) { Object.assign(state.comm, { type: el.dataset.cmType, shown: 12, scroll: 0 }); return render(); }
+  if (hit("[data-cm-pick]")) { state.comm.picking = true; return render(); }
+  if ((el = hit("[data-cm-cat]"))) { Object.assign(state.comm, { cat: Number(el.dataset.cmCat), shown: 12, scroll: 0, picking: false }); return render(); }
+  if ((el = hit("[data-cm-close]")) && e.target === el) { state.comm.picking = false; return render(); }
+  if ((el = hit("[data-cw]"))) { state.comm.open = Number(el.dataset.cw); return go("cwall"); }
+  if (hit("[data-cw-get]")) {
+    const c = state.comm, x = commItems().find((it) => it.id === c.open);
+    log(`社区：下载 ${x.title}（${state.display.w}×${state.display.h} 灰度 PNG）到 SD 卡壁纸目录。`);
+    toast(L("下载中……", "Saving…"));
+    later("cwget", 900, () => {
+      c.got.push(x.id);
+      const slot = WALLS.findIndex(([n]) => n === "空");
+      const item = [x.title, "", 0, x.id, c.type === "reading" ? "reading" : ""];
+      if (slot >= 0) WALLS[slot] = item; else WALLS.push(item);
+      toast(L("存进我的壁纸了", "Saved to my wallpapers"));
+    });
+    return;
+  }
+  if ((el = hit("[data-cw-use]"))) {
+    const w = WALLS.find((it) => it[3] === state.comm.open);
+    if (w) { WALLS.forEach((it) => { if (it[1] === el.dataset.cwUse) it[1] = ""; }); w[1] = el.dataset.cwUse; }
+    log(`社区：设为${el.textContent}。`);
+    return render();
+  }
+  if ((el = hit("[data-wg-mode]"))) { Object.assign(state.wgen, { mode: el.dataset.wgMode, src: -1, prompt: "", picking: false }); return render(); }
+  if (hit("[data-wredo]")) return wgenOpen(state.wallIndex);
+  if ((el = hit("[data-wg-ex]"))) { state.wgen.prompt = L(...WGEN_EXAMPLES[Number(el.dataset.wgEx)]); return render(); }
+  if ((el = hit("[data-wg-style]"))) { state.wgen.style = el.dataset.wgStyle; return render(); }
+  if (hit("[data-wg-src-drop]")) { state.wgen.src = -1; return render(); }
+  if ((el = hit("[data-wg-pick]"))) { Object.assign(state.wgen, { src: Number(el.dataset.wgPick), picking: false }); return render(); }
+  if ((el = hit("[data-wg-pick-close]")) && (el.tagName === "BUTTON" || e.target === el)) { state.wgen.picking = false; return render(); }
+  if ((el = hit("[data-wg-from]"))) {
+    const to = el.dataset.wgFrom;
+    if (to === "photo") { state.wgen.checking = true; log("以图改图：拍了一张（Camera::CaptureStillJpeg），放大给人看；只在内存里，不进壁纸。"); }
+    if (to === "pick") state.wgen.picking = true;
+    return render();
+  }
+  if (hit("[data-wg-use-photo]")) { Object.assign(state.wgen, { src: "photo", checking: false }); return render(); }
+  if (hit("[data-wg-draw]")) return wgenDraw();
+  if (hit("[data-wg-stop]")) { cancel("wgen"); state.wgen.phase = "idle"; log("以文生图 / 以图改图：不画了，告诉助理停下。"); return render(); }
+  if (hit("[data-wg-save]")) return wgenSave();
+  if (hit("[data-wg-again]")) return wgenDraw();
+  if (hit("[data-wg-more]")) { Object.assign(state.wgen, { mode: "picture", src: "last", prompt: "", phase: "idle" }); return render(); }
+  if (hit("[data-wg-settings]")) { stack.length = 0; stack.push("home"); state.screen = "settings"; return render(); }
+  if (hit("[data-wadjust]")) { toast(L("左转 · 右转 · 镜像", "Rotate · mirror")); return; }
+  if (hit("[data-wdel]")) { toast(L("假壳子不会真的删", "The sim does not delete")); return; }
   if (hit("[data-trefresh]")) { toast(L("已刷新", "Refreshed")); return; }
   if (hit("[data-crefresh]")) { toast(L("没有新东西", "Nothing new")); return; }
   if (hit("[data-task-cancel]") && !hit("[data-task-do]") && (!hit(".v-sheet") || hit("button[data-task-cancel]"))) { state.taskOpen = -1; return render(); }

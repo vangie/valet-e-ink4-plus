@@ -20,6 +20,11 @@ function shakeSettings(options, field) {
       ["1", "2", "3", "4", "5"].map(level => [level, level]), String(state.shakeLevel), "data-shake-level"));
 }
 function calibrationControls() {
+  // 新设计：和别的切换一样用斜切框（选中的填黑）；原始设计照官方画
+  if (typeof isV2 === "function" && isV2() && !state.vcomRead) {
+    return v2Fld(L("黑色深度", "Black depth"), v2Seg([["light", L("浅", "Light")], ["standard", L("标准", "Standard")], ["deep", L("深", "Deep")]], state.blackDepth, "data-black-depth"),
+      L("没读到屏幕的 VCOM，用黑色深度档位。", "No VCOM read from the panel; using the black depth level."));
+  }
   if (state.vcomRead) return `<section class="calibration"><h3>VCOM</h3><p class="note">${L("已读取屏幕校准值", "Panel calibration loaded")} · ${state.vcom} mV</p></section>`;
   return `<section class="calibration"><h3>${L("黑色深度", "Black depth")}</h3>${opts([["light", L("浅", "Light")], ["standard", L("标准", "Standard")], ["deep", L("深", "Deep")]], state.blackDepth, "data-black-depth")}<p class="note">${L("未读取到 VCOM，使用黑色深度档位。", "VCOM unavailable; choose a black depth preset.")}</p></section>`;
 }

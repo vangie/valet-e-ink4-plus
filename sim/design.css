@@ -1254,12 +1254,55 @@ div.v-row { box-sizing: border-box; }
 .v-sheet .v-two .v-line { flex: 1; height: 32px; }
 /* 壁纸：三列，两端贴边线，比例和屏幕一样 */
 .v-wgrid { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
-.v-wcell { min-width: 0; padding: 0; border: 0; background: none; display: flex; flex-direction: column; gap: 4px; text-align: left; font-size: 9.5px; font-weight: 600; }
+.v-wcell { min-width: 0; padding: 0; border: 0; background: none; display: flex; flex-direction: column; gap: 4px; text-align: left; font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v-wimg { position: relative; display: grid; place-items: center; aspect-ratio: 684 / 1216; box-sizing: border-box; border: 1.2px solid var(--ink); background: repeating-linear-gradient(135deg, #d6d6d4 0 3px, #ebebea 3px 6px); }
 .v-wimg em { position: absolute; left: 0; top: 0; padding: 1px 4px; background: var(--ink); color: var(--paper); font-size: 8px; font-style: normal; }
 .v-wcell.add .v-wimg { border-style: dashed; background: none; }
 .v-wcell.add .ic { width: 18px; height: 18px; }
-.v-wimg.big { flex: none; width: 44%; margin: 4px auto 0; }
+.v-wimg.big { flex: 1; width: 100%; aspect-ratio: auto; margin: 0; }
+.v-wbtns { flex: none; margin: 8px 12px 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.v-wbtns.two { grid-template-columns: 1fr 1fr; }
+.v-wbtns .v-line { height: 30px; border-width: 1.4px; }
+.v-wbtns .v-line.on { background: var(--ink); color: var(--paper); }
+.v-wbtns .v-line { display: inline-flex; align-items: center; justify-content: center; gap: 3px; white-space: nowrap; padding: 0 4px; }
+.v-wbtns .v-line .ic { width: 11px; height: 11px; flex: none; }
+/* 画出来的灰度图（假图）：三种不同的灰阶，和真照片区分开 */
+.v-wimg.gen { background: linear-gradient(180deg, #f2f2f1 0 30%, #bdbdbb 30% 52%, #7a7a78 52% 70%, #3a3a39 70% 86%, #111 86%); }
+.v-wimg.gen.g1 { background: radial-gradient(circle at 70% 26%, #f2f2f1 0 8%, transparent 8.5%), linear-gradient(160deg, #9a9a98 0 40%, #555 40% 66%, #1a1a1a 66%); }
+.v-wimg.gen.g2 { background: repeating-linear-gradient(0deg, #222 0 2px, #e8e8e7 2px 9px), linear-gradient(#ddd, #888); background-blend-mode: multiply; }
+/* 画一张 */
+.v-wgen-spec { font-size: 8.5px; white-space: nowrap; border: 1px solid var(--ink); padding: 1px 4px; }
+.v-wgen-q { flex: none; min-height: 58px; box-sizing: border-box; padding: 8px 9px; border: 1.2px solid var(--ink); font-size: 12.6px; line-height: 1.55; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.v-wgen-q.rec { border-width: 2px; }
+.v-wgen-q em { font-style: normal; font-size: 9px; }
+.v-wgen-hint { font-weight: 400; font-size: 10.5px; }
+.v-wgen-ex { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.v-wgen-ex .v-line.sm { height: 24px; font-size: 9.5px; }
+.v-wgen-src { flex: none; display: flex; align-items: center; gap: 8px; }
+.v-wgen-src .v-wimg { width: 30px; flex: none; }
+.v-wgen-src span { flex: 1; display: flex; flex-direction: column; gap: 2px; font-size: 10.8px; font-weight: 600; }
+.v-wgen-src em { font-style: normal; font-weight: 400; font-size: 9px; }
+.v-wgen-src button { border: 0; background: none; padding: 4px; }
+.v-wgen-src button .ic { width: 12px; height: 12px; }
+.v-wgen-go { flex: none; margin: 0 12px 2px; }
+.v-wgen-go .v-talk { margin: 0; grid-template-columns: 0 1fr auto; }
+.v-wgen-go .tolive { padding: 0 18px 0 24px; font-size: 12.6px; letter-spacing: 1px; }
+.v-wgen-go .tolive .ic { width: 12px; height: 12px; stroke: var(--paper); }
+.v-wgen-pick0.one { grid-template-columns: 1fr; }
+.v-wgen-steps { flex: none; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.v-wgen-steps li { display: flex; gap: 8px; align-items: flex-start; font-size: 10.8px; line-height: 1.5; }
+.v-wgen-steps li > i { flex: none; width: 16px; height: 16px; border: 1.2px solid var(--ink); box-sizing: border-box; display: grid; place-items: center; font: 600 9px/1 "Avenir Next", sans-serif; font-style: normal; }
+.v-wgen-steps li > i .ic { width: 10px; height: 10px; stroke-width: 2.6; }
+.v-wgen-steps li.on > i, .v-wgen-steps li.done > i { background: var(--ink); color: var(--paper); }
+.v-wgen-steps li.on span { font-weight: 600; }
+.v-wgen-said { margin-top: 2px; }
+.v-wgen-src .v-line.sm { flex: none; }
+.v-wimg.photo { background: radial-gradient(ellipse at 50% 38%, #cfcfcd 0 18%, #6d6d6b 19% 30%, transparent 31%), linear-gradient(180deg, #e4e4e3 0 55%, #8a8a88 55% 100%); }
+.v-wgen-pick { max-height: 260px; overflow-y: auto; }
+.v-wgen-pick0 { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+.v-wgen-pick0 .v-line { height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; font-size: 12px; border-width: 1.4px; }
+.v-wgen-pick0 .v-line .ic { width: 20px; height: 20px; }
+.v-lpair .v-ltag-btn:first-child .ic { stroke: var(--paper); }
 /* 应用商店 */
 .v-appic { flex: none; width: 26px; height: 26px; box-sizing: border-box; border: 1.2px solid var(--ink); display: grid; place-items: center; font-size: 12px; font-weight: 600; font-style: normal; }
 .v-installed { flex: none; font-style: normal; font-size: 9px; color: var(--g1); }
@@ -1277,3 +1320,48 @@ div.v-row { box-sizing: border-box; }
 .v-lslant { gap: 4px; }
 .v-lslant .v-ltag-btn { position: relative; border: 0; height: 22px; padding: 0 11px; }
 .v-lslant .v-ltag-btn::before { content: ""; position: absolute; inset: 0; border: 1.2px solid var(--ink); transform: skewX(-20deg); }
+
+/* 斜切按钮组：一个外框，斜线分格，主按钮那格填黑（v2Slant） */
+.v-slant { position: relative; display: flex; height: 32px; border: 1.4px solid var(--ink); box-sizing: border-box; }
+.v-slant.tall { height: 64px; }
+.v-slant > button { position: relative; z-index: 1; flex: 1; min-width: 0; padding: 0 6px; border: 0; background: none; display: inline-flex; align-items: center; justify-content: center; gap: 3px; font-size: 10.8px; white-space: nowrap; }
+.v-slant.tall > button { flex-direction: column; gap: 5px; font-size: 12px; }
+.v-slant > button .ic { width: 11px; height: 11px; flex: none; }
+.v-slant.tall > button .ic { width: 20px; height: 20px; }
+.v-slant > button.on { color: var(--paper); font-weight: 600; }
+.v-slant > button.on .ic { stroke: var(--paper); }
+.v-slant-fill { position: absolute; inset: 0; background: var(--ink); }
+.v-slant-cut { position: absolute; top: 0; bottom: 0; width: 1.4px; margin-left: -0.7px; background: var(--ink); transform: skewX(-20.6deg); }
+.v-slant.tall .v-slant-cut { transform: skewX(-17.4deg); }
+.v-wbtns:has(.v-slant) { display: block; }
+.v-wgen-pick0:has(.v-slant) { display: block; }
+.v-slant.flip .v-slant-cut { transform: skewX(20.6deg); }
+.v-slant.tall.flip .v-slant-cut { transform: skewX(17.4deg); }
+/* 壁纸社区 */
+.v-comm-bar { flex: none; margin: 8px 12px 0; display: flex; gap: 8px; align-items: center; }
+.v-comm-bar .v-seg { flex: 1; }
+.v-comm-bar .v-line.sm { height: 26px; font-size: 10px; }
+.v-comm-more { margin: 4px 0 6px; text-align: center; font-size: 9px; }
+.v-comm-cats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.v-comm-cats .v-line { height: 30px; }
+.v-comm-cats .v-line.on { background: var(--ink); color: var(--paper); }
+.v-wimg.comm.k0 { background: linear-gradient(180deg, #e9e9e8 0 40%, #9b9b99 40% 62%, #3d3d3c 62%); }
+.v-wimg.comm.k1 { background: radial-gradient(circle at 50% 35%, #222 0 16%, #eee 17%); }
+.v-wimg.comm.k2 { background: repeating-linear-gradient(45deg, #ddd 0 6px, #777 6px 8px); }
+.v-wimg.comm.k3 { background: linear-gradient(160deg, #111 0 30%, #888 30% 60%, #f0f0ef 60%); }
+.v-wimg.comm.k4 { background: radial-gradient(ellipse at 30% 70%, #555 0 25%, transparent 26%), linear-gradient(#f4f4f3, #c9c9c7); }
+/* 阅读背景：四周花边、中间留白（假图）；看看效果 = 大图上叠一段正文 */
+.v-wimg.rbg { background: #f2f2f1; box-shadow: inset 0 0 0 6px #f2f2f1, inset 0 0 0 7.5px #444, inset 0 0 0 10px #f2f2f1, inset 0 0 0 11px #444; }
+.v-wpeek { position: absolute; inset: 9% 12%; font-style: normal; overflow: hidden; font-size: 9px; line-height: 1.9; text-align: justify; color: var(--ink); }
+.v-wpeek b { display: block; margin-bottom: 4px; text-align: center; font-size: 10px; }
+.v-read.has-bg .read-body { box-shadow: inset 0 0 0 4px var(--paper), inset 0 0 0 5.5px #444, inset 0 0 0 8px var(--paper), inset 0 0 0 9px #444; }
+/* 两排按钮叠成一块：中间不留缝，共用一条线（像首页斜切格那样拼在一起） */
+.v-slant-stack .v-slant + .v-slant { border-top: 0; }
+.v-comm-bar .v-slant { flex: 1; height: 28px; }
+.v-type .v-slant { height: 28px; }
+.v-type-row .v-slant > button { padding: 0 3px; font-size: 10px; }
+.v-type-row .v-slant > button b { font: 600 12px "Avenir Next", sans-serif; }
+.v-fld .v-slant { height: 28px; }
+.v-fld .v-slant > button { font-size: 10.3px; }
+.v-set .v-pane > .v-slant, .v-set .v-pane > .v-slant-stack { flex: none; }
+.v-sheet .v-slant { height: 32px; }

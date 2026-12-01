@@ -5,7 +5,7 @@ function names() {
     home: t("home"), detail: t("detail"), reader: t("reader"), ai: t("ai"),
     settings: t("settings"), wallpaper: t("wallpaper"), tasks: t("tasks"),
     transfer: t("transfer"), store: t("store"), shelf: t("shelf"), book: t("book"),
-    wall: t("wall"), buddy: "workbuddy", wifi: t("wifi"), pager: t("pager"), keyedit: L("按键编辑", "Key editor"),
+    wall: t("wall"), cwall: L("社区壁纸", "Community"), wgen: state.wgen.mode === "picture" ? L("以图改图", "Picture to picture") : L("以文生图", "Words to picture"), buddy: "workbuddy", wifi: t("wifi"), pager: t("pager"), keyedit: L("按键编辑", "Key editor"),
     ...(isV2() ? { ai: L("助手", "Assistant"), detail: L("阅读", "Reading") } : {}),
   };
 }
@@ -455,9 +455,11 @@ function simple(title, lines) {
   return `${bar()}<div class="simple"><h3>${title}</h3>${lines.map((l) => `<p>${l}</p>`).join("")}</div>`;
 }
 
+// 一项 = [名字, 用在哪, 画出来的第几张, 社区 id, 类型]。类型 "reading" = 阅读背景，空 = 壁纸
+// （设备上图都在同一个壁纸文件夹，类型记在同名 .meta.json 小文件里；没有的算壁纸）
 const WALLS = [
   ["山雾", "standby"], ["素纸", ""], ["松", "shutdown"], ["远舟", ""],
-  ["空", ""], ["空", ""], ["空", ""], ["空", ""], ["空", ""],
+  ["素笺", "reading", 0, 0, "reading"], ["花边", "", 0, 0, "reading"], ["空", ""], ["空", ""], ["空", ""],
 ];
 
 function wallpaper() {

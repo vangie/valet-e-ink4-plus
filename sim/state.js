@@ -159,10 +159,23 @@ const state = {
   fontpack: false,   // SD 上有没有 extended-fonts.fontpack
   paired: true,      // 「自建」配对好了没有
   assistants: [
-    { id: "home", name: "家里的助理", backend: "OpenClaw", url: "wss://gateway.home.example.com/valet/v1", code: "device-token", caps: { ask: true, live: true, ctx: true } },
-    { id: "work", name: "工作助理", backend: "Hermes", url: "wss://assistant.work.example.com/valet/v1", code: "device-token", caps: { ask: true, live: true, ctx: true } },
+    { id: "home", name: "家里的助理", backend: "OpenClaw", url: "wss://gateway.home.example.com/valet/v1", code: "device-token", caps: { ask: true, live: true, ctx: true, img: true } },
+    { id: "work", name: "工作助理", backend: "Hermes", url: "wss://assistant.work.example.com/valet/v1", code: "device-token", caps: { ask: true, live: true, ctx: true, img: false } },
   ],
   activeAssistant: "home",
+  // 屏幕：设备开机时从显示驱动读出来（固件里是面板宽高 + 帧缓冲每像素位数），画壁纸时原样告诉助理，不写死。
+  display: { w: 684, h: 1216, grays: 16 },
+  hasCamera: true,
+  // 壁纸页：mine = 我的（SD 卡里的），community = 社区（官方壁纸社区，按屏幕尺寸筛）
+  wallTab: "mine",
+  mineKind: "wallpaper",  // 「我的」里看哪一类：wallpaper / reading
+  wallPeek: false,        // 阅读背景：在大图上叠一段正文看效果
+  // 社区：type 壁纸 / 阅读背景；cat 分类 id（0 = 全部）；shown 已经加载出来的张数；open 正在看的那张；got 已下载的 id
+  comm: { type: "wallpaper", cat: 0, shown: 12, open: -1, picking: false, got: [], scroll: 0 },   // 板子有没有摄像头（固件里 Board::GetCamera() 非空）；没有就不出「拍一张」
+  // 画壁纸：src = 照哪张改（WALLS 下标，-1 凭描述，"last" = 刚画好的那张）；phase idle / listening / drawing / done
+  // src 还可以是 "photo"（刚拍的照片）；picking = 正在选一张壁纸
+  // mode：words =「以文生图」（凭一句话画），picture =「以图改图」（拍一张或选一张图，照它改）
+  wgen: { mode: "words", src: -1, prompt: "", style: "ink", phase: "idle", step: 0, made: 0, picking: false },
   assistantDetail: null,
   pairStatus: "",
   gatewayKind: "OpenClaw",

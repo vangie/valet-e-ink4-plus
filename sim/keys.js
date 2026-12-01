@@ -86,6 +86,12 @@ function aiLong() {
     if (held("ai")) { log("长按 AI 唤醒：在悬窗里听，松开发送。"); startListening(); }
     return;
   }
+  // 新设计：壁纸里长按 AI 唤醒 = 说想要什么样的壁纸（在一张壁纸上就是照它改）
+  if (isV2() && !fromStandby && ["wallpaper", "wall", "wgen"].includes(state.screen)) {
+    if (state.screen !== "wgen") wgenOpen(state.screen === "wall" ? state.wallIndex : -1);
+    if (state.wgen.phase !== "drawing" && held("ai")) wgenListen();
+    return;
+  }
   // 新设计：任何一屏长按 AI 唤醒都能问。官方只有首页、阅读首页和正文。
   if (!fromStandby && !isV2() && !["home", "detail", "reader"].includes(state.screen)) {
     return log(`长按 AI 唤醒：${names()[state.screen]}不进百问。`);
@@ -99,6 +105,7 @@ function aiLong() {
 }
 
 function aiUp() {
+  if (state.screen === "wgen" && state.wgen.phase === "listening") return wgenHeard();
   if ((state.screen === "ai" || state.float) && state.listening && !state.live) stopListeningAndSend();
 }
 
