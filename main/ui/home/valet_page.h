@@ -52,8 +52,12 @@ constexpr lv_coord_t kValetSlantBorder = 3;
 //  - 选东西（页签、分类、设置里的切换）：只填黑选中的那格。
 //  - 做事的按钮块：多排时排与排不留缝（ValetSlantStack），每隔一排斜线反过来，黑白相间。
 //  点格子时回调 cb；用 ValetSlantIndex(e) 取被点的是第几格。
+//  cell_user 不为空时，第 i 格回调的 user_data 是 cell_user[i]（否则都是 cb_user）。
 lv_obj_t* ValetSlantCreate(lv_obj_t* parent, lv_coord_t w, lv_coord_t h, const char* const* labels, int count,
-                           uint32_t fill_mask, bool flip, lv_event_cb_t cb, void* cb_user = nullptr);
+                           uint32_t fill_mask, bool flip, lv_event_cb_t cb, void* cb_user = nullptr,
+                           const intptr_t* cell_user = nullptr);
+/** @brief 是不是 ValetSlantCreate 建的斜切组 */
+bool ValetIsSlant(lv_obj_t* obj);
 /** @brief 换填黑的格子（第 i 位 = 第 i 格），字色跟着换 */
 void ValetSlantSetFill(lv_obj_t* slant, uint32_t fill_mask);
 /** @brief 换某一格的字 */

@@ -234,13 +234,14 @@ void PaintSlantLabels(lv_obj_t* slant) {
 }  // namespace
 
 lv_obj_t* ValetSlantCreate(lv_obj_t* parent, lv_coord_t w, lv_coord_t h, const char* const* labels, int count,
-                           uint32_t fill_mask, bool flip, lv_event_cb_t cb, void* cb_user) {
+                           uint32_t fill_mask, bool flip, lv_event_cb_t cb, void* cb_user, const intptr_t* cell_user) {
     if (count < 1) count = 1;
     if (count > kSlantMax) count = kSlantMax;
     auto* slant = Plain(parent);
     lv_obj_set_size(slant, w, h);
     auto* st = new SlantState{count, fill_mask, flip};
     lv_obj_set_user_data(slant, st);
+    lv_obj_add_flag(slant, LV_OBJ_FLAG_USER_4);  // ValetIsSlant
     lv_obj_add_event_cb(slant, DrawSlant, LV_EVENT_DRAW_MAIN, nullptr);
     lv_obj_add_event_cb(slant, FreeSlant, LV_EVENT_DELETE, nullptr);
     for (int i = 0; i < count; ++i) {
@@ -251,7 +252,7 @@ lv_obj_t* ValetSlantCreate(lv_obj_t* parent, lv_coord_t w, lv_coord_t h, const c
         lv_obj_set_user_data(cell, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
         if (cb) {
             lv_obj_add_flag(cell, LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_add_event_cb(cell, cb, LV_EVENT_CLICKED, cb_user);
+            lv_obj_add_event_cb(cell, cb, LV_EVENT_CLICKED, cell_user ? reinterpret_cast<void*>(cell_user[i]) : cb_user);
             HapticAttachClick(cell);
         }
         auto* label = Text(cell, labels ? labels[i] : "", Small(), lv_color_black());
@@ -278,6 +279,10 @@ void ValetSlantSetText(lv_obj_t* slant, int index, const char* text) {
     if (!label) return;
     if (std::strcmp(lv_label_get_text(label), text ? text : "") != 0) lv_label_set_text(label, text ? text : "");
     ScreenLabelCentreInk(label);
+}
+
+bool ValetIsSlant(lv_obj_t* obj) {
+    return obj && lv_obj_has_flag(obj, LV_OBJ_FLAG_USER_4);
 }
 
 lv_obj_t* ValetSlantCell(lv_obj_t* slant, int index) {
