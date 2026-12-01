@@ -16,6 +16,7 @@
 #include "business/conversation/conversation_settings.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/apps/settings/settings_common.h"
+#include "ui/home/valet_page.h"
 #include "ui/apps/settings/settings_screen.h"
 #include "ui/common/runtime/page_lifecycle.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
@@ -64,6 +65,7 @@ static std::atomic<bool> s_setup_starting{false};
 static bool s_setup_visible = false;
 static bool s_setup_rename = false;   // 配置页是为了改名打开的（设备键盘打不了中文，名字在手机或电脑上改）
 static std::string s_remove_id;
+static int s_detail = -1;             // 「管理」打开的是第几个助理（同模拟器 assistantDetail）；-1 = 列表
 static void RefreshAssistantList() {
     if (!s_ui.alive || !s_assistants) return;
     lv_obj_clean(s_assistants);
@@ -112,9 +114,13 @@ static void AskRemove(lv_event_t* event) {
     const auto index = static_cast<size_t>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
     if (index >= profiles.items.size()) return;
     s_remove_id = profiles.items[index].id;
-    RefreshAssistantList();
+    // 点的按钮就在要重画的列表里：等这次点击处理完再重画
+    lv_async_call([](void*) { RefreshAssistantList(); }, nullptr);
 }
-static void CancelRemove(lv_event_t*) { s_remove_id.clear(); RefreshAssistantList(); }
+static void CancelRemove(lv_event_t*) {
+    s_remove_id.clear();
+    lv_async_call([](void*) { RefreshAssistantList(); }, nullptr);
+}
 static void ApplyProfileChange(lv_event_t* event) {
     if (s_cloud_busy.exchange(true)) return;
     auto profiles = valet::LoadAssistantProfiles();
@@ -124,6 +130,7 @@ static void ApplyProfileChange(lv_event_t* event) {
     const auto id = profiles.items[index].id;
 
     s_remove_id.clear();
+    if (action < 0) s_detail = -1;
     const uint32_t generation = s_ui_generation;
     RefreshCloudOptions();
     if (!TaskExecutor::Schedule([id, action, generation]() {
@@ -151,6 +158,74 @@ static void ApplyProfileChange(lv_event_t* event) {
         s_cloud_busy.store(false);
         RefreshCloudOptions();
     }
+}
+// 点的按钮就在要重画的列表里：等这次点击处理完再重画
+static void RefreshAssistantListLater() {
+    lv_async_call([](void*) { RefreshAssistantList(); }, nullptr);
+}
+// 列表里每张卡底下一排斜切：使用（在用的是「✓ 正在使用」，点不了）/ 管理
+static void OnCardAction(lv_event_t* event) {
+    if (ValetSlantIndex(event) == 0) {
+        ApplyProfileChange(event);
+        return;
+    }
+    s_detail = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
+    RefreshAssistantListLater();
+}
+static void CloseDetail(lv_event_t*) {
+    s_detail = -1;
+    s_remove_id.clear();
+    RefreshAssistantListLater();
+}
+static lv_obj_t* AssistantText(lv_obj_t* parent, const char* text, const lv_font_t* font) {
+    auto* label = lv_label_create(parent);
+    lv_label_set_text(label, text);
+    lv_obj_set_width(label, lv_pct(100));
+    lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(label, font, 0);
+    lv_obj_set_style_text_line_space(label, 6, 0);
+    return label;
+}
+static const char* AssistantBackend(const valet::AssistantProfile& profile) {
+    return profile.connection.backend == custom_chat::Backend::Hermes ? "Hermes" : "OpenClaw";
+}
+// 「管理」：一个助理一页（同模拟器）。在用的不显示「使用这个助理」；移除先问一句。
+static bool BuildAssistantDetail(lv_obj_t* page, const valet::AssistantProfiles& profiles,
+                                 const lv_font_t* small, const lv_font_t* strong) {
+    const auto i = static_cast<size_t>(s_detail);
+    if (i >= profiles.items.size()) {
+        s_detail = -1;
+        return false;
+    }
+    const auto& profile = profiles.items[i];
+    const bool current = profile.id == profiles.active_id;
+    const bool paired = !profile.device_token.empty();
+    if (s_remove_id == profile.id) {
+        AssistantText(page, CloudText("移除助理？", "Remove assistant?"), strong);
+        char line[160];
+        std::snprintf(line, sizeof(line), "%s · %s", profile.name.c_str(), AssistantBackend(profile));
+        AssistantText(page, line, small);
+        AssistantText(page, CloudText("只删这台设备上存的连接。", "Only the copy on this device is removed."), small);
+        SettingsValetButton(page, CloudText("确认移除", "Remove"), ApplyProfileChange, -static_cast<intptr_t>(i) - 1, true);
+        SettingsValetButton(page, CloudText("取消", "Cancel"), CancelRemove);
+        return true;
+    }
+    SettingsValetButton(page, CloudText("返回助理列表", "Back to assistants"), CloseDetail);
+    AssistantText(page, profile.name.c_str(), strong);
+    char line[160];
+    std::snprintf(line, sizeof(line), "%s · %s", AssistantBackend(profile),
+                  current ? CloudText("当前使用", "In use") : CloudText("已保存", "Saved"));
+    AssistantText(page, line, small);
+    // 没连上时用列表底下那句（同一段字，不另占空间）
+    AssistantText(page, !paired ? CloudText("添加时设备会马上去连助理；助理那边要求批准的话，请在十分钟内批准。", "The device connects as soon as you add an assistant. If it asks for approval, approve within ten minutes.")
+                        : profile.live ? CloudText("能提问、通话，带上正在读的页。", "Ask, call, and share the page you read.")
+                                       : CloudText("能提问；通话还没配好。", "Ask works; calls are not set up yet."),
+                  small);
+    AssistantText(page, profile.connection.url.c_str(), small);
+    if (!current) SettingsValetButton(page, CloudText("使用这个助理", "Use this assistant"), ApplyProfileChange, static_cast<intptr_t>(i), true);
+    SettingsValetButton(page, CloudText("改名", "Rename"), StartRenameClicked);
+    SettingsValetButton(page, CloudText("移除此助理", "Remove assistant"), AskRemove, static_cast<intptr_t>(i));
+    return true;
 }
 static void BuildAssistants(lv_obj_t* page) {
     if (s_setup_visible) {
@@ -192,6 +267,7 @@ static void BuildAssistants(lv_obj_t* page) {
     if (!small) small = fontpack_lv_font_ui();
     const auto* strong = fontpack_lv_font_get(30, 4);
     if (!strong) strong = fontpack_lv_font_ui();
+    if (s_detail >= 0 && BuildAssistantDetail(page, profiles, small, strong)) return;
     // Heading: how many, and the way to add one.
     auto* head = lv_obj_create(page);
     lv_obj_remove_style_all(head);
@@ -218,10 +294,9 @@ static void BuildAssistants(lv_obj_t* page) {
     for (size_t i = 0; i < profiles.items.size(); ++i) {
         const auto& profile = profiles.items[i];
         const bool current = profile.id == profiles.active_id;
-        const bool removing = s_remove_id == profile.id;
         auto* card = lv_obj_create(page);
         lv_obj_remove_style_all(card);
-        lv_obj_set_size(card, lv_pct(100), 262);
+        lv_obj_set_size(card, lv_pct(100), 238);
         lv_obj_set_style_border_width(card, 3, 0);
         lv_obj_set_style_border_color(card, lv_color_black(), 0);
         lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
@@ -241,45 +316,24 @@ static void BuildAssistants(lv_obj_t* page) {
         lv_obj_set_style_text_font(name, strong, 0);
         lv_obj_set_width(name, 540);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
-        lv_obj_set_pos(name, left, 30);
+        lv_obj_set_pos(name, left, 26);
         auto* state = lv_label_create(card);
-        const char* backend = profile.connection.backend == custom_chat::Backend::Hermes ? "Hermes" : "OpenClaw";
         // Capabilities are recorded by a real handshake; say so when the call was not verified.
         // 有长期凭据才算连上过；没有就是还在等批准，或配对码已经过期。
         const bool paired = !profile.device_token.empty();
-        lv_label_set_text_fmt(state, "%s · %s%s", backend,
+        lv_label_set_text_fmt(state, "%s · %s%s", AssistantBackend(profile),
             current ? CloudText("当前使用", "In use") : CloudText("已保存", "Saved"),
             !paired ? CloudText(" · 还没连上", " · not connected yet")
                     : profile.live ? "" : CloudText(" · 通话未验证", " · call not verified"));
         lv_obj_set_style_text_font(state, small, 0);
-        lv_obj_set_pos(state, left, 86);
-        const int inner = 617 - 6 - left - 27, half = (inner - 16) / 2, third = (inner - 2 * 16) / 3, by = 152;
-        if (removing) {
-            auto* yes = SettingsValetButton(card, CloudText("确认移除", "Remove"), ApplyProfileChange, -static_cast<intptr_t>(i) - 1, true);
-            lv_obj_set_width(yes, half);
-            lv_obj_set_pos(yes, left, by);
-            auto* no = SettingsValetButton(card, CloudText("取消", "Cancel"), CancelRemove);
-            lv_obj_set_width(no, half);
-            lv_obj_set_pos(no, left + half + 16, by);
-            continue;
-        }
-        // 一排三格：使用（在用的写「正在使用」）/ 改名 / 移除
-        if (current) {
-            auto* using_now = lv_label_create(card);
-            lv_label_set_text(using_now, CloudText("正在使用", "In use"));
-            lv_obj_set_style_text_font(using_now, small, 0);
-            lv_obj_set_pos(using_now, left, by + 24);
-        } else {
-            auto* use = SettingsValetButton(card, CloudText("使用", "Use"), ApplyProfileChange, static_cast<intptr_t>(i));
-            lv_obj_set_width(use, third);
-            lv_obj_set_pos(use, left, by);
-        }
-        auto* rename = SettingsValetButton(card, CloudText("改名", "Rename"), StartRenameClicked);
-        lv_obj_set_width(rename, third);
-        lv_obj_set_pos(rename, left + third + 16, by);
-        auto* remove = SettingsValetButton(card, CloudText("移除", "Remove"), AskRemove, static_cast<intptr_t>(i));
-        lv_obj_set_width(remove, third);
-        lv_obj_set_pos(remove, left + 2 * (third + 16), by);
+        lv_obj_set_pos(state, left, 80);
+        // 一排斜切两格（同模拟器）：在用的「✓ 正在使用」填黑 / 管理；别的「使用」/ 管理
+        const char* cells[2] = {current ? CloudText("✓ 正在使用", "✓ In use") : CloudText("使用", "Use"),
+                                CloudText("管理", "Manage")};
+        auto* row = ValetSlantCreate(card, 617 - 6 - left - 27, 76, cells, 2, current ? 0b01 : 0, false, OnCardAction,
+                                     reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        lv_obj_set_pos(row, left, 132);
+        if (current) lv_obj_clear_flag(ValetSlantCell(row, 0), LV_OBJ_FLAG_CLICKABLE);
     }
     if (!profiles.items.empty()) {
         auto* note = lv_label_create(page);
@@ -539,6 +593,7 @@ void SettingsConversationTab_Reset() {
     s_request.reset();
     s_setup_visible = false;
     s_remove_id.clear();
+    s_detail = -1;
     valet::CloseSetupSession();
     if (s_setup_poll) { lv_timer_delete(s_setup_poll); s_setup_poll = nullptr; }
     s_assistants = nullptr;

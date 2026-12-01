@@ -1482,7 +1482,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(WALLPAPER_KIND_IN_USE, "正在用着，先换一张再改", "In use. Pick another first") \
     X(WALLPAPER_PEEK, "看看效果", "Preview") \
     X(WALLPAPER_PEEK_OFF, "收起效果", "Hide preview") \
-    X(WALLPAPER_PEEK_TEXT, "第一回\n滚滚长江东逝水，浪花淘尽英雄。是非成败转头空。青山依旧在，几度夕阳红。白发渔樵江渚上，惯看秋月春风。", "Chapter 1\nWave upon wave the river flows east, washing away the heroes of old. Right and wrong, victory and defeat, all turn to nothing in a moment.") \
+    X(WALLPAPER_PEEK_TEXT, "第一回\n滚滚长江东逝水，浪花淘尽英雄。是非成败转头空。", "Chapter 1\nWave upon wave the river flows east, washing away the heroes of old.") \
     X(WALLPAPER_DELETE_SHORT, "删除", "Delete") \
     X(WALLPAPER_EMPTY_READING, "还没有阅读背景\n把一张壁纸改成阅读背景", "No reading backgrounds\nTurn a wallpaper into one")
 
