@@ -23,6 +23,7 @@
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/screen_common_nav.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
+#include "ui/home/valet_page.h"
 
 static UiPageLifecycle s_page;
 
@@ -318,29 +319,34 @@ lv_obj_t* WallpaperScreen::Create() {
     lv_obj_add_event_cb(scr, Wallpaper_OnScreenDeleted, LV_EVENT_DELETE, nullptr);
 
     EpdStatusBar status = ScreenCreateStatusBar(scr);
-    Wallpaper_State().ui.status_label = status.status_label;
-    if (status.status_label) {
-        lv_label_set_text(status.status_label, LangString_HOME_APP_WALLPAPER);
-    }
     if (status.notification_label) {
         lv_obj_add_flag(status.notification_label, LV_OBJ_FLAG_HIDDEN);
     }
+    // 统一页头（同模拟器 v2Walls）：「壁纸 · N 张」；预览时换成壁纸名
+    auto* head_host = lv_obj_create(scr);
+    lv_obj_remove_style_all(head_host);
+    lv_obj_set_size(head_host, LV_HOR_RES, kValetPageHeadH);
+    lv_obj_align(head_host, LV_ALIGN_TOP_MID, 0, status.height);
+    Wallpaper_DisableScroll(head_host);
+    lv_obj_clear_flag(head_host, LV_OBJ_FLAG_CLICKABLE);
+    const ValetPageHead head = ValetPageHeadCreate(head_host, LangString_HOME_APP_WALLPAPER, "");
+    Wallpaper_State().ui.status_label = head.title;
+    Wallpaper_State().ui.head_sub = head.sub;
+    const lv_coord_t top = status.height + kValetPageHeadH;
 
-    Wallpaper_State().list.body_h = LV_VER_RES - status.height - kFooterH;
+    Wallpaper_State().list.body_h = LV_VER_RES - top - kValetPageFootH;
     Wallpaper_State().list.list_per_page = kGridCols * kGridRows;
     // 九格均分可用宽高（加大间距后仍铺满，不再用 4:3 压矮封面）
     Wallpaper_State().list.grid_cell_w = (Wallpaper_ContentWidth() - kGridColGap * (kGridCols - 1)) / kGridCols;
+    // 和屏幕一样的比例；放不下两排时按高度收
     {
-        const lv_coord_t usable = Wallpaper_State().list.body_h - kPad * 2;
-        lv_coord_t cover_h = (usable - kGridRowGap * (kGridRows - 1)) / kGridRows;
-        if (cover_h < 72) {
-            cover_h = 72;
-        }
-        Wallpaper_State().list.grid_cover_h = cover_h;
+        const lv_coord_t fit = (Wallpaper_State().list.body_h - kGridRowGap * (kGridRows - 1)) / kGridRows - kGridNameH;
+        Wallpaper_State().list.grid_cover_h =
+            std::min<lv_coord_t>(fit, (Wallpaper_State().list.grid_cell_w * 1216 + 342) / 684);
     }
 
-    BuildListBody(scr, status.height);
-    BuildPreviewBody(scr, status.height);
+    BuildListBody(scr, top);
+    BuildPreviewBody(scr, top);
     BuildFooter(scr);
 
     Wallpaper_State().decode_paused.store(false);

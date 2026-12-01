@@ -17,13 +17,52 @@
 #include "ui/common/widgets/storage_error_text.h"
 #include "ui/apps/wallpaper/wallpaper_screen_priv.h"
 #include "ui/common/drawing/ui_theme.h"
+#include "ui/home/valet_page.h"
+#include "ui/common/drawing/font/fontpack_lvgl.h"
 
 const lv_font_t* Wallpaper_UiFont() {
     return UiFont();
 }
 
+const lv_font_t* Wallpaper_SmallFont() {
+    const auto* f = fontpack_lv_font_get(25, 2);
+    return f ? f : UiFont();
+}
+
+void Wallpaper_FormatCount(char* out, size_t capacity) {
+    const int total = Wallpaper_State().list.total;
+    if (total < 0) {
+        out[0] = '\0';
+        return;
+    }
+    std::snprintf(out, capacity, std::strcmp(LangCurrent(), "zh-CN") == 0 ? "%d 张" : "%d", total);
+}
+
+void Wallpaper_UpdateHeadCount(int total) {
+    auto& state = Wallpaper_State();
+    if (state.list.total == total) {
+        return;
+    }
+    state.list.total = total;
+    if (state.mode == UiMode::kList && !state.list.multi && state.ui.head_sub != nullptr) {
+        char buf[32];
+        Wallpaper_FormatCount(buf, sizeof(buf));
+        lv_label_set_text(state.ui.head_sub, buf);
+    }
+}
+
+std::string Wallpaper_DisplayName(const char* title, const char* name) {
+    std::string shown = title && title[0] ? title : name ? name : "";
+    const auto dot = shown.rfind('.');
+    // 只去掉像扩展名的尾巴（.png .jpg .a2i1 …），名字里别处的点保留
+    if (dot != std::string::npos && dot > 0 && shown.size() - dot <= 5 && shown.find(' ', dot) == std::string::npos) {
+        shown.resize(dot);
+    }
+    return shown;
+}
+
 lv_coord_t Wallpaper_ContentWidth() {
-    return LV_HOR_RES - kPad * 2;
+    return LV_HOR_RES - 2 * kValetPageSide;
 }
 
 // 按像素尽量排成两行，避免长文件名导致首行留白。
@@ -101,8 +140,8 @@ void StyleActionBtn(lv_obj_t* btn, lv_obj_t* lbl, bool filled, bool enabled) {
     lv_obj_set_style_bg_color(btn, filled ? UiColorForeground() : UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(btn, UiColorForeground(), 0);
-    lv_obj_set_style_border_width(btn, kBorderW, 0);
-    lv_obj_set_style_radius(btn, kBtnRadius, 0);
+    lv_obj_set_style_border_width(btn, 3, 0);  // 直角黑框，同其它页的按钮
+    lv_obj_set_style_radius(btn, 0, 0);
     if (enabled) {
         lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_clear_state(btn, LV_STATE_DISABLED);
@@ -153,7 +192,7 @@ void UpdatePreviewMeta() {
         lv_obj_set_style_pad_hor(chip, 12, 0);
         lv_obj_set_style_border_width(chip, kBorderW, 0);
         lv_obj_set_style_border_color(chip, UiColorForeground(), 0);
-        lv_obj_set_style_radius(chip, kBtnRadius, 0);
+        lv_obj_set_style_radius(chip, 0, 0);
         lv_obj_set_style_bg_color(chip, filled ? UiColorForeground() : UiColorBackground(), 0);
         lv_obj_set_style_bg_opa(chip, LV_OPA_COVER, 0);
         lv_obj_set_flex_flow(chip, LV_FLEX_FLOW_ROW);
@@ -167,9 +206,7 @@ void UpdatePreviewMeta() {
         lv_obj_clear_flag(lbl, LV_OBJ_FLAG_CLICKABLE);
     };
 
-    char size_buf[24];
-    FormatFileSize(size_buf, sizeof(size_buf), fe.size_bytes);
-    make_chip(size_buf, false);
+    // 大小在页头；这里只写用在哪（黑底角标，同网格）
     if (shutdown_on) {
         make_chip(LangString_WALLPAPER_CHIP_SHUTDOWN, true);
     }

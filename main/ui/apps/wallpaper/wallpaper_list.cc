@@ -128,7 +128,8 @@ static void WallpaperDirectoryTick(lv_timer_t*) {
     }
     if (!st.list.loading && st.ui.page_lbl && st.mode == UiMode::kList) {
         if (s_wallpaper_directory.Counted()) {
-            lv_label_set_text_fmt(st.ui.page_lbl, "%d/%d", st.list.list_page + 1, s_wallpaper_directory.Pages());
+            lv_label_set_text_fmt(st.ui.page_lbl, "%d / %d", st.list.list_page + 1, s_wallpaper_directory.Pages());
+            Wallpaper_UpdateHeadCount(s_wallpaper_directory.Total());
             lv_timer_del(s_wallpaper_directory_timer);
             s_wallpaper_directory_timer = nullptr;
         } else {
@@ -165,15 +166,16 @@ static void RequestWallpaperDirectory(bool refresh) {
     }
 }
 
+// 网格里每一格是「封面框 + 名字」；按序号找到的是封面框（缩略图、角标、勾选框都在框里）
 lv_obj_t* FindCell(int index) {
     if (Wallpaper_State().ui.list_host == nullptr || !lv_obj_is_valid(Wallpaper_State().ui.list_host)) {
         return nullptr;
     }
     const uint32_t n = lv_obj_get_child_count(Wallpaper_State().ui.list_host);
     for (uint32_t i = 0; i < n; ++i) {
-        lv_obj_t* cell = lv_obj_get_child(Wallpaper_State().ui.list_host, i);
-        if (cell != nullptr && static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(cell))) == index) {
-            return cell;
+        lv_obj_t* slot = lv_obj_get_child(Wallpaper_State().ui.list_host, i);
+        if (slot != nullptr && static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(slot))) == index) {
+            return lv_obj_get_child(slot, 0);
         }
     }
     return nullptr;
@@ -279,26 +281,55 @@ void DetachRasterUsers() {
     }
 }
 
-// 网格单元格：封面、启用状态角标和多选勾选框。
+// 角标：黑底白字「待机」「关机」，贴封面左上角（同模拟器 .v-wimg em）
+static void AddUseTag(lv_obj_t* parent, const char* text) {
+    lv_obj_t* tag = lv_label_create(parent);
+    lv_label_set_text(tag, text);
+    lv_obj_set_style_text_font(tag, Wallpaper_SmallFont(), 0);
+    lv_obj_set_style_text_color(tag, UiColorBackground(), 0);
+    lv_obj_set_style_bg_color(tag, UiColorForeground(), 0);
+    lv_obj_set_style_bg_opa(tag, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_hor(tag, 10, 0);
+    lv_obj_set_style_pad_ver(tag, 2, 0);
+    lv_obj_clear_flag(tag, LV_OBJ_FLAG_CLICKABLE);
+}
+
+// 网格单元格：直角封面框（缩略图、角标、多选勾选框）+ 下面一行名字。
 lv_obj_t* CreateGridCell(lv_obj_t* parent, int index, lv_coord_t cell_w, lv_coord_t cover_h) {
-    lv_obj_t* cell = lv_obj_create(parent);
+    lv_obj_t* slot = lv_obj_create(parent);
+    lv_obj_remove_style_all(slot);
+    lv_obj_set_size(slot, cell_w, cover_h + kGridNameH);
+    lv_obj_add_flag(slot, LV_OBJ_FLAG_CLICKABLE);
+    Wallpaper_DisableScroll(slot);
+    lv_obj_set_user_data(slot, reinterpret_cast<void*>(static_cast<intptr_t>(index)));
+    HapticAttachClick(slot);
+    lv_obj_add_event_cb(slot, Wallpaper_OnRowClicked, LV_EVENT_CLICKED,
+                        reinterpret_cast<void*>(static_cast<intptr_t>(index)));
+    lv_obj_add_event_cb(slot, Wallpaper_OnRowLongPressed, LV_EVENT_LONG_PRESSED,
+                        reinterpret_cast<void*>(static_cast<intptr_t>(index)));
+
+    lv_obj_t* cell = lv_obj_create(slot);
     lv_obj_remove_style_all(cell);
     lv_obj_set_size(cell, cell_w, cover_h);
-    lv_obj_set_style_radius(cell, kCoverRadius, 0);
-    lv_obj_set_style_clip_corner(cell, true, 0);
     lv_obj_set_style_border_width(cell, kGridFrameBorder, 0);
     lv_obj_set_style_border_color(cell, UiColorForeground(), 0);
     lv_obj_set_style_pad_all(cell, kGridFrameBorder, 0);
     lv_obj_set_style_bg_color(cell, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(cell, LV_OPA_COVER, 0);
-    lv_obj_add_flag(cell, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(cell, LV_OBJ_FLAG_CLICKABLE);
     Wallpaper_DisableScroll(cell);
-    lv_obj_set_user_data(cell, reinterpret_cast<void*>(static_cast<intptr_t>(index)));
-    HapticAttachClick(cell);
-    lv_obj_add_event_cb(cell, Wallpaper_OnRowClicked, LV_EVENT_CLICKED,
-                        reinterpret_cast<void*>(static_cast<intptr_t>(index)));
-    lv_obj_add_event_cb(cell, Wallpaper_OnRowLongPressed, LV_EVENT_LONG_PRESSED,
-                        reinterpret_cast<void*>(static_cast<intptr_t>(index)));
+
+    if (index >= 0 && index < static_cast<int>(Wallpaper_State().list.files.size())) {
+        const auto& file = Wallpaper_State().list.files[static_cast<size_t>(index)];
+        lv_obj_t* name = lv_label_create(slot);
+        lv_label_set_text(name, Wallpaper_DisplayName(file.title, file.name).c_str());
+        lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
+        lv_obj_set_size(name, cell_w, lv_font_get_line_height(Wallpaper_SmallFont()));
+        lv_obj_set_style_text_font(name, Wallpaper_SmallFont(), 0);
+        lv_obj_set_style_text_color(name, UiColorForeground(), 0);
+        lv_obj_align(name, LV_ALIGN_BOTTOM_LEFT, 0, 0);
+        lv_obj_clear_flag(name, LV_OBJ_FLAG_CLICKABLE);
+    }
 
     PaintCellThumb(index);
 
@@ -307,22 +338,20 @@ lv_obj_t* CreateGridCell(lv_obj_t* parent, int index, lv_coord_t cell_w, lv_coor
         const bool shutdown_on = !Wallpaper_State().shutdown_name.empty() && Wallpaper_State().shutdown_name == name;
         const bool standby_on = !Wallpaper_State().standby_name.empty() && Wallpaper_State().standby_name == name;
         if (shutdown_on || standby_on) {
+            // 多选勾在右上，角标在左上，不会叠在一起
             lv_obj_t* tips = lv_obj_create(cell);
             lv_obj_remove_style_all(tips);
             lv_obj_set_size(tips, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
             lv_obj_set_flex_flow(tips, LV_FLEX_FLOW_ROW);
-            lv_obj_set_flex_align(tips, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-            lv_obj_set_style_pad_column(tips, 4, 0);
-            // 多选勾在右上，角标改左上避免叠盖
-            lv_obj_align(tips, Wallpaper_State().list.multi ? LV_ALIGN_TOP_LEFT : LV_ALIGN_TOP_RIGHT,
-                         Wallpaper_State().list.multi ? 4 : -4, 4);
+            lv_obj_set_style_pad_column(tips, 2, 0);
+            lv_obj_align(tips, LV_ALIGN_TOP_LEFT, -kGridFrameBorder, -kGridFrameBorder);
             lv_obj_clear_flag(tips, LV_OBJ_FLAG_CLICKABLE);
             Wallpaper_DisableScroll(tips);
-            if (shutdown_on) {
-                DrawPowerTipIcon(tips);
-            }
             if (standby_on) {
-                DrawMoonTipIcon(tips);
+                AddUseTag(tips, LangString_WALLPAPER_CHIP_STANDBY);
+            }
+            if (shutdown_on) {
+                AddUseTag(tips, LangString_WALLPAPER_CHIP_SHUTDOWN);
             }
         }
     }
@@ -334,9 +363,8 @@ lv_obj_t* CreateGridCell(lv_obj_t* parent, int index, lv_coord_t cell_w, lv_coor
         lv_obj_set_style_bg_color(check, UiColorBackground(), 0);
         lv_obj_set_style_bg_opa(check, LV_OPA_COVER, 0);
         lv_obj_set_style_border_color(check, UiColorForeground(), 0);
-        lv_obj_set_style_border_width(check, kGridFrameBorder, 0);
-        lv_obj_set_style_radius(check, 4, 0);
-        lv_obj_align(check, LV_ALIGN_TOP_RIGHT, -4, 4);
+        lv_obj_set_style_border_width(check, 3, 0);
+        lv_obj_align(check, LV_ALIGN_TOP_RIGHT, -6, 6);
         Wallpaper_DisableScroll(check);
         lv_obj_clear_flag(check, LV_OBJ_FLAG_CLICKABLE);
         if (WpItemSelected(index)) {
@@ -410,7 +438,7 @@ void RebuildListPageInternal() {
     if (!Wallpaper_State().sd_ready) {
         Wallpaper_ShowMessage(Wallpaper_State().ui.list_host, StorageErrorText(Wallpaper_State().storage_error));
         if (Wallpaper_State().ui.page_lbl != nullptr) {
-            lv_label_set_text(Wallpaper_State().ui.page_lbl, "1/1");
+            lv_label_set_text(Wallpaper_State().ui.page_lbl, "1 / 1");
         }
         RefreshWpFooterMode();
         CancelThumbFill();
@@ -427,7 +455,7 @@ void RebuildListPageInternal() {
         std::snprintf(tip, sizeof(tip), LangString_WALLPAPER_EMPTY_FMT, SdUserPath(SD_PATH_WALLPAPER));
         Wallpaper_ShowMessage(Wallpaper_State().ui.list_host, tip);
         if (Wallpaper_State().ui.page_lbl != nullptr) {
-            lv_label_set_text(Wallpaper_State().ui.page_lbl, "1/1");
+            lv_label_set_text(Wallpaper_State().ui.page_lbl, "1 / 1");
         }
         RefreshWpFooterMode();
         CancelThumbFill();
@@ -461,7 +489,7 @@ void RebuildListPageInternal() {
     }
     if (Wallpaper_State().ui.page_lbl != nullptr) {
         char foot[48];
-        std::snprintf(foot, sizeof(foot), "%d/%d", Wallpaper_State().list.list_page + 1, Wallpaper_ListPageCount());
+        std::snprintf(foot, sizeof(foot), "%d / %d", Wallpaper_State().list.list_page + 1, Wallpaper_ListPageCount());
         lv_label_set_text(Wallpaper_State().ui.page_lbl, foot);
     }
     RefreshWpFooterMode();
@@ -498,14 +526,13 @@ void BuildListBody(lv_obj_t* scr, lv_coord_t status_h) {
     lv_obj_set_size(list_body, LV_HOR_RES, Wallpaper_State().list.body_h);
     lv_obj_align(list_body, LV_ALIGN_TOP_MID, 0, status_h);
     lv_obj_set_style_bg_opa(list_body, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_pad_all(list_body, kPad, 0);
     Wallpaper_DisableScroll(list_body);
     lv_obj_clear_flag(list_body, LV_OBJ_FLAG_CLICKABLE);
     Wallpaper_State().ui.list_body = list_body;
 
     lv_obj_t* list_host = lv_obj_create(list_body);
     lv_obj_remove_style_all(list_host);
-    lv_obj_set_size(list_host, Wallpaper_ContentWidth(), Wallpaper_State().list.body_h - kPad * 2);
+    lv_obj_set_size(list_host, Wallpaper_ContentWidth(), Wallpaper_State().list.body_h);
     lv_obj_align(list_host, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_set_flex_flow(list_host, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(list_host, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);

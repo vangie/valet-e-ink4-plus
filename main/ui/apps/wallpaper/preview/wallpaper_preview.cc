@@ -16,6 +16,7 @@
 #include "ui/apps/wallpaper/preview/wallpaper_adjust.h"
 #include "ui/apps/wallpaper/wallpaper_list.h"
 #include "ui/apps/wallpaper/wallpaper_ops.h"
+#include "ui/home/valet_page.h"
 #include "ui/apps/wallpaper/wallpaper_screen_priv.h"
 #include "ui/apps/wallpaper/wallpaper_ui_helpers.h"
 #include "ui/common/drawing/ui_theme.h"
@@ -242,7 +243,7 @@ void BuildPreviewBody(lv_obj_t* scr, lv_coord_t status_h) {
     lv_obj_set_size(preview_body, LV_HOR_RES, Wallpaper_State().list.body_h);
     lv_obj_align(preview_body, LV_ALIGN_TOP_MID, 0, status_h);
     lv_obj_set_style_bg_opa(preview_body, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_pad_hor(preview_body, kPad, 0);
+    lv_obj_set_style_pad_hor(preview_body, kValetPageSide, 0);
     lv_obj_set_style_pad_top(preview_body, 8, 0);
     lv_obj_set_style_pad_bottom(preview_body, 12, 0);
     lv_obj_set_flex_flow(preview_body, LV_FLEX_FLOW_COLUMN);
@@ -261,7 +262,7 @@ void BuildPreviewBody(lv_obj_t* scr, lv_coord_t status_h) {
     lv_obj_set_style_border_width(img_host, kBorderW, 0);
     lv_obj_set_style_border_color(img_host, UiColorForeground(), 0);
     lv_obj_set_style_pad_all(img_host, kBorderW, 0);
-    lv_obj_set_style_radius(img_host, 16, 0);
+    lv_obj_set_style_radius(img_host, 0, 0);
     lv_obj_set_style_clip_corner(img_host, true, 0);
     Wallpaper_DisableScroll(img_host);
     Wallpaper_State().ui.preview_img_host = img_host;
@@ -293,6 +294,7 @@ void BuildPreviewBody(lv_obj_t* scr, lv_coord_t status_h) {
     // 文案已按像素拆成最多两行；CLIP 避免再走 LVGL 整词换行
     lv_label_set_long_mode(preview_title, LV_LABEL_LONG_CLIP);
     lv_label_set_text(preview_title, "");
+    lv_obj_add_flag(preview_title, LV_OBJ_FLAG_HIDDEN);  // 名字在页头（同模拟器 v2Wall）
     Wallpaper_State().ui.preview_title = preview_title;
 
     lv_obj_t* preview_meta = lv_obj_create(preview_body);

@@ -16,6 +16,8 @@
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/widgets/screen_common.h"
+#include "ui/common/runtime/screen_common_nav.h"
+#include "ui/home/valet_page.h"
 
 lv_obj_t* FindWpCell(int index) {
     if (Wallpaper_State().ui.list_host == nullptr || !lv_obj_is_valid(Wallpaper_State().ui.list_host)) {
@@ -23,9 +25,9 @@ lv_obj_t* FindWpCell(int index) {
     }
     const uint32_t n = lv_obj_get_child_count(Wallpaper_State().ui.list_host);
     for (uint32_t i = 0; i < n; ++i) {
-        lv_obj_t* cell = lv_obj_get_child(Wallpaper_State().ui.list_host, i);
-        if (cell != nullptr && static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(cell))) == index) {
-            return cell;
+        lv_obj_t* slot = lv_obj_get_child(Wallpaper_State().ui.list_host, i);
+        if (slot != nullptr && static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(slot))) == index) {
+            return lv_obj_get_child(slot, 0);  // 封面框
         }
     }
     return nullptr;
@@ -108,50 +110,51 @@ void ToggleWpItemSelected(int idx) try {
     ESP_LOGW(TAG, "wallpaper selection allocation failed; selection unchanged");
 }
 
+// 页脚：平时是统一页脚（页码 · ‹ 上一层），多选时换成「取消 · 全选 · 移除」；页头小字跟着变
 void RefreshWpFooterMode() {
-    if (Wallpaper_State().mode != UiMode::kList) {
-        if (Wallpaper_State().ui.multi_bar != nullptr) {
-            lv_obj_add_flag(Wallpaper_State().ui.multi_bar, LV_OBJ_FLAG_HIDDEN);
-        }
-        if (Wallpaper_State().ui.page_lbl != nullptr) {
-            lv_obj_add_flag(Wallpaper_State().ui.page_lbl, LV_OBJ_FLAG_HIDDEN);
+    auto& ui = Wallpaper_State().ui;
+    const bool list = Wallpaper_State().mode == UiMode::kList;
+    const bool multi = list && Wallpaper_State().list.multi;
+    if (ui.multi_bar != nullptr) {
+        if (multi) lv_obj_clear_flag(ui.multi_bar, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(ui.multi_bar, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (ui.page_foot != nullptr) {
+        if (multi) lv_obj_add_flag(ui.page_foot, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_clear_flag(ui.page_foot, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (ui.page_lbl != nullptr) {
+        if (list) lv_obj_clear_flag(ui.page_lbl, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(ui.page_lbl, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (ui.page_foot != nullptr) {
+        // 预览里返回的是壁纸网格；网格里返回上一屏
+        ValetPageFootSetBack(ValetPageFootBackLabel(ui.page_lbl), list ? ValetBackName() : LangString_HOME_APP_WALLPAPER);
+    }
+    if (ui.status_label == nullptr || !lv_obj_is_valid(ui.status_label)) {
+        return;
+    }
+    ValetPageHead head{nullptr, ui.status_label, ui.head_sub, nullptr};
+    char buf[32];
+    if (!list) {
+        // 预览：页头是壁纸名和大小
+        const int idx = Wallpaper_State().preview.idx;
+        const auto& files = Wallpaper_State().list.files;
+        if (idx >= 0 && idx < static_cast<int>(files.size())) {
+            const auto& file = files[static_cast<size_t>(idx)];
+            const double kb = file.size_bytes / 1024.0;
+            if (kb >= 1024) std::snprintf(buf, sizeof(buf), "%.1f MB", kb / 1024);
+            else std::snprintf(buf, sizeof(buf), "%.0f KB", kb);
+            ValetPageHeadSet(head, Wallpaper_DisplayName(file.title, file.name).c_str(), file.size_bytes ? buf : "");
         }
         return;
     }
-    if (Wallpaper_State().list.multi) {
-        if (Wallpaper_State().ui.multi_bar != nullptr) {
-            lv_obj_set_width(Wallpaper_State().ui.multi_bar, lv_pct(100));
-            lv_obj_align(Wallpaper_State().ui.multi_bar, LV_ALIGN_CENTER, 0, -3);
-            lv_obj_clear_flag(Wallpaper_State().ui.multi_bar, LV_OBJ_FLAG_HIDDEN);
-        }
-        if (Wallpaper_State().ui.page_lbl != nullptr) {
-            lv_obj_set_width(Wallpaper_State().ui.page_lbl, LV_SIZE_CONTENT);
-            lv_obj_set_style_text_align(Wallpaper_State().ui.page_lbl, LV_TEXT_ALIGN_RIGHT, 0);
-            lv_obj_align(Wallpaper_State().ui.page_lbl, LV_ALIGN_RIGHT_MID, -10, 0);
-            lv_obj_clear_flag(Wallpaper_State().ui.page_lbl, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_move_foreground(Wallpaper_State().ui.page_lbl);
-        }
-        if (Wallpaper_State().ui.status_label != nullptr && lv_obj_is_valid(Wallpaper_State().ui.status_label)) {
-            char buf[32];
-            std::snprintf(buf, sizeof(buf), LangString_WALLPAPER_SELECTED_FMT, WpSelectedCount());
-            lv_label_set_text(Wallpaper_State().ui.status_label, buf);
-        }
+    if (multi) {
+        std::snprintf(buf, sizeof(buf), LangString_WALLPAPER_SELECTED_FMT, WpSelectedCount());
     } else {
-        if (Wallpaper_State().ui.multi_bar != nullptr) {
-            lv_obj_add_flag(Wallpaper_State().ui.multi_bar, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_set_width(Wallpaper_State().ui.multi_bar, lv_pct(100));
-            lv_obj_align(Wallpaper_State().ui.multi_bar, LV_ALIGN_CENTER, 0, 0);
-        }
-        if (Wallpaper_State().ui.page_lbl != nullptr) {
-            lv_obj_set_width(Wallpaper_State().ui.page_lbl, LV_HOR_RES - 16);
-            lv_obj_set_style_text_align(Wallpaper_State().ui.page_lbl, LV_TEXT_ALIGN_CENTER, 0);
-            lv_obj_align(Wallpaper_State().ui.page_lbl, LV_ALIGN_CENTER, 0, 0);
-            lv_obj_clear_flag(Wallpaper_State().ui.page_lbl, LV_OBJ_FLAG_HIDDEN);
-        }
-        if (Wallpaper_State().ui.status_label != nullptr && lv_obj_is_valid(Wallpaper_State().ui.status_label)) {
-            lv_label_set_text(Wallpaper_State().ui.status_label, LangString_HOME_APP_WALLPAPER);
-        }
+        Wallpaper_FormatCount(buf, sizeof(buf));
     }
+    ValetPageHeadSet(head, LangString_HOME_APP_WALLPAPER, buf);
 }
 
 void ExitWpMultiMode(bool rebuild) {
@@ -186,10 +189,10 @@ void PatchWpVisibleCheckMarks() {
         }
         PatchWpRowCheckMark(static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(cell))));
     }
-    if (Wallpaper_State().ui.status_label != nullptr && lv_obj_is_valid(Wallpaper_State().ui.status_label)) {
+    if (Wallpaper_State().ui.head_sub != nullptr && lv_obj_is_valid(Wallpaper_State().ui.head_sub)) {
         char buf[32];
         std::snprintf(buf, sizeof(buf), LangString_WALLPAPER_SELECTED_FMT, WpSelectedCount());
-        lv_label_set_text(Wallpaper_State().ui.status_label, buf);
+        lv_label_set_text(Wallpaper_State().ui.head_sub, buf);
     }
 }
 
@@ -289,30 +292,33 @@ void Wallpaper_OnRowClicked(lv_event_t* e) {
     OpenPreview(index);
 }
 
+// 返回：预览里回网格，网格里回上一屏（和盖板返回键同一条路）
+static void OnFootBack(lv_event_t*) {
+    ScreenLvAsync([](void*) {
+        if (!Wallpaper_OnVkKey("vk_home")) {
+            ScreenNavigateBack();
+        }
+    });
+}
+
 void BuildFooter(lv_obj_t* scr) {
-    // 底栏槽：页码与多选共用，不改网格区高度
+    // 统一页脚（同模拟器 v2Foot）；多选时同一位置换成批量操作
     lv_obj_t* foot = lv_obj_create(scr);
     lv_obj_remove_style_all(foot);
-    lv_obj_set_size(foot, LV_HOR_RES, kFooterH);
+    lv_obj_set_size(foot, LV_HOR_RES, kValetPageFootH);
     lv_obj_align(foot, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_set_style_bg_opa(foot, LV_OPA_TRANSP, 0);
     Wallpaper_DisableScroll(foot);
     lv_obj_clear_flag(foot, LV_OBJ_FLAG_CLICKABLE);
-
-    lv_obj_t* page_lbl = lv_label_create(foot);
-    lv_obj_set_width(page_lbl, LV_HOR_RES - 16);
-    lv_obj_set_style_text_align(page_lbl, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_font(page_lbl, Wallpaper_UiFont(), 0);
-    lv_obj_set_style_text_color(page_lbl, UiColorForeground(), 0);
-    lv_label_set_text(page_lbl, "1/1");
-    lv_obj_align(page_lbl, LV_ALIGN_CENTER, 0, 0);
-    Wallpaper_DisableScroll(page_lbl);
-    Wallpaper_State().ui.page_lbl = page_lbl;
+    Wallpaper_State().ui.page_lbl = ValetPageFootCreate(foot, "1 / 1", ValetBackName(), OnFootBack);
+    Wallpaper_State().ui.page_foot = lv_obj_get_parent(Wallpaper_State().ui.page_lbl);
 
     Wallpaper_State().ui.multi_bar = lv_obj_create(foot);
     lv_obj_remove_style_all(Wallpaper_State().ui.multi_bar);
     lv_obj_set_width(Wallpaper_State().ui.multi_bar, lv_pct(100));
-    lv_obj_set_height(Wallpaper_State().ui.multi_bar, kWpMultiBtnH);
+    lv_obj_set_height(Wallpaper_State().ui.multi_bar, kValetPageFootH);
+    lv_obj_set_style_border_side(Wallpaper_State().ui.multi_bar, LV_BORDER_SIDE_TOP, 0);
+    lv_obj_set_style_border_width(Wallpaper_State().ui.multi_bar, 2, 0);
+    lv_obj_set_style_border_color(Wallpaper_State().ui.multi_bar, UiColorForeground(), 0);
     lv_obj_set_style_bg_opa(Wallpaper_State().ui.multi_bar, LV_OPA_TRANSP, 0);
     lv_obj_set_flex_flow(Wallpaper_State().ui.multi_bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(Wallpaper_State().ui.multi_bar, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,

@@ -33,9 +33,10 @@ constexpr lv_coord_t kWpCheckSize = UiSx(24);
 constexpr int64_t kWpSuppressRowClickUs = 400000;
 constexpr uint64_t kWpCheckPaintDebounceUs = 280000;
 constexpr int kGridCols = 3;
-constexpr int kGridRows = 3;
-constexpr lv_coord_t kGridColGap = UiSx(16);
-constexpr lv_coord_t kGridRowGap = UiSy(20);
+constexpr int kGridRows = 2;  // 封面按屏幕比例（684:1216），一页两排
+constexpr lv_coord_t kGridColGap = 20;
+constexpr lv_coord_t kGridRowGap = 30;
+constexpr lv_coord_t kGridNameH = 44;  // 封面下面的名字
 constexpr lv_coord_t kCoverRadius = UiSx(12);
 constexpr lv_coord_t kBtnRadius = 999;      // 胶囊
 constexpr lv_coord_t kGridFrameBorder = 2;  // 网格缩略外框；≥2px 减轻 DU 残影
@@ -72,7 +73,9 @@ struct WallpaperUiState {
         lv_obj_t* list_body = nullptr;
         lv_obj_t* list_host = nullptr;
         lv_obj_t* list_empty = nullptr;
-        lv_obj_t* page_lbl = nullptr;   // 页码；多选时靠右下
+        lv_obj_t* page_lbl = nullptr;   // 页码（统一页脚）
+        lv_obj_t* page_foot = nullptr;  // 统一页脚；多选时换成 multi_bar
+        lv_obj_t* head_sub = nullptr;   // 页头小字「N 张」
         lv_obj_t* multi_bar = nullptr;  // 取消 / 全选 / 移除
         lv_obj_t* status_label = nullptr;
         lv_obj_t* preview_body = nullptr;
@@ -132,6 +135,7 @@ struct WallpaperUiState {
         bool failed = false;         // 当前目录页加载失败
         StorageError error;           // 当前目录页失败原因
         int list_page = 0;
+        int total = -1;  // 壁纸总数（目录数完后才知道）
         int list_per_page = kGridCols * kGridRows;
         bool multi = false;
         std::vector<std::string> selected;  // 已选壁纸文件名，跨页保留

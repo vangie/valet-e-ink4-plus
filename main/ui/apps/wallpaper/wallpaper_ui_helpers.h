@@ -16,6 +16,18 @@ lv_coord_t Wallpaper_ContentWidth();
 
 
 
+/** @brief 壁纸页小字（名字、角标、页头小字，25 px） */
+const lv_font_t* Wallpaper_SmallFont();
+
+/** @brief 页头小字「N 张」；总数未知时为空串 */
+void Wallpaper_FormatCount(char* out, size_t capacity);
+
+/** @brief 目录数完后更新总数和页头小字 */
+void Wallpaper_UpdateHeadCount(int total);
+
+/** @brief 给人看的壁纸名：有标题用标题，否则文件名去掉扩展名 */
+std::string Wallpaper_DisplayName(const char* title, const char* name);
+
 /** @brief 禁用滚动 */
 void Wallpaper_DisableScroll(lv_obj_t* obj);
 

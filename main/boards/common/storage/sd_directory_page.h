@@ -49,6 +49,11 @@ public:
     /** @brief 返回已知页数；计数未完成时包含已发现的下一页 */
     int Pages() const;
 
+    /** @brief 条目总数；还没数完时为 -1 */
+    int Total() const {
+        return total_.load();
+    }
+
     /** @brief 查询总数是否已完整计得 */
     bool Counted() const {
         return total_.load() >= 0;
