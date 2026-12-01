@@ -1472,7 +1472,19 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(WALLPAPER_MODE_OVERLAY, "透明壁纸", "Transparent wallpaper")                                                                                                                         \
     X(WALLPAPER_CLEAR_SELECTION, "取消设置", "Clear selection")                                                                                                                            \
     X(WALLPAPER_SHUTDOWN_ON, "已设为关机", "Power-off selected")                                                                                                                           \
-    X(WALLPAPER_STANDBY_ON, "已设为待机", "Standby selected")
+    X(WALLPAPER_STANDBY_ON, "已设为待机", "Standby selected") \
+    X(WALLPAPER_KIND_WALLPAPER, "壁纸", "Wallpapers") \
+    X(WALLPAPER_KIND_READING, "阅读背景", "Reading") \
+    X(WALLPAPER_TO_READING, "改成阅读背景", "Make reading bg") \
+    X(WALLPAPER_TO_WALLPAPER, "改成壁纸", "Make wallpaper") \
+    X(WALLPAPER_NOW_READING, "改成阅读背景了", "Now a reading background") \
+    X(WALLPAPER_NOW_WALLPAPER, "改成壁纸了", "Now a wallpaper") \
+    X(WALLPAPER_KIND_IN_USE, "正在用着，先换一张再改", "In use. Pick another first") \
+    X(WALLPAPER_PEEK, "看看效果", "Preview") \
+    X(WALLPAPER_PEEK_OFF, "收起效果", "Hide preview") \
+    X(WALLPAPER_PEEK_TEXT, "第一回\n滚滚长江东逝水，浪花淘尽英雄。是非成败转头空。青山依旧在，几度夕阳红。白发渔樵江渚上，惯看秋月春风。", "Chapter 1\nWave upon wave the river flows east, washing away the heroes of old. Right and wrong, victory and defeat, all turn to nothing in a moment.") \
+    X(WALLPAPER_DELETE_SHORT, "删除", "Delete") \
+    X(WALLPAPER_EMPTY_READING, "还没有阅读背景\n把一张壁纸改成阅读背景", "No reading backgrounds\nTurn a wallpaper into one")
 
 enum class LangStringId : size_t {
 #define LANG_ENUM(name, zh, en) name,

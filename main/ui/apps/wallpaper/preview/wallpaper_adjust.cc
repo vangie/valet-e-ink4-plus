@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <lvgl.h>
 #include "ui/apps/wallpaper/preview/wallpaper_adjust.h"
+#include "ui/apps/wallpaper/preview/wallpaper_preview.h"
 #include "assets/lang_config.h"
 #include "business/reader/reader.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
@@ -55,38 +56,7 @@ void UpdateAdjustUi() {
     if (!Wallpaper_State().screen_alive) {
         return;
     }
-    const bool show_normal = !Wallpaper_State().preview.adjust_open;
-    auto set_hidden = [](lv_obj_t* obj, bool hidden) {
-        if (obj == nullptr) {
-            return;
-        }
-        if (hidden) {
-            lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
-        } else {
-            lv_obj_clear_flag(obj, LV_OBJ_FLAG_HIDDEN);
-        }
-    };
-    // 两行槽位高度固定；只切换槽内整行，避免预览框被挤动
-    set_hidden(Wallpaper_State().ui.actions_normal_row, !show_normal);
-    set_hidden(Wallpaper_State().ui.actions_adjust_row, show_normal);
-    set_hidden(Wallpaper_State().ui.delete_btn, !show_normal);
-    set_hidden(Wallpaper_State().ui.enable_reading_btn, !show_normal);
-    set_hidden(Wallpaper_State().ui.save_row, show_normal);
-
-    const bool can_enter =
-        show_normal && Wallpaper_State().preview.base != nullptr && !Wallpaper_State().preview.base->empty() &&
-        !Wallpaper_State().workers.load_busy.load() && !Wallpaper_OperationPending(WallpaperOperation::Save) &&
-        !Wallpaper_OperationPending(WallpaperOperation::Delete) && !Wallpaper_OperationPending(WallpaperOperation::Select);
-    StyleActionBtn(Wallpaper_State().ui.adjust_btn, Wallpaper_State().ui.adjust_lbl, false, can_enter);
-
-    const bool xform_ok = Wallpaper_State().preview.adjust_open && !Wallpaper_OperationPending(WallpaperOperation::Save);
-    StyleActionBtn(Wallpaper_State().ui.rotate_left_btn, nullptr, false, xform_ok);
-    StyleActionBtn(Wallpaper_State().ui.rotate_right_btn, nullptr, false, xform_ok);
-    StyleActionBtn(Wallpaper_State().ui.mirror_btn, nullptr, false, xform_ok);
-    StyleActionBtn(Wallpaper_State().ui.cancel_btn, nullptr, false, xform_ok);
-    if (Wallpaper_State().ui.save_btn != nullptr && Wallpaper_State().ui.save_lbl != nullptr) {
-        StyleActionBtn(Wallpaper_State().ui.save_btn, Wallpaper_State().ui.save_lbl, true, xform_ok);
-    }
+    Wallpaper_RefreshActions();
 }
 
 void ExitAdjustMode(bool restore_preview) {

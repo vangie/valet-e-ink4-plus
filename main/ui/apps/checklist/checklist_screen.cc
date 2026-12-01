@@ -972,15 +972,12 @@ static void EnsureActionDialog() {
 
     s_ui.dialog_complete_btn = MakeDialogBtn(card, Tx("完成", "Done"), true, OnDialogComplete);
     lv_obj_set_width(s_ui.dialog_complete_btn, ListW());
-    lv_obj_t* two = lv_obj_create(card);
-    lv_obj_remove_style_all(two);
-    lv_obj_set_size(two, ListW(), kSheetBtnH);
-    lv_obj_set_flex_flow(two, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(two, 18, 0);
-    DisableScroll(two);
-    lv_obj_clear_flag(two, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_flex_grow(MakeDialogBtn(two, Tx("删掉", "Delete"), false, OnDialogDelete), 1);
-    lv_obj_set_flex_grow(MakeDialogBtn(two, Tx("算了", "Cancel"), false, [](lv_event_t*) { HideActionDialog(); }), 1);
+    // 「删掉 / 算了」一个斜切框（同模拟器 v2Slant），都不填黑：删除不显眼
+    const char* const two[] = {Tx("删掉", "Delete"), Tx("算了", "Cancel")};
+    ValetSlantCreate(card, ListW(), kSheetBtnH, two, 2, 0, false, [](lv_event_t* e) {
+        if (ValetSlantIndex(e) == 0) OnDialogDelete(e);
+        else HideActionDialog();
+    });
 }
 
 // 斜切条：外框 3 px，选中那一半填黑，中间斜一刀（同提问页 DrawSubject）

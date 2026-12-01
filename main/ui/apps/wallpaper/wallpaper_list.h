@@ -49,3 +49,6 @@ void CancelThumbFill();
 
 /** @brief 后台逐张解码当前页缺的缩略图。 */
 void ScheduleThumbFill();
+
+/** @brief 刷新网格上面「壁纸 N / 阅读背景 N」的字和选中 */
+void Wallpaper_UpdateKindBar();

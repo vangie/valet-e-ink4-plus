@@ -16,3 +16,6 @@ void ClosePreview();
 
 /** @brief 构建预览页主体 */
 void BuildPreviewBody(lv_obj_t* scr, lv_coord_t status_h);
+
+/** @brief 按这张图的类型和是否在调整，建 / 刷新下面两排斜切按钮（字、✓、能不能点） */
+void Wallpaper_RefreshActions();

@@ -44,3 +44,23 @@ extern int g_valet_home_page;
 
 /** @brief 按返回会回到的那一屏叫什么（「今天」「全部应用」「阅读」「我的书架」「设置」……）。 */
 const char* ValetBackName();
+
+/** @brief 斜切按钮组外框和分隔线的粗细；叠排时上下两排共用这一条线 */
+constexpr lv_coord_t kValetSlantBorder = 3;
+
+// ── 斜切按钮组（同模拟器 v2Slant）：一个外框，格子之间用斜线分开，填黑的格子边也是斜的。
+//  - 选东西（页签、分类、设置里的切换）：只填黑选中的那格。
+//  - 做事的按钮块：多排时排与排不留缝（ValetSlantStack），每隔一排斜线反过来，黑白相间。
+//  点格子时回调 cb；用 ValetSlantIndex(e) 取被点的是第几格。
+lv_obj_t* ValetSlantCreate(lv_obj_t* parent, lv_coord_t w, lv_coord_t h, const char* const* labels, int count,
+                           uint32_t fill_mask, bool flip, lv_event_cb_t cb, void* cb_user = nullptr);
+/** @brief 换填黑的格子（第 i 位 = 第 i 格），字色跟着换 */
+void ValetSlantSetFill(lv_obj_t* slant, uint32_t fill_mask);
+/** @brief 换某一格的字 */
+void ValetSlantSetText(lv_obj_t* slant, int index, const char* text);
+/** @brief 某一格（隐藏、改触摸用） */
+lv_obj_t* ValetSlantCell(lv_obj_t* slant, int index);
+/** @brief 回调里：被点的是第几格 */
+int ValetSlantIndex(lv_event_t* e);
+/** @brief 把几排叠成一块：下一排顶边压在上一排底边上，共用一条线。返回总高度。 */
+lv_coord_t ValetSlantStack(lv_obj_t* const* rows, int count, lv_coord_t x, lv_coord_t y);

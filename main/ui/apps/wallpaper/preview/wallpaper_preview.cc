@@ -11,6 +11,10 @@
 #include "assets/lang_config.h"
 #include "assets/lang_wallpaper.h"
 #include "business/reader/reader.h"
+#include "business/reader/book_reader_prefs.h"
+#include "business/wallpaper/wallpaper_active.h"
+#include "business/wallpaper/wallpaper_kind.h"
+#include "ui/apps/wallpaper/wallpaper_multi.h"
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/apps/wallpaper/preview/wallpaper_adjust.h"
@@ -199,6 +203,7 @@ void OpenPreview(int index) {
     Wallpaper_State().decode_generation.fetch_add(1);
     Wallpaper_CloseDialog();
     Wallpaper_State().preview.adjust_open = false;
+    Wallpaper_State().preview.peek = false;
     ResetOrientState();
     Wallpaper_State().preview.idx = index;
     ClearPreviewImage();
@@ -308,119 +313,216 @@ void BuildPreviewBody(lv_obj_t* scr, lv_coord_t status_h) {
     Wallpaper_DisableScroll(preview_meta);
     Wallpaper_State().ui.preview_meta = preview_meta;
 
+    // 底下两排斜切按钮拼成一块（同模拟器 v2Wall）；哪一套由 Wallpaper_RefreshActions 按类型 / 调整态建
     lv_obj_t* actions = lv_obj_create(preview_body);
     lv_obj_remove_style_all(actions);
-    lv_obj_set_width(actions, Wallpaper_ContentWidth());
-    lv_obj_set_height(actions, kActionH);
-    lv_obj_set_style_bg_opa(actions, LV_OPA_TRANSP, 0);
+    lv_obj_set_size(actions, Wallpaper_ContentWidth(), kActionH * 2 - kValetSlantBorder);
     lv_obj_clear_flag(actions, LV_OBJ_FLAG_CLICKABLE);
     Wallpaper_DisableScroll(actions);
     Wallpaper_State().ui.actions_row = actions;
 
-    // 底栏两行高度固定：上行关机/待机/调整 ↔ 左转/右转/镜像；下行阅读背景/删除 ↔ 取消/保存
-    // 叠放子行须写死高度：创建时 get_height(parent) 常为 0，会导致整行不可见
-    const lv_coord_t third_w = (Wallpaper_ContentWidth() - 16) / 3;
-    auto make_row = [&](lv_obj_t* parent, lv_coord_t row_h, bool hidden) {
-        lv_obj_t* row = lv_obj_create(parent);
-        lv_obj_remove_style_all(row);
-        lv_obj_set_size(row, lv_pct(100), row_h);
-        lv_obj_set_pos(row, 0, 0);
-        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-        lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_column(row, 8, 0);
-        lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
-        Wallpaper_DisableScroll(row);
-        if (hidden) {
-            lv_obj_add_flag(row, LV_OBJ_FLAG_HIDDEN);
+    // 「看看效果」：大图上叠一段正文，看字压在这张背景上清不清楚
+    // 和大图同级、建在它后面（压在图上）；位置和大小在 Wallpaper_RefreshActions 里跟着图走
+    lv_obj_t* peek = lv_label_create(img_host);
+    lv_obj_set_style_pad_hor(peek, 24, 0);
+    lv_obj_set_style_pad_ver(peek, 32, 0);
+    lv_obj_set_style_text_font(peek, Wallpaper_UiFont(), 0);
+    lv_obj_set_style_text_color(peek, UiColorForeground(), 0);
+    lv_obj_set_style_text_line_space(peek, 14, 0);
+    lv_label_set_long_mode(peek, LV_LABEL_LONG_WRAP);
+    lv_label_set_text(peek, LangString_WALLPAPER_PEEK_TEXT);
+    lv_obj_clear_flag(peek, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(peek, LV_OBJ_FLAG_HIDDEN);
+    Wallpaper_State().ui.peek = peek;
+}
+
+// ── 预览下面的按钮块 ─────────────────────────────────────────────────────────
+// 三套，每套两排，第二排斜线反过来、和上一排共用一条线（同模拟器 v2Wall）：
+//   壁纸：设为关机 / 设为待机 / 调整 + 改成阅读背景 / 删除壁纸
+//   阅读背景：设为阅读背景 / 调整 / 改成壁纸 + 看看效果 / 删除
+//   调整中：左转 / 右转 / 镜像 + 取消 / 保存
+// 黑白相间；正在用的那一格前面打 ✓。
+namespace {
+enum class WpAct : uint8_t { Shutdown, Standby, Adjust, ToReading, Delete, Reading, ToWallpaper, Peek, RotL, RotR, Mirror, Cancel, Save };
+struct WpRow {
+    WpAct acts[3];
+    int count;
+    uint32_t fill;
+};
+constexpr WpRow kWpLayouts[3][2] = {
+    {{{WpAct::Shutdown, WpAct::Standby, WpAct::Adjust}, 3, 0b010}, {{WpAct::ToReading, WpAct::Delete}, 2, 0b01}},
+    {{{WpAct::Reading, WpAct::Adjust, WpAct::ToWallpaper}, 3, 0b010}, {{WpAct::Peek, WpAct::Delete}, 2, 0b01}},
+    {{{WpAct::RotL, WpAct::RotR, WpAct::Mirror}, 3, 0b010}, {{WpAct::Cancel, WpAct::Save}, 2, 0b10}},
+};
+
+bool PreviewIndexOk() {
+    const auto& st = Wallpaper_State();
+    return st.preview.idx >= 0 && st.preview.idx < static_cast<int>(st.list.files.size());
+}
+
+const char* PreviewName() {
+    return PreviewIndexOk() ? Wallpaper_State().list.files[static_cast<size_t>(Wallpaper_State().preview.idx)].name : "";
+}
+
+bool ReadingInUse(const char* name) {
+    bool on = false;
+    try {
+        on = name[0] && BookReaderPrefsBackground() == 3 && Wallpaper_GetReadingFilename() == name;
+    } catch (const std::bad_alloc&) {
+        ESP_LOGW(TAG, "reading wallpaper selection lookup failed: no memory");
+    }
+    return on;
+}
+
+bool PreviewBusy() {
+    const auto& st = Wallpaper_State();
+    return Wallpaper_OperationPending(WallpaperOperation::Select) || Wallpaper_OperationPending(WallpaperOperation::Delete) ||
+           st.workers.load_busy.load() || Wallpaper_OperationPending(WallpaperOperation::Save);
+}
+
+void OnKindClicked() {
+    auto& st = Wallpaper_State();
+    if (!PreviewIndexOk() || st.preview.adjust_open || PreviewBusy() || st.ui.dialog_mask) {
+        return;
+    }
+    const char* name = PreviewName();
+    const bool reading = WallpaperIsReadingKind(name);
+    // 正在用的图不改类型：先在原来那一类里换一张（不悄悄把关机 / 待机 / 阅读背景清掉）
+    const bool in_use = reading ? ReadingInUse(name) : (st.shutdown_name == name || st.standby_name == name);
+    if (in_use) {
+        ScreenShowToast(LangString_WALLPAPER_KIND_IN_USE);
+        return;
+    }
+    if (!WallpaperSetReadingKind(name, !reading)) {
+        ScreenShowToast(LangString_WALLPAPER_SAVE_FAIL);
+        return;
+    }
+    auto& totals = st.list.kind_total;
+    if (totals[reading ? 1 : 0] > 0) --totals[reading ? 1 : 0];
+    if (totals[reading ? 0 : 1] >= 0) ++totals[reading ? 0 : 1];
+    st.list.reading = !reading;  // 回到网格时看它现在所在的那一类
+    st.preview.peek = false;
+    ScreenShowToast(reading ? LangString_WALLPAPER_NOW_WALLPAPER : LangString_WALLPAPER_NOW_READING);
+    Wallpaper_RefreshActions();
+    RefreshWpFooterMode();
+}
+
+void OnPeekClicked() {
+    auto& st = Wallpaper_State();
+    st.preview.peek = !st.preview.peek;
+    Wallpaper_RefreshActions();
+}
+
+void OnWpAction(lv_event_t* e) {
+    const auto* row = static_cast<const WpRow*>(lv_event_get_user_data(e));
+    const int i = ValetSlantIndex(e);
+    if (row == nullptr || i < 0 || i >= row->count) {
+        return;
+    }
+    switch (row->acts[i]) {
+        case WpAct::Shutdown: OnEnableShutdownClicked(e); break;
+        case WpAct::Standby: OnEnableStandbyClicked(e); break;
+        case WpAct::Reading: OnEnableReadingClicked(e); break;
+        case WpAct::Adjust: OnAdjustClicked(e); break;
+        case WpAct::Delete: Wallpaper_OnDeleteClicked(e); break;
+        case WpAct::ToReading:
+        case WpAct::ToWallpaper: OnKindClicked(); break;
+        case WpAct::Peek: OnPeekClicked(); break;
+        case WpAct::RotL: OnRotateLeftClicked(e); break;
+        case WpAct::RotR: OnRotateRightClicked(e); break;
+        case WpAct::Mirror: OnMirrorHClicked(e); break;
+        case WpAct::Cancel: OnAdjustCancelClicked(e); break;
+        case WpAct::Save: OnSaveClicked(e); break;
+    }
+}
+
+const char* ActText(WpAct act, bool on, char* buf, size_t cap) {
+    const char* text = "";
+    const auto& st = Wallpaper_State();
+    switch (act) {
+        case WpAct::Shutdown: text = LangString_WALLPAPER_SET_SHUTDOWN; break;
+        case WpAct::Standby: text = LangString_WALLPAPER_SET_STANDBY; break;
+        case WpAct::Reading: text = LangString_WALLPAPER_SET_READING; break;
+        case WpAct::Adjust: text = LangString_WALLPAPER_ADJUST; break;
+        case WpAct::ToReading: text = LangString_WALLPAPER_TO_READING; break;
+        case WpAct::ToWallpaper: text = LangString_WALLPAPER_TO_WALLPAPER; break;
+        case WpAct::Delete: text = st.ui.actions_layout == 1 ? LangString_WALLPAPER_DELETE_SHORT : LangString_WALLPAPER_DELETE_BTN; break;
+        case WpAct::Peek: text = st.preview.peek ? LangString_WALLPAPER_PEEK_OFF : LangString_WALLPAPER_PEEK; break;
+        case WpAct::RotL: text = LangString_WALLPAPER_ROTATE_LEFT; break;
+        case WpAct::RotR: text = LangString_WALLPAPER_ROTATE_RIGHT; break;
+        case WpAct::Mirror: text = LangString_WALLPAPER_MIRROR_H; break;
+        case WpAct::Cancel: text = LangString_COMMON_CANCEL; break;
+        case WpAct::Save: text = LangString_WALLPAPER_SAVE; break;
+    }
+    if (!on) {
+        return text;
+    }
+    std::snprintf(buf, cap, "✓ %s", text);
+    return buf;
+}
+}  // namespace
+
+void Wallpaper_RefreshActions() {
+    auto& st = Wallpaper_State();
+    if (!st.screen_alive || st.ui.actions_row == nullptr) {
+        return;
+    }
+    const char* name = PreviewName();
+    const int layout = st.preview.adjust_open ? 2 : WallpaperIsReadingKind(name) ? 1 : 0;
+    if (layout != 1) {
+        st.preview.peek = false;
+    }
+    if (layout != st.ui.actions_layout) {
+        lv_obj_clean(st.ui.actions_row);
+        const lv_coord_t w = Wallpaper_ContentWidth();
+        for (int r = 0; r < 2; ++r) {
+            const WpRow& row = kWpLayouts[layout][r];
+            const char* labels[3] = {"", "", ""};
+            st.ui.action_rows[r] = ValetSlantCreate(st.ui.actions_row, w, kActionH, labels, row.count, row.fill, r == 1,
+                                                    OnWpAction, const_cast<WpRow*>(&row));
         }
-        return row;
-    };
-    auto make_slot_btn = [&](lv_obj_t* parent, lv_coord_t w, lv_coord_t h, const char* text, lv_event_cb_t cb,
-                             bool filled, lv_obj_t** out_btn, lv_obj_t** out_lbl) {
-        lv_obj_t* btn = lv_obj_create(parent);
-        lv_obj_remove_style_all(btn);
-        lv_obj_set_size(btn, w, h);
-        lv_obj_set_style_pad_all(btn, 0, 0);
-        lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
-        lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        Wallpaper_DisableScroll(btn);
-        HapticAttachClick(btn);
-        lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, nullptr);
-        lv_obj_t* lbl = lv_label_create(btn);
-        lv_obj_set_style_text_font(lbl, Wallpaper_UiFont(), 0);
-        lv_label_set_text(lbl, text);
-        StyleActionBtn(btn, lbl, filled, true);
-        if (out_btn != nullptr) {
-            *out_btn = btn;
+        ValetSlantStack(st.ui.action_rows, 2, 0, 0);
+        st.ui.actions_layout = layout;
+    }
+    const bool ok = PreviewIndexOk();
+    const bool busy = PreviewBusy();
+    const bool has_image = st.preview.base != nullptr && !st.preview.base->empty();
+    const bool save_busy = Wallpaper_OperationPending(WallpaperOperation::Save);
+    char buf[64];
+    for (int r = 0; r < 2; ++r) {
+        const WpRow& row = kWpLayouts[layout][r];
+        for (int i = 0; i < row.count; ++i) {
+            const WpAct act = row.acts[i];
+            bool on = false;
+            bool enabled = ok && !busy;
+            switch (act) {
+                case WpAct::Shutdown: on = ok && st.shutdown_name == name; break;
+                case WpAct::Standby: on = ok && st.standby_name == name; break;
+                case WpAct::Reading: on = ok && ReadingInUse(name); break;
+                case WpAct::Adjust: enabled = enabled && has_image; break;
+                case WpAct::Peek: enabled = ok; break;
+                case WpAct::RotL:
+                case WpAct::RotR:
+                case WpAct::Mirror:
+                case WpAct::Cancel:
+                case WpAct::Save: enabled = st.preview.adjust_open && !save_busy; break;
+                default: break;
+            }
+            ValetSlantSetText(st.ui.action_rows[r], i, ActText(act, on, buf, sizeof(buf)));
+            if (lv_obj_t* cell = ValetSlantCell(st.ui.action_rows[r], i)) {
+                if (enabled) lv_obj_add_flag(cell, LV_OBJ_FLAG_CLICKABLE);
+                else lv_obj_clear_flag(cell, LV_OBJ_FLAG_CLICKABLE);
+            }
         }
-        if (out_lbl != nullptr) {
-            *out_lbl = lbl;
+    }
+    if (st.ui.peek != nullptr) {
+        if (st.preview.peek && layout == 1 && st.ui.preview_img != nullptr) {
+            lv_obj_update_layout(st.ui.preview_img_host);
+            lv_obj_set_size(st.ui.peek, lv_obj_get_width(st.ui.preview_img), lv_obj_get_height(st.ui.preview_img));
+            lv_obj_align_to(st.ui.peek, st.ui.preview_img, LV_ALIGN_TOP_LEFT, 0, 0);
+            lv_obj_clear_flag(st.ui.peek, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(st.ui.peek, LV_OBJ_FLAG_HIDDEN);
         }
-    };
-
-    lv_obj_t* actions_normal = make_row(actions, kActionH, false);
-    make_slot_btn(actions_normal, third_w, kActionH, LangString_WALLPAPER_SET_SHUTDOWN, OnEnableShutdownClicked, false,
-                  &Wallpaper_State().ui.enable_shutdown_btn, &Wallpaper_State().ui.enable_shutdown_lbl);
-    make_slot_btn(actions_normal, third_w, kActionH, LangString_WALLPAPER_SET_STANDBY, OnEnableStandbyClicked, false,
-                  &Wallpaper_State().ui.enable_standby_btn, &Wallpaper_State().ui.enable_standby_lbl);
-    make_slot_btn(actions_normal, third_w, kActionH, LangString_WALLPAPER_ADJUST, OnAdjustClicked, false,
-                  &Wallpaper_State().ui.adjust_btn, &Wallpaper_State().ui.adjust_lbl);
-
-    lv_obj_t* actions_adjust = make_row(actions, kActionH, true);
-    make_slot_btn(actions_adjust, third_w, kActionH, LangString_WALLPAPER_ROTATE_LEFT, OnRotateLeftClicked, false,
-                  &Wallpaper_State().ui.rotate_left_btn, nullptr);
-    make_slot_btn(actions_adjust, third_w, kActionH, LangString_WALLPAPER_ROTATE_RIGHT, OnRotateRightClicked, false,
-                  &Wallpaper_State().ui.rotate_right_btn, nullptr);
-    make_slot_btn(actions_adjust, third_w, kActionH, LangString_WALLPAPER_MIRROR_H, OnMirrorHClicked, false,
-                  &Wallpaper_State().ui.mirror_btn, nullptr);
-    Wallpaper_State().ui.actions_row = actions;
-    Wallpaper_State().ui.actions_normal_row = actions_normal;
-    Wallpaper_State().ui.actions_adjust_row = actions_adjust;
-
-    lv_obj_t* bottom_slot = lv_obj_create(preview_body);
-    lv_obj_remove_style_all(bottom_slot);
-    lv_obj_set_size(bottom_slot, Wallpaper_ContentWidth(), kDeleteH);
-    lv_obj_set_style_bg_opa(bottom_slot, LV_OPA_TRANSP, 0);
-    Wallpaper_DisableScroll(bottom_slot);
-    lv_obj_clear_flag(bottom_slot, LV_OBJ_FLAG_CLICKABLE);
-    Wallpaper_State().ui.bottom_slot = bottom_slot;
-
-    const lv_coord_t bottom_w = (Wallpaper_ContentWidth() - 12) / 2;
-    make_slot_btn(bottom_slot, bottom_w, kDeleteH, LangString_WALLPAPER_SET_READING, OnEnableReadingClicked, false,
-                  &Wallpaper_State().ui.enable_reading_btn, &Wallpaper_State().ui.enable_reading_lbl);
-
-    lv_obj_t* delete_btn = lv_obj_create(bottom_slot);
-    lv_obj_remove_style_all(delete_btn);
-    lv_obj_set_size(delete_btn, bottom_w, kDeleteH);
-    lv_obj_set_pos(delete_btn, Wallpaper_ContentWidth() - bottom_w, 0);
-    lv_obj_set_style_pad_all(delete_btn, 0, 0);
-    lv_obj_set_flex_flow(delete_btn, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(delete_btn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    Wallpaper_DisableScroll(delete_btn);
-    HapticAttachClick(delete_btn);
-    lv_obj_add_event_cb(delete_btn, Wallpaper_OnDeleteClicked, LV_EVENT_CLICKED, nullptr);
-    lv_obj_t* delete_lbl = lv_label_create(delete_btn);
-    lv_obj_set_style_text_font(delete_lbl, Wallpaper_UiFont(), 0);
-    lv_label_set_text(delete_lbl, LangString_WALLPAPER_DELETE_BTN);
-    StyleActionBtn(delete_btn, delete_lbl, false, true);
-    Wallpaper_State().ui.delete_btn = delete_btn;
-    Wallpaper_State().ui.delete_lbl = delete_lbl;
-
-    lv_obj_t* save_row = lv_obj_create(bottom_slot);
-    lv_obj_remove_style_all(save_row);
-    lv_obj_set_size(save_row, Wallpaper_ContentWidth(), kDeleteH);
-    lv_obj_set_pos(save_row, 0, 0);
-    lv_obj_set_flex_flow(save_row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(save_row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(save_row, 12, 0);
-    lv_obj_clear_flag(save_row, LV_OBJ_FLAG_CLICKABLE);
-    Wallpaper_DisableScroll(save_row);
-    lv_obj_add_flag(save_row, LV_OBJ_FLAG_HIDDEN);
-    Wallpaper_State().ui.save_row = save_row;
-
-    const lv_coord_t half_save_w = (Wallpaper_ContentWidth() - 12) / 2;
-    make_slot_btn(save_row, half_save_w, kDeleteH, LangString_COMMON_CANCEL, OnAdjustCancelClicked, false,
-                  &Wallpaper_State().ui.cancel_btn, nullptr);
-    make_slot_btn(save_row, half_save_w, kDeleteH, LangString_WALLPAPER_SAVE, OnSaveClicked, true,
-                  &Wallpaper_State().ui.save_btn, &Wallpaper_State().ui.save_lbl);
+    }
 }

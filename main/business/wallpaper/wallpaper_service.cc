@@ -19,6 +19,7 @@
 #include "infra/image/image_decode.h"
 #include "business/wallpaper/image_file_write.h"
 #include "business/wallpaper/wallpaper_active.h"
+#include "business/wallpaper/wallpaper_kind.h"
 #include "sysmgmt/power/policy/power_policy.h"
 #include "sysmgmt/tasks/task_executor.h"
 
@@ -162,6 +163,11 @@ static void SaveWallpaper(WallpaperResult& result, const WallpaperSaveOptions& o
         if (!WriteWallpaperMeta(result.path, "", std::strrchr(result.path, '/') + 1)) {
             ESP_LOGW(TAG, "operation=save stage=metadata result=failed action=keep_image");
         }
+        // 另存的跟原图同一类（阅读背景另存还是阅读背景）
+        const auto slash = options.path.find_last_of('/');
+        if (WallpaperIsReadingKind(options.path.c_str() + (slash == std::string::npos ? 0 : slash + 1))) {
+            WallpaperSetReadingKind(std::strrchr(result.path, '/') + 1, true);
+        }
     }
 }
 
@@ -264,6 +270,7 @@ WallpaperRequest WallpaperDelete(std::vector<std::string> names, bool batch) try
             }
             const std::string path = std::string(SD_PATH_WALLPAPER) + "/" + name;
             if (WallpaperDeleteWallpaperFile(path.c_str())) {
+                WallpaperSetReadingKind(name.c_str(), false);
                 ++result->succeeded;
             } else {
                 ++result->failed;

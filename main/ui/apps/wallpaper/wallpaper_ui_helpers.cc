@@ -6,6 +6,7 @@
 #include <esp_log.h>
 #include <lvgl.h>
 #include "ui/apps/wallpaper/wallpaper_ui_helpers.h"
+#include "ui/apps/wallpaper/preview/wallpaper_preview.h"
 #include "assets/lang_config.h"
 #include "assets/lang_wallpaper.h"
 #include "business/reader/reader.h"
@@ -220,60 +221,11 @@ void UpdateEnableButtonUi() {
         return;
     }
     UpdatePreviewMeta();
-    const bool ok_idx = Wallpaper_State().preview.idx >= 0 &&
-                        Wallpaper_State().preview.idx < static_cast<int>(Wallpaper_State().list.files.size());
-    const char* name =
-        ok_idx ? Wallpaper_State().list.files[static_cast<size_t>(Wallpaper_State().preview.idx)].name : "";
-    const bool busy = Wallpaper_OperationPending(WallpaperOperation::Select) || Wallpaper_OperationPending(WallpaperOperation::Delete) ||
-                      Wallpaper_State().workers.load_busy.load() || Wallpaper_OperationPending(WallpaperOperation::Save) ||
-                      Wallpaper_State().preview.adjust_open;
-
-    auto paint = [&](lv_obj_t* btn, lv_obj_t* lbl, bool is_on, const char* idle_text, const char* on_text) {
-        if (btn == nullptr || lbl == nullptr) {
-            return;
-        }
-        if (!ok_idx) {
-            lv_label_set_text(lbl, idle_text);
-            StyleActionBtn(btn, lbl, false, false);
-            return;
-        }
-        if (is_on) {
-            lv_label_set_text(lbl, on_text);
-            StyleActionBtn(btn, lbl, true, !busy);
-        } else {
-            lv_label_set_text(lbl, idle_text);
-            StyleActionBtn(btn, lbl, false, !busy);
-        }
-    };
-
-    const bool shutdown_on =
-        ok_idx && !Wallpaper_State().shutdown_name.empty() && Wallpaper_State().shutdown_name == name;
-    const bool standby_on = ok_idx && !Wallpaper_State().standby_name.empty() && Wallpaper_State().standby_name == name;
-    paint(Wallpaper_State().ui.enable_shutdown_btn, Wallpaper_State().ui.enable_shutdown_lbl, shutdown_on,
-          LangString_WALLPAPER_SET_SHUTDOWN, LangString_WALLPAPER_SHUTDOWN_ON);
-    paint(Wallpaper_State().ui.enable_standby_btn, Wallpaper_State().ui.enable_standby_lbl, standby_on,
-          LangString_WALLPAPER_SET_STANDBY, LangString_WALLPAPER_STANDBY_ON);
-    bool reading_on = false;
-    try {
-        reading_on = ok_idx && BookReaderPrefsBackground() == 3 && Wallpaper_GetReadingFilename() == name;
-    } catch (const std::bad_alloc&) {
-        ESP_LOGW(TAG, "reading wallpaper selection lookup failed: no memory");
-    }
-    paint(Wallpaper_State().ui.enable_reading_btn, Wallpaper_State().ui.enable_reading_lbl, reading_on,
-          LangString_WALLPAPER_SET_READING, LangString_WALLPAPER_READING_ON);
+    Wallpaper_RefreshActions();
 }
 
 void UpdateDeleteButtonUi() {
-    if (!Wallpaper_State().screen_alive || Wallpaper_State().ui.delete_btn == nullptr ||
-        Wallpaper_State().ui.delete_lbl == nullptr) {
-        return;
-    }
-    const bool ok_idx = Wallpaper_State().preview.idx >= 0 &&
-                        Wallpaper_State().preview.idx < static_cast<int>(Wallpaper_State().list.files.size());
-    const bool busy = Wallpaper_OperationPending(WallpaperOperation::Delete) || Wallpaper_OperationPending(WallpaperOperation::Select) ||
-                      Wallpaper_State().workers.load_busy.load() || Wallpaper_OperationPending(WallpaperOperation::Save) ||
-                      Wallpaper_State().preview.adjust_open;
-    StyleActionBtn(Wallpaper_State().ui.delete_btn, Wallpaper_State().ui.delete_lbl, false, ok_idx && !busy);
+    Wallpaper_RefreshActions();
 }
 
 // 创建角标底座；外框与内框留白后用于绘制图标。

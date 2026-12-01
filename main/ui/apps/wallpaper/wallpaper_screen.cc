@@ -1,4 +1,6 @@
 #include <algorithm>
+#include <atomic>
+#include <string>
 #include <cerrno>
 #include <cstring>
 #include <new>
@@ -11,6 +13,8 @@
 #include "assets/lang_config.h"
 #include "boards/common/storage/SdCardManager.hpp"
 #include "business/wallpaper/wallpaper_active.h"
+#include "business/wallpaper/wallpaper_kind.h"
+#include <sys/stat.h>
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "ui/common/runtime/input/vk_page_repeat.h"
@@ -28,6 +32,23 @@
 static UiPageLifecycle s_page;
 
 static bool s_return_to_reading = false;  // 阅读设置入口的退出目标
+static bool s_open_reading = false;       // 从阅读设置进来：直接列阅读背景
+static std::atomic<int> s_reading_count{-1};   // 后台数的阅读背景张数
+static std::atomic<bool> s_kinds_seeded{false};  // 升级后第一次：把在用的阅读背景归了类
+
+// 存储线程：读类型表，顺手数一下阅读背景有几张（只 stat 表里的名字）
+static void PrepareKinds() {
+    s_kinds_seeded.store(WallpaperKindsPrepare(Wallpaper_GetReadingFilename()));
+    int count = 0;
+    for (const auto& name : WallpaperReadingKindNames()) {
+        struct stat st{};
+        const std::string path = std::string(SD_PATH_WALLPAPER) + "/" + name;
+        if (stat(path.c_str(), &st) == 0 && S_ISREG(st.st_mode)) {
+            ++count;
+        }
+    }
+    s_reading_count.store(count);
+}
 static bool s_return_requested = false;   // 保存完成后执行已请求的返回
 
 bool Wallpaper_TrackRequest(WallpaperRequest request, void (*apply)(const WallpaperResult&), int index) {
@@ -278,7 +299,12 @@ lv_obj_t* WallpaperScreen::Create() {
     Wallpaper_State().ui = {};
     Wallpaper_State().mode = UiMode::kList;
     Wallpaper_State().list.list_page = 0;
+    Wallpaper_State().list.reading = s_open_reading;
+    s_open_reading = false;
+    Wallpaper_State().list.kind_total[0] = Wallpaper_State().list.kind_total[1] = -1;
+    Wallpaper_State().list.total = -1;
     Wallpaper_State().preview.idx = -1;
+    Wallpaper_State().preview.peek = false;
     Wallpaper_State().list.multi = false;
     Wallpaper_State().preview.adjust_open = false;
     ResetOrientState();
@@ -340,7 +366,8 @@ lv_obj_t* WallpaperScreen::Create() {
     Wallpaper_State().list.grid_cell_w = (Wallpaper_ContentWidth() - kGridColGap * (kGridCols - 1)) / kGridCols;
     // 和屏幕一样的比例；放不下两排时按高度收
     {
-        const lv_coord_t fit = (Wallpaper_State().list.body_h - kGridRowGap * (kGridRows - 1)) / kGridRows - kGridNameH;
+        const lv_coord_t grid_h = Wallpaper_State().list.body_h - kKindBarH - kKindBarGap;
+        const lv_coord_t fit = (grid_h - kGridRowGap * (kGridRows - 1)) / kGridRows - kGridNameH;
         Wallpaper_State().list.grid_cover_h =
             std::min<lv_coord_t>(fit, (Wallpaper_State().list.grid_cell_w * 1216 + 342) / 684);
     }
@@ -357,7 +384,18 @@ lv_obj_t* WallpaperScreen::Create() {
     if (!TaskExecutor::Schedule(
             [] {
                 Wallpaper_HydrateFromNvsNow();
-                if (!ScreenLvAsync(OnActiveHydrated)) {
+                PrepareKinds();
+                if (!ScreenLvAsync([](void* user) {
+                        auto& st = Wallpaper_State();
+                        if (st.screen_alive && st.list.kind_total[1] < 0 && s_reading_count.load() >= 0) {
+                            st.list.kind_total[1] = s_reading_count.load();
+                            Wallpaper_UpdateKindBar();
+                        }
+                        if (st.screen_alive && s_kinds_seeded.exchange(false) && st.mode == UiMode::kList) {
+                            CollectWallpapers();
+                        }
+                        OnActiveHydrated(user);
+                    })) {
                     ESP_LOGW(TAG, "hydrate UI result queue full");
                 }
             },
@@ -379,6 +417,7 @@ lv_obj_t* WallpaperScreen::Create() {
 }
 
 lv_obj_t* WallpaperScreen::CreateForReading() {
+    s_open_reading = true;
     auto* screen = Create();
     s_return_to_reading = true;
     VkKey_SetScreenFactory(kScreenId, CreateForReading);

@@ -23,6 +23,9 @@
 #include "business/reader/list_thumbnail_cache.h"
 #include "business/reader/reader.h"
 #include "business/wallpaper/wallpaper_active.h"
+#include "business/wallpaper/wallpaper_kind.h"
+#include "assets/lang_wallpaper.h"
+#include "ui/home/valet_page.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/common/drawing/rendering/epd_content_policy.h"
@@ -37,10 +40,13 @@ static lv_timer_t* s_wallpaper_directory_timer = nullptr;
 static std::string s_requested_dir;
 static int s_requested_page = -1;
 static std::atomic<int> s_thumb_width{0}, s_thumb_height{0};
+static std::atomic<bool> s_list_reading{false};  // 这一批列阅读背景还是壁纸
 
 static bool WallpaperDirectoryFilter(const char* name, bool directory) {
     const char* relative = name + std::strlen(SD_PATH_WALLPAPER) + 1;
-    return !directory && SdIsValidFileName(relative) && IsListableFile(relative);
+    // 壁纸和阅读背景同一个文件夹，按记下的类型分开列（只查内存里的表）
+    return !directory && SdIsValidFileName(relative) && IsListableFile(relative) &&
+           WallpaperIsReadingKind(relative) == s_list_reading.load();
 }
 
 static void WallpaperDirectoryMetadata(SdDirectoryPage::Entry& entry) {
@@ -130,6 +136,8 @@ static void WallpaperDirectoryTick(lv_timer_t*) {
         if (s_wallpaper_directory.Counted()) {
             lv_label_set_text_fmt(st.ui.page_lbl, "%d / %d", st.list.list_page + 1, s_wallpaper_directory.Pages());
             Wallpaper_UpdateHeadCount(s_wallpaper_directory.Total());
+            st.list.kind_total[st.list.reading ? 1 : 0] = s_wallpaper_directory.Total();
+            Wallpaper_UpdateKindBar();
             lv_timer_del(s_wallpaper_directory_timer);
             s_wallpaper_directory_timer = nullptr;
         } else {
@@ -148,6 +156,7 @@ static void RequestWallpaperDirectory(bool refresh) {
     s_requested_page = st.list.list_page;
     st.list.loading_shown = false;
     st.list.requested_us = esp_timer_get_time();
+    s_list_reading.store(st.list.reading);
     s_thumb_width.store(FrameInner(st.list.grid_cell_w, kGridFrameBorder));
     s_thumb_height.store(FrameInner(st.list.grid_cover_h, kGridFrameBorder));
     st.list.loading = true;
@@ -452,7 +461,11 @@ void RebuildListPageInternal() {
     }
     if (Wallpaper_State().list.files.empty()) {
         char tip[96];
-        std::snprintf(tip, sizeof(tip), LangString_WALLPAPER_EMPTY_FMT, SdUserPath(SD_PATH_WALLPAPER));
+        if (Wallpaper_State().list.reading) {
+            std::snprintf(tip, sizeof(tip), "%s", LangString_WALLPAPER_EMPTY_READING);
+        } else {
+            std::snprintf(tip, sizeof(tip), LangString_WALLPAPER_EMPTY_FMT, SdUserPath(SD_PATH_WALLPAPER));
+        }
         Wallpaper_ShowMessage(Wallpaper_State().ui.list_host, tip);
         if (Wallpaper_State().ui.page_lbl != nullptr) {
             lv_label_set_text(Wallpaper_State().ui.page_lbl, "1 / 1");
@@ -519,6 +532,36 @@ void Wallpaper_RevealAfterWhite() {
     }
 }
 
+// 「壁纸 N / 阅读背景 N」：斜切切换，选中的那格填黑（同模拟器 v2Walls 的 mineBar）
+void Wallpaper_UpdateKindBar() {
+    auto& st = Wallpaper_State();
+    if (st.ui.kind_bar == nullptr || !lv_obj_is_valid(st.ui.kind_bar)) {
+        return;
+    }
+    const char* names[2] = {LangString_WALLPAPER_KIND_WALLPAPER, LangString_WALLPAPER_KIND_READING};
+    for (int k = 0; k < 2; ++k) {
+        char text[48];
+        if (st.list.kind_total[k] >= 0) std::snprintf(text, sizeof(text), "%s %d", names[k], st.list.kind_total[k]);
+        else std::snprintf(text, sizeof(text), "%s", names[k]);
+        ValetSlantSetText(st.ui.kind_bar, k, text);
+    }
+    ValetSlantSetFill(st.ui.kind_bar, st.list.reading ? 0b10 : 0b01);
+}
+
+static void OnKindBarClicked(lv_event_t* e) {
+    auto& st = Wallpaper_State();
+    const bool reading = ValetSlantIndex(e) == 1;
+    if (reading == st.list.reading || st.list.multi || st.mode != UiMode::kList) {
+        return;
+    }
+    st.list.reading = reading;
+    st.list.total = -1;
+    Wallpaper_UpdateKindBar();
+    CollectWallpapers();
+    RebuildListPage();
+    RefreshWpFooterMode();
+}
+
 void BuildListBody(lv_obj_t* scr, lv_coord_t status_h) {
     // ---- 网格（同书架 3×3，均分铺满）----
     lv_obj_t* list_body = lv_obj_create(scr);
@@ -530,10 +573,17 @@ void BuildListBody(lv_obj_t* scr, lv_coord_t status_h) {
     lv_obj_clear_flag(list_body, LV_OBJ_FLAG_CLICKABLE);
     Wallpaper_State().ui.list_body = list_body;
 
+    const char* kinds[2] = {LangString_WALLPAPER_KIND_WALLPAPER, LangString_WALLPAPER_KIND_READING};
+    lv_obj_t* kind_bar = ValetSlantCreate(list_body, Wallpaper_ContentWidth(), kKindBarH, kinds, 2,
+                                          Wallpaper_State().list.reading ? 0b10 : 0b01, false, OnKindBarClicked);
+    lv_obj_align(kind_bar, LV_ALIGN_TOP_MID, 0, 0);
+    Wallpaper_State().ui.kind_bar = kind_bar;
+    Wallpaper_UpdateKindBar();
+
     lv_obj_t* list_host = lv_obj_create(list_body);
     lv_obj_remove_style_all(list_host);
-    lv_obj_set_size(list_host, Wallpaper_ContentWidth(), Wallpaper_State().list.body_h);
-    lv_obj_align(list_host, LV_ALIGN_TOP_MID, 0, 0);
+    lv_obj_set_size(list_host, Wallpaper_ContentWidth(), Wallpaper_State().list.body_h - kKindBarH - kKindBarGap);
+    lv_obj_align(list_host, LV_ALIGN_TOP_MID, 0, kKindBarH + kKindBarGap);
     lv_obj_set_flex_flow(list_host, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_flex_align(list_host, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     lv_obj_set_style_pad_row(list_host, kGridRowGap, 0);

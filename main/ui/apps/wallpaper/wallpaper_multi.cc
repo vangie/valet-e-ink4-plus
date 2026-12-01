@@ -6,6 +6,8 @@
 #include <esp_log.h>
 #include <esp_timer.h>
 #include <lvgl.h>
+#include "business/wallpaper/wallpaper_kind.h"
+#include "assets/lang_wallpaper.h"
 #include "ui/apps/wallpaper/wallpaper_multi.h"
 #include "assets/lang_config.h"
 #include "ui/common/runtime/haptic_feedback.h"
@@ -143,9 +145,15 @@ void RefreshWpFooterMode() {
         if (idx >= 0 && idx < static_cast<int>(files.size())) {
             const auto& file = files[static_cast<size_t>(idx)];
             const double kb = file.size_bytes / 1024.0;
+            const char* kind = WallpaperIsReadingKind(file.name) ? LangString_WALLPAPER_KIND_READING
+                                                                 : LangString_WALLPAPER_KIND_WALLPAPER;
+            char sub[64];
             if (kb >= 1024) std::snprintf(buf, sizeof(buf), "%.1f MB", kb / 1024);
             else std::snprintf(buf, sizeof(buf), "%.0f KB", kb);
-            ValetPageHeadSet(head, Wallpaper_DisplayName(file.title, file.name).c_str(), file.size_bytes ? buf : "");
+            // 「壁纸 · 47 KB」/「阅读背景 · 47 KB」（同模拟器 v2Wall）
+            if (file.size_bytes) std::snprintf(sub, sizeof(sub), "%s · %s", kind, buf);
+            else std::snprintf(sub, sizeof(sub), "%s", kind);
+            ValetPageHeadSet(head, Wallpaper_DisplayName(file.title, file.name).c_str(), sub);
         }
         return;
     }

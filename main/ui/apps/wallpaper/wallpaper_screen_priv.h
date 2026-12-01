@@ -37,6 +37,8 @@ constexpr int kGridRows = 2;  // 封面按屏幕比例（684:1216），一页两
 constexpr lv_coord_t kGridColGap = 20;
 constexpr lv_coord_t kGridRowGap = 30;
 constexpr lv_coord_t kGridNameH = 44;  // 封面下面的名字
+constexpr lv_coord_t kKindBarH = 60;   // 网格上面的「壁纸 / 阅读背景」切换
+constexpr lv_coord_t kKindBarGap = 24;
 constexpr lv_coord_t kCoverRadius = UiSx(12);
 constexpr lv_coord_t kBtnRadius = 999;      // 胶囊
 constexpr lv_coord_t kGridFrameBorder = 2;  // 网格缩略外框；≥2px 减轻 DU 残影
@@ -84,27 +86,11 @@ struct WallpaperUiState {
         lv_obj_t* preview_status = nullptr;
         lv_obj_t* preview_img = nullptr;
         lv_obj_t* preview_img_host = nullptr;
-        lv_obj_t* actions_row = nullptr;
-        lv_obj_t* actions_normal_row = nullptr;
-        lv_obj_t* actions_adjust_row = nullptr;
-        lv_obj_t* enable_shutdown_btn = nullptr;
-        lv_obj_t* enable_shutdown_lbl = nullptr;
-        lv_obj_t* enable_standby_btn = nullptr;
-        lv_obj_t* enable_standby_lbl = nullptr;
-        lv_obj_t* enable_reading_btn = nullptr;
-        lv_obj_t* enable_reading_lbl = nullptr;
-        lv_obj_t* adjust_btn = nullptr;
-        lv_obj_t* adjust_lbl = nullptr;
-        lv_obj_t* rotate_left_btn = nullptr;
-        lv_obj_t* rotate_right_btn = nullptr;
-        lv_obj_t* mirror_btn = nullptr;
-        lv_obj_t* bottom_slot = nullptr;
-        lv_obj_t* delete_btn = nullptr;
-        lv_obj_t* delete_lbl = nullptr;
-        lv_obj_t* save_row = nullptr;
-        lv_obj_t* cancel_btn = nullptr;
-        lv_obj_t* save_btn = nullptr;
-        lv_obj_t* save_lbl = nullptr;
+        lv_obj_t* actions_row = nullptr;  // 预览下面两排斜切按钮拼成的一块
+        lv_obj_t* action_rows[2] = {};    // 当前这一套的两排（ValetSlant）
+        int actions_layout = -1;          // 0 壁纸 / 1 阅读背景 / 2 调整中；变了才重建
+        lv_obj_t* peek = nullptr;         // 阅读背景「看看效果」：大图上叠一段正文
+        lv_obj_t* kind_bar = nullptr;     // 网格上面的「壁纸 N / 阅读背景 N」
         lv_obj_t* dialog_mask = nullptr;
     } ui;
 
@@ -135,6 +121,8 @@ struct WallpaperUiState {
         bool failed = false;         // 当前目录页加载失败
         StorageError error;           // 当前目录页失败原因
         int list_page = 0;
+        bool reading = false;            // 网格列的是阅读背景（否则是壁纸）
+        int kind_total[2] = {-1, -1};    // 壁纸 / 阅读背景各几张；没数过是 -1
         int total = -1;  // 壁纸总数（目录数完后才知道）
         int list_per_page = kGridCols * kGridRows;
         bool multi = false;
@@ -153,6 +141,7 @@ struct WallpaperUiState {
         RasterImage* raster = nullptr;
         RasterImage* base = nullptr;  // 调整态相对原预览的叠加基准
         bool adjust_open = false;
+        bool peek = false;  // 阅读背景：大图上叠一段正文看效果
         bool enable_for_standby = false;                          // 显示方式弹窗对应待机或关机配置
         ImageDecodeError decode_error = ImageDecodeError::kNone;  // 当前预览的解码错误
         uint8_t rot_cw = 0;                                       // 相对原图顺时针 90° 次数 0..3
