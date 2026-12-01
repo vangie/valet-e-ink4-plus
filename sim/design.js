@@ -519,7 +519,7 @@ function openSetting(id) {
   v2.direct = id;
   render();
 }
-const V2_PARENT = { power: "device", storage: "device", lang: "device", diag: "device", about: "device", proxy: "net", bt: "sound", pager: "read", library: "read" };
+const V2_PARENT = { keys: "device", keyedit: "keys", power: "device", storage: "device", lang: "device", diag: "device", about: "device", proxy: "net", bt: "sound", sysfont: "read", pager: "read", library: "read" };
 // 返回 true = 这次返回已经在设置里往上走了一级。
 function v2Back() {
   if (state.screen === "tasks" && state.taskOpen >= 0) { state.taskOpen = -1; render(); return true; }
@@ -852,6 +852,9 @@ function v2SheetType() {
       const cur = String(WALLS.findIndex((w) => w[1] === "reading")).replace("-1", "none");
       return v2Slant(opts.map(([id, n]) => [`data-rbg="${id}"`, n]), opts.findIndex(([id]) => id === cur));
     })()}
+    <label>${L("对齐方式", "Alignment")}</label>${seg([["justify", L("两端对齐", "Justified")], ["left", L("左对齐", "Left")]], state.textAlign || "justify", "data-v2-align")}
+    <label>${L("页内插图", "Inline images")}</label>${seg([["on", L("显示", "Show")], ["off", L("隐藏", "Hide")]], state.inlineImages === false ? "off" : "on", "data-v2-img")}
+    <label>${L("底栏布局", "Footer")}</label>${seg([["bottom", L("全部底部", "Bottom")], ["split", L("上下分栏", "Split")]], state.footerLayout || "bottom", "data-v2-flayout")}
     <button class="v-pack" data-setting="read"><span>${L("扩展字库", "Extended fonts")}：${state.fontpack ? L("已安装", "installed") : L(miss ? `未安装，这一页缺 ${miss} 个字` : "未安装", "not installed")}</span>${ic("go")}</button>
   </div>`;
 }
@@ -871,10 +874,12 @@ function v2Reader() {
   const [hui, title] = v2Chapter();
   const pct = Math.round(((state.page + 1) / pages.length) * 100);
   const sheet = state.sheet ? v2Sheet() : "";
+  const split = state.footerLayout === "split";
+  const bodyStyle = state.textAlign === "left" ? ' style="text-align:left"' : "";
   return `<div class="read v-read${WALLS.some((w) => w[1] === "reading") ? " has-bg" : ""}">
-    <div class="read-head"><span class="v-chap"><b>${hui}</b><em>${title}</em></span>${marked ? `<button class="v-mark" data-ask>${L("注", "Note")}</button>` : ""}</div>
-    <div class="read-body">${v2ReadBody()}</div>
-    <div class="read-foot"><span>10:48</span><b>${state.page + 1}</b>${miss ? `<button class="v-miss" data-fontfix>${L(`缺 ${miss} 字`, `${miss} missing`)}</button>` : `<span>${pct}%</span>`}</div>
+    <div class="read-head"><span class="v-chap"><b>${hui}</b><em>${split ? `${pct}% · ${state.page + 1}/${pages.length}` : title}</em></span>${marked ? `<button class="v-mark" data-ask>${L("注", "Note")}</button>` : ""}</div>
+    <div class="read-body"${bodyStyle}>${v2ReadBody()}</div>
+    <div class="read-foot"><span>${split ? title : "10:48"}</span><b>${split ? "10:48" : state.page + 1}</b>${miss ? `<button class="v-miss" data-fontfix>${L(`缺 ${miss} 字`, `${miss} missing`)}</button>` : `<span>${split ? `${state.page + 1}/${pages.length}` : `${pct}%`}</span>`}</div>
     ${state.sheet ? `<div class="v-shade" data-sheet-shade></div>` : ""}${sheet}${state.float ? v2Float() : ""}${v2.sel && !v2.drag ? v2SelPop() : ""}</div>`;
 }
 
@@ -1096,7 +1101,10 @@ function v2SettingsPane(id) {
       ${v2Fld(L("正文字号", "Text size"), `<div class="v-type-row">${v2Slant([['data-size="-"', "A−"], ["data-size-now", `<b>${state.fontSize}</b>`], ['data-size="+"', "A+"]])}</div>`, L("字体、边距、行距在正文里点屏幕中间，选「排版」。", "Font, margins and spacing: tap the middle of the page, then Type."))}
       ${v2BookAskField()}
       ${shakeOptions}
-      <nav class="v-rows">${v2Row("library", "", L("书架设定", "Shelf & sources"), `${viewLabel} · ${L("来源", "Sources")}：${srcNames}`)}${v2Row("pager", "", L("翻页器", "Page turner"), state.pagerOn ? "PageTurner-A · " + L("已连接", "connected") : L("正文里加 / 减音量键也能翻页", "Volume keys also turn pages"))}</nav>`;
+      <nav class="v-rows">${v2Row("sysfont", "", L("系统字体", "System font"), systemFontName(state.systemFont))}${v2Row("library", "", L("书架设定", "Shelf & sources"), `${viewLabel} · ${L("来源", "Sources")}：${srcNames}`)}${v2Row("pager", "", L("翻页器", "Page turner"), state.pagerOn ? "PageTurner-A · " + L("已连接", "connected") : L("正文里加 / 减音量键也能翻页", "Volume keys also turn pages"))}</nav>`;
+  }
+  if (id === "sysfont") {
+    return `${v2Fld(L("系统字体", "System font"), v2Seg(SYSTEM_FONTS.map(([file]) => [file || "__default__", systemFontName(file)]), state.systemFont || "__default__", "data-v2-sysfont", 2), L("切换后整机界面即时换字体。", "Applies across the whole UI immediately."))}`;
   }
   if (id === "sound") {
     const hapt = state.haptic === "off" ? "off" : state.hapticLevel;
@@ -1133,20 +1141,58 @@ function v2SettingsPane(id) {
     const speed = { 160: L("最省电", "Saver"), 240: L("均衡", "Balanced"), 320: L("最流畅", "Smooth") }[state.idleMhz];
     return `<div class="v-card">${ic("device")}<span><b>Metalio E-Ink4 Plus</b><em>${L("电量", "Battery")} ${state.battery}% · ${L("SD 卡已插入", "SD card in")}</em></span></div>
       <nav class="v-rows">
+        ${v2Row("keys", "", L("按键与手势", "Keys & gestures"), state.gestures ? L("手势开", "Gestures on") : L("手势关", "Gestures off"))}
         ${v2Row("power", "", L("电池与省电", "Battery & power"), L(`${speed} · 5 分钟待机 · 充电 ${state.chargeMa / 1000} A`, `${speed} · standby after 5 min · charging ${state.chargeMa / 1000} A`))}
         ${v2Row("storage", "", L("存储与 U 盘", "Storage & USB"), state.usb ? L("电脑正在当 U 盘用", "In use by a computer as a USB disk") : L("SD 卡已插入", "SD card inserted"))}
         ${v2Row("lang", "", L("语言", "Language"), state.lang === "zh" ? "简体中文" : "English")}
         ${v2Row("diag", "", L("诊断", "Diagnostics"), L("日志、测试、关机和重启", "Logs, tests, power off and restart"))}
-        ${v2Row("about", "", L("关于", "About"), "Valet 2.0.82")}
+        ${v2Row("about", "", L("关于", "About"), "Valet 2.0.85")}
       </nav>`;
+  }
+  if (id === "keys") {
+    const sum = (m) => {
+      if (!m) return keyActionName(KA.None);
+      const list = KEY_ACTIONS.filter(([a]) => a !== KA.None && keyHas(m, a)).map(([a]) => keyActionName(a));
+      return list.length ? list.join(" + ") : keyActionName(KA.None);
+    };
+    return `${v2Fld(L("手势识别", "Gestures"), v2Seg([["off", L("关", "Off")], ["on", L("开", "On")]], state.gestures ? "on" : "off", "data-v2-gestures"), L("支持上滑、下滑等全局手势。", "Enables swipe gestures across screens."))}
+      <div class="v-fld"><label>${L("自定义按键", "Key bindings")}</label>
+        <nav class="v-rows">${KEY_ORDER.map((k) => {
+          const s = sum(keyGet(k, false)), l = sum(keyGet(k, true));
+          return `<button class="v-row" data-v2-keyedit="${k}"><span><b>${L(KEY_NAMES[k][0], KEY_NAMES[k][1])}</b><em>${L("短按", "Short")}：${esc(s)} · ${L("长按", "Long")}：${esc(l)}</em></span>${ic("go", "chev")}</button>`;
+        }).join("")}</nav></div>
+      <div class="v-fld">${v2Slant([["data-v2-keyreset", L("恢复默认", "Reset defaults")]], -1)}</div>`;
+  }
+  if (id === "keyedit") {
+    const key = state.keyEdit || "boot";
+    const long = Boolean(state.keyEditLong);
+    const mask = keyGet(key, long);
+    const rows = (local) => {
+      const items = KEY_ACTIONS.filter(([a]) => ((kbit(a) & KA_LOCAL) !== 0) === local);
+      const cells = [];
+      for (let i = 0; i < items.length; i += 2) {
+        const pair = items.slice(i, i + 2);
+        let fill = 0;
+        const spec = pair.map(([a], idx) => {
+          const sel = a === KA.None ? mask === 0 : keyHas(mask, a);
+          if (sel) fill |= (1 << idx);
+          return [`data-v2-keyact="${a}"`, keyActionName(a)];
+        });
+        cells.push(v2Slant(spec, fill === 1 ? 0 : fill === 2 ? 1 : -1, false, (i / 2) % 2 === 1));
+      }
+      return `<div class="v-slant-stack">${cells.join("")}</div>`;
+    };
+    return `${v2Fld(L(KEY_NAMES[key][0], KEY_NAMES[key][1]), v2Slant([['data-v2-keypress="short"', L("短按", "Short")], ['data-v2-keypress="long"', L("长按", "Long")]], long ? 1 : 0))}
+      ${v2Fld(L("全局功能", "Global functions"), rows(false))}
+      ${v2Fld(L("局部功能", "Page functions"), rows(true))}`;
   }
   if (id === "power") {
     return `<div class="v-card">${ic("device")}<span><b>${L("电量", "Battery")} ${state.battery}%</b><em>${state.charging ? L("正在充电", "Charging") : L("没在充电", "Not charging")}</em></span></div>
       ${v2Fld(L("没操作的时候", "When idle"), v2Seg([["160", L("最省电", "Saver")], ["240", L("均衡", "Balanced")], ["320", L("最流畅", "Smooth")]], state.idleMhz, "data-mhz"), L("越省电，下一次翻页和唤醒越慢一点。", "More saving means a slightly slower page turn and wake."))}
       <div class="v-rows">
         <div class="v-row"><span><b>${L("5 分钟没操作 → 待机", "5 min idle → standby")}</b><em>${L("屏上留着日期和待办，按电源键醒来", "Date and to-dos stay on screen; the power key wakes")}</em></span></div>
-        <div class="v-row"><span><b>${L("待机满 30 分钟 → 关机", "30 min in standby → off")}</b><em>${L("开机后回到上次读的那一页", "Reopens the page you were reading")}</em></span></div>
       </div>
+      ${v2Fld(L("待机自动关机", "Auto-off in standby"), v2Seg([["1800", L("30 分钟", "30 min")], ["3600", L("1 小时", "1 h")], ["10800", L("3 小时", "3 h")], ["86400", L("24 小时", "24 h")]], state.standbyOff || 1800, "data-v2-standby-off"), L("开机后回到上次读的那一页。", "Reopens the page you were reading."))}
       ${v2Fld(L("充电电流", "Charging current"), v2Seg([["500", "0.5 A"], ["1000", "1 A"], ["1500", "1.5 A"]], state.chargeMa, "data-charge"), L("充电头功率小就选 0.5 A。", "Use 0.5 A with a weak charger."))}`;
   }
   if (id === "storage") {
@@ -1234,7 +1280,9 @@ function v2Settings() {
   const id = state.settingsScreen;
   const titles = {
     list: L("设置", "Settings"), talk: L("助手", "Assistant"), net: L("网络", "Network"), screen: L("显示", "Display"),
-    read: L("阅读与字库", "Reading & fonts"), sound: L("声音与蓝牙", "Sound & Bluetooth"), device: L("设备", "Device"),
+    read: L("阅读与字库", "Reading & fonts"), sysfont: L("系统字体", "System font"),
+    sound: L("声音与蓝牙", "Sound & Bluetooth"), device: L("设备", "Device"),
+    keys: L("按键与手势", "Keys & gestures"), keyedit: L("编辑按键", "Edit key"),
     power: L("电池与省电", "Battery & power"), storage: L("存储与 U 盘", "Storage & USB"), lang: L("语言", "Language"),
     diag: L("诊断", "Diagnostics"), about: L("关于", "About"), proxy: L("代理", "Proxy"),
     bt: L("蓝牙", "Bluetooth"), pager: L("翻页器", "Page turner"),
@@ -1242,7 +1290,7 @@ function v2Settings() {
   };
   const body = id === "list" ? v2SettingsHome() : v2SettingsPane(id);
   const picker = id === "proxy" && proxyPasswordOnly() && (state.proxyPicker === "proto" || (state.proxyPicker === "cipher" && state.proxyKind === "ss")) ? proxyPicker() : "";
-  return `${bar()}<main class="v-page v-set" style="position:relative">${v2Head(titles[id] || titles.list)}<div class="v-pane${id === "net" ? " is-tight" : ""}">${body}</div>${v2Foot()}${id === "library" && typeof renderSearchKbOverlay === "function" ? renderSearchKbOverlay() : ""}</main>${picker}`;
+  return `${bar()}<main class="v-page v-set" style="position:relative;font-family:${systemFontFamily()}">${v2Head(titles[id] || titles.list)}<div class="v-pane${id === "net" ? " is-tight" : ""}">${body}</div>${v2Foot()}${id === "library" && typeof renderSearchKbOverlay === "function" ? renderSearchKbOverlay() : ""}</main>${picker}`;
 }
 
 // 待机（2026-11-30 定稿，固件 main/ui/apps/standby/standby_classic.cc 同一版）。
@@ -2052,6 +2100,37 @@ panel.addEventListener("click", (e) => {
     log(state.fontpack ? "假的：当作扩展字库已经在 SD 卡上。正文里的方框换成了字。" : "假的：当作没装扩展字库。");
     return render();
   }
+  if ((el = hit("[data-v2-align]"))) { state.textAlign = el.dataset.v2Align; return render(); }
+  if ((el = hit("[data-v2-img]"))) { state.inlineImages = el.dataset.v2Img === "on"; return render(); }
+  if ((el = hit("[data-v2-flayout]"))) { state.footerLayout = el.dataset.v2Flayout; return render(); }
+  if ((el = hit("[data-v2-standby-off]"))) { state.standbyOff = Number(el.dataset.v2StandbyOff); return render(); }
+  if ((el = hit("[data-v2-gestures]"))) { state.gestures = el.dataset.v2Gestures === "on"; return render(); }
+  if ((el = hit("[data-v2-sysfont]"))) {
+    state.systemFont = el.dataset.v2Sysfont === "__default__" ? "" : el.dataset.v2Sysfont;
+    toast(L("字体已应用", "Font applied"));
+    return render();
+  }
+  if ((el = hit("[data-v2-keyedit]"))) {
+    state.keyEdit = el.dataset.v2Keyedit;
+    state.keyEditLong = false;
+    return openSetting("keyedit");
+  }
+  if ((el = hit("[data-v2-keypress]"))) {
+    state.keyEditLong = el.dataset.v2Keypress === "long";
+    return render();
+  }
+  if ((el = hit("[data-v2-keyact]"))) {
+    const key = state.keyEdit || "boot", long = Boolean(state.keyEditLong), a = Number(el.dataset.v2Keyact);
+    const res = keyToggle(key, long, a, false);
+    if (!res.ok) toast(res.msg);
+    else if (res.conflict) { keyToggle(key, long, a, true); }
+    return render();
+  }
+  if (hit("[data-v2-keyreset]")) {
+    keyReset();
+    toast(L("已恢复默认", "Defaults restored"));
+    return render();
+  }
   if ((el = hit("[data-level]"))) {
     const [key, n] = el.dataset.level.split(":");
     const value = Number(n) * 10;
@@ -2219,11 +2298,12 @@ function v2SelPop() {
   const top = agent
     ? v2SelPresets(q).map(([text], i) => `<button data-sel-ask="${i}">${ic("quest")}<span>${glyphs(esc(text))}</span></button>`).join("")
     : `<p class="v-pop-tip">${glyphs(L("查字典、问 AI 要连上自己的助理。", "Needs your own assistant."))}</p><button data-setting="talk">${ic("go")}<span>${L("去连接", "Connect")}</span></button>`;
-  // 下面一排：查字典 / 整句 / 问 AI。整句是开关：按下去是整句，再按回到原来那个词
+  // 下面一排：查字典 / 整句 / 问 AI。整句是开关：按下去斜切反白，再按回到原来那个词
   const tools = `<div class="v-pop-tools">
     <button data-sel-look ${agent && word ? "" : "disabled"}>${ic("book")}<span>${L("查字典", "Dictionary")}</span></button>
     <button data-sel-mode="${sel.mode === "sentence" ? "word" : "sentence"}" class="${sel.mode === "sentence" ? "on" : ""}">${ic("sentence")}<span>${L("整句", "Sentence")}</span></button>
-    <button data-sel-own ${agent ? "" : "disabled"}>${ic("mic")}<span>${L("问 AI", "Ask AI")}</span></button></div>`;
+    <button data-sel-own ${agent ? "" : "disabled"}>${ic("mic")}<span>${L("问 AI", "Ask AI")}</span></button>
+    <i class="v-pop-cut" style="left:33.333%"></i><i class="v-pop-cut" style="left:66.667%"></i></div>`;
   return `<div class="v-selpop" data-selpop><div class="v-pop-qs">${top}</div>${tools}<i class="v-pop-arrow"></i></div>`;
 }
 // 菜单放在选中范围的上方或下方，横向对着选中的字，不出屏

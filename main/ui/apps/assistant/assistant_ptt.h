@@ -29,8 +29,8 @@ void Assistant_StopListeningIfNoPttHeld(const char* why);
 /** @brief 显示或隐藏状态栏波形 */
 void Assistant_ApplyPttWave(bool show);
 
-/** @brief 创建状态栏波形宿主控件 */
-lv_obj_t* Assistant_CreatePttWaveHost(lv_obj_t* parent, lv_coord_t bar_h);
+/** @brief 创建状态栏/悬窗顶栏波形宿主控件 */
+lv_obj_t* Assistant_CreatePttWaveHost(lv_obj_t* parent, lv_coord_t bar_h, lv_color_t color);
 
 /** @brief 取消屏触 PTT 长按臂听定时器 */
 void Assistant_CancelTouchPttArmTimer();

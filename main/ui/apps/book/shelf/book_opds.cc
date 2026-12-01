@@ -732,7 +732,7 @@ void OpenDetail(int index) {
     lv_obj_set_size(s_ui.action, lv_pct(100), 84);
     lv_obj_set_style_bg_color(s_ui.action, lv_color_black(), 0);
     lv_obj_set_style_bg_opa(s_ui.action, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(s_ui.action, 6, 0);
+    lv_obj_set_style_radius(s_ui.action, 0, 0);
     lv_obj_add_flag(s_ui.action, LV_OBJ_FLAG_CLICKABLE);
     HapticAttachClick(s_ui.action);
     lv_obj_add_event_cb(s_ui.action, OnActionClicked, LV_EVENT_CLICKED, nullptr);
@@ -756,7 +756,7 @@ void OpenDetail(int index) {
         lv_obj_set_size(upd_btn, lv_pct(100), 72);
         lv_obj_set_style_border_width(upd_btn, 2, 0);
         lv_obj_set_style_border_color(upd_btn, lv_color_black(), 0);
-        lv_obj_set_style_radius(upd_btn, 6, 0);
+        lv_obj_set_style_radius(upd_btn, 0, 0);
         lv_obj_add_flag(upd_btn, LV_OBJ_FLAG_CLICKABLE);
         HapticAttachClick(upd_btn);
         lv_obj_add_event_cb(upd_btn, [](lv_event_t*) {
@@ -785,7 +785,7 @@ void OpenDetail(int index) {
         lv_obj_set_size(wish_btn, lv_pct(100), 72);
         lv_obj_set_style_border_width(wish_btn, 2, 0);
         lv_obj_set_style_border_color(wish_btn, lv_color_black(), 0);
-        lv_obj_set_style_radius(wish_btn, 6, 0);
+        lv_obj_set_style_radius(wish_btn, 0, 0);
         lv_obj_add_flag(wish_btn, LV_OBJ_FLAG_CLICKABLE);
         HapticAttachClick(wish_btn);
         // 把进度地址复制到 user_data；detail 关闭时 object 被删就跟着释放
@@ -1033,7 +1033,7 @@ lv_obj_t* CreateOpdsScreen() {
     lv_obj_set_flex_grow(input_box, 1);
     lv_obj_set_style_border_width(input_box, 2, 0);
     lv_obj_set_style_border_color(input_box, lv_color_black(), 0);
-    lv_obj_set_style_radius(input_box, 6, 0);
+    lv_obj_set_style_radius(input_box, 0, 0);
     lv_obj_set_style_pad_hor(input_box, UiSx(14), 0);
     lv_obj_add_flag(input_box, LV_OBJ_FLAG_CLICKABLE);
     Book_DisableScroll(input_box);
@@ -1050,7 +1050,7 @@ lv_obj_t* CreateOpdsScreen() {
     lv_obj_set_style_pad_hor(cancel_btn, UiSx(14), 0);
     lv_obj_set_style_border_width(cancel_btn, 2, 0);
     lv_obj_set_style_border_color(cancel_btn, lv_color_black(), 0);
-    lv_obj_set_style_radius(cancel_btn, 6, 0);
+    lv_obj_set_style_radius(cancel_btn, 0, 0);
     lv_obj_add_flag(cancel_btn, LV_OBJ_FLAG_CLICKABLE);
     Book_DisableScroll(cancel_btn);
     HapticAttachClick(cancel_btn);

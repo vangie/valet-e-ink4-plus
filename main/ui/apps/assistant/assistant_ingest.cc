@@ -365,6 +365,30 @@ static std::string PlainReply(const char* text) {
     return out;
 }
 
+static bool IsA2uiObject(const cJSON* item) {
+    return cJSON_IsObject(item) &&
+           (cJSON_HasObjectItem(item, "createSurface") || cJSON_HasObjectItem(item, "updateComponents") ||
+            cJSON_HasObjectItem(item, "updateDataModel") || cJSON_HasObjectItem(item, "deleteSurface"));
+}
+
+// Baiwen can send several A2UI operations together in one STT/TTS message.
+static bool IsA2uiBatch(const cJSON* root) {
+    if (!cJSON_IsArray(root) || !root->child) {
+        return false;
+    }
+    bool has_a2ui = false;
+    const cJSON* item = nullptr;
+    cJSON_ArrayForEach(item, root) {
+        if (!cJSON_IsObject(item)) {
+            return false;
+        }
+        if (IsA2uiObject(item)) {
+            has_a2ui = true;
+        }
+    }
+    return has_a2ui;
+}
+
 void ConversationPresentation::AddMessage(const char* role, const char* content) {
     ESP_LOGD(TAG, "AddMessage user=%d assistant=%d bytes=%u", role != nullptr && std::strcmp(role, "user") == 0,
              role != nullptr && std::strcmp(role, "assistant") == 0,
@@ -376,10 +400,13 @@ void ConversationPresentation::AddMessage(const char* role, const char* content)
         return;
     }
 
-    // Preserve locally generated A2UI (for example camera inserts).
-    cJSON* root = cJSON_Parse(content);
-    const bool is_a2ui = cJSON_IsObject(root) &&
-                         (cJSON_HasObjectItem(root, "updateComponents") || cJSON_HasObjectItem(root, "deleteSurface"));
+    // Preserve local A2UI objects and render Baiwen's structured message batches.
+    cJSON* root = cJSON_ParseWithOpts(content, nullptr, true);
+    const bool baiwen = ChatCloudActiveProvider() == ChatCloudProvider::Baiwen;
+    const bool is_a2ui = (cJSON_IsObject(root) &&
+                          (cJSON_HasObjectItem(root, "updateComponents") ||
+                           cJSON_HasObjectItem(root, "deleteSurface") || (baiwen && IsA2uiObject(root)))) ||
+                         (baiwen && IsA2uiBatch(root));
     if (!is_a2ui) {
         cJSON_Delete(root);
         root = nullptr;

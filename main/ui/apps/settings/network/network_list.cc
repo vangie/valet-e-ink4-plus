@@ -163,7 +163,7 @@ static void RebuildTransferLists() {
         lv_obj_set_size(box, LV_PCT(100), box_h[group]);
         lv_obj_set_style_border_width(box, box_border, 0);
         lv_obj_set_style_border_color(box, UiColorForeground(), 0);
-        lv_obj_set_style_radius(box, kBtnRadius, 0);
+        lv_obj_set_style_radius(box, 0, 0);
         lv_obj_set_style_pad_all(box, box_pad, 0);
         auto* rows = lv_obj_create(box);
         Network_Strip(rows);
@@ -208,7 +208,7 @@ static void RebuildTransferLists() {
             lv_obj_set_style_text_font(signal, Network_UiFont(), 0);
             lv_obj_clear_flag(signal, LV_OBJ_FLAG_CLICKABLE);
             auto* action = Network_MakeBtn(row, "!", action_side, action_side, OnTransferPasswordClicked, ctx);
-            lv_obj_set_style_radius(action, LV_RADIUS_CIRCLE, 0);
+            lv_obj_set_style_radius(action, 0, 0);
             lv_obj_set_height(name, Network_UiLineH());
             Book_SetFilenameMiddle(name, ap.ssid.c_str());
         }

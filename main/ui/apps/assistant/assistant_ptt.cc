@@ -110,11 +110,11 @@ lv_coord_t PttWaveBarHeight(uint8_t curve_v) {
     return h;
 }
 
-lv_obj_t* CreatePttWaveBar(lv_obj_t* parent) {
+lv_obj_t* CreatePttWaveBar(lv_obj_t* parent, lv_color_t color) {
     lv_obj_t* bar = lv_obj_create(parent);
     lv_obj_set_width(bar, kPttWaveBarW);
     lv_obj_set_height(bar, 2);
-    lv_obj_set_style_bg_color(bar, UiColorForeground(), 0);
+    lv_obj_set_style_bg_color(bar, color, 0);
     lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(bar, 1, 0);
     lv_obj_set_style_border_width(bar, 0, 0);
@@ -308,16 +308,6 @@ void Assistant_StopListeningIfNoPttHeld(const char* why) {
 
 void Assistant_PanelListening(bool listening);
 void Assistant_ApplyPttWave(bool show) {
-    if (Assistant_State().chrome.panel) {  // 悬窗：没有状态栏，改标题
-        if (ConversationPresentation::IsActive() && show != Assistant_State().ptt.ptt_wave_visible) {
-            Assistant_State().ptt.ptt_wave_visible = show;
-            Assistant_PanelListening(show);
-        }
-        return;
-    }
-    if (Assistant_State().ptt.ptt_wave == nullptr || !lv_obj_is_valid(Assistant_State().ptt.ptt_wave)) {
-        return;
-    }
     if (!ConversationPresentation::IsActive()) {
         return;
     }
@@ -325,19 +315,29 @@ void Assistant_ApplyPttWave(bool show) {
         return;
     }
     Assistant_State().ptt.ptt_wave_visible = show;
+    if (Assistant_State().chrome.panel) {
+        Assistant_PanelListening(show);
+    }
+    if (Assistant_State().ptt.ptt_wave == nullptr || !lv_obj_is_valid(Assistant_State().ptt.ptt_wave)) {
+        return;
+    }
     if (show) {
-        HideStatusCenterText();
+        if (!Assistant_State().chrome.panel) {
+            HideStatusCenterText();
+        }
         lv_obj_remove_flag(Assistant_State().ptt.ptt_wave, LV_OBJ_FLAG_HIDDEN);
         lv_obj_move_foreground(Assistant_State().ptt.ptt_wave);
         StartPttWaveAnim();
     } else {
         Assistant_StopPttWaveAnim();
         lv_obj_add_flag(Assistant_State().ptt.ptt_wave, LV_OBJ_FLAG_HIDDEN);
-        RestoreStatusCenterText();
+        if (!Assistant_State().chrome.panel) {
+            RestoreStatusCenterText();
+        }
     }
 }
 
-lv_obj_t* Assistant_CreatePttWaveHost(lv_obj_t* parent, lv_coord_t bar_h) {
+lv_obj_t* Assistant_CreatePttWaveHost(lv_obj_t* parent, lv_coord_t bar_h, lv_color_t color) {
     lv_obj_t* host = lv_obj_create(parent);
     lv_obj_set_size(host, LV_SIZE_CONTENT, bar_h);
     lv_obj_set_style_bg_opa(host, LV_OPA_TRANSP, 0);
@@ -350,7 +350,7 @@ lv_obj_t* Assistant_CreatePttWaveHost(lv_obj_t* parent, lv_coord_t bar_h) {
     lv_obj_clear_flag(host, LV_OBJ_FLAG_CLICKABLE);
     Assistant_DisableScroll(host);
     for (int i = 0; i < kPttWaveBars; ++i) {
-        Assistant_State().ptt.ptt_wave_bars[i] = CreatePttWaveBar(host);
+        Assistant_State().ptt.ptt_wave_bars[i] = CreatePttWaveBar(host, color);
     }
     return host;
 }

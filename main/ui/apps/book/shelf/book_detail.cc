@@ -275,7 +275,7 @@ lv_obj_t* CreateDetailScreen(int book_index) {
         lv_obj_set_size(start_btn, Book_ContentWidth(), kHomeShelfBtnH);
         lv_obj_set_style_bg_color(start_btn, UiColorForeground(), 0);
         lv_obj_set_style_bg_opa(start_btn, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(start_btn, 14, 0);
+        lv_obj_set_style_radius(start_btn, 0, 0);
         lv_obj_set_style_pad_hor(start_btn, 16, 0);
         lv_obj_set_flex_flow(start_btn, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(start_btn, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -290,7 +290,7 @@ lv_obj_t* CreateDetailScreen(int book_index) {
         lv_obj_set_size(bar_track, cta_bar_w, kDetailCtaBarH);
         lv_obj_set_style_bg_color(bar_track, UiColorBackground(), 0);
         lv_obj_set_style_bg_opa(bar_track, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(bar_track, kDetailCtaBarH / 2, 0);
+        lv_obj_set_style_radius(bar_track, 0, 0);
         lv_obj_set_style_clip_corner(bar_track, true, 0);
         lv_obj_set_style_pad_all(bar_track, 0, 0);
         lv_obj_set_style_layout(bar_track, LV_LAYOUT_NONE, 0);

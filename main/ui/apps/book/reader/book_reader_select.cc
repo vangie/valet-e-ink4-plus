@@ -33,7 +33,7 @@ constexpr const char* TAG = "ReaderSelect";
 
 // 尺寸（面板像素，sim 的 2.125 倍）
 constexpr int kCardSide = 17;        // 卡片离屏幕左右
-constexpr int kCardRadius = 17;
+constexpr int kCardRadius = 0;
 constexpr int kRowMinH = 68;         // 一条预设问题
 constexpr int kRowPadX = 25;
 constexpr int kToolH = 102;          // 底下一排按钮
@@ -452,7 +452,7 @@ void BuildCard() {
         add_row(T("去连接", "Connect"), kConnect, VALET_ICON_SEL_MIC, true);
     }
 
-    // 下面一排：查字典 / 整句 / 问 AI。整句是开关：按下去反白，再按回到原来那个词
+    // 下面一排：查字典 / 整句 / 问 AI。整句是开关：按下去斜切反白，再按回到原来那个词
     auto* tools = lv_obj_create(card);
     lv_obj_remove_style_all(tools);
     lv_obj_set_size(tools, LV_PCT(100), kToolH);
@@ -461,6 +461,42 @@ void BuildCard() {
     lv_obj_set_style_border_width(tools, 2, 0);
     lv_obj_set_style_border_color(tools, lv_color_hex(0x8a8a88), 0);
     lv_obj_clear_flag(tools, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(tools, [](lv_event_t* ev) {
+        auto* obj = static_cast<lv_obj_t*>(lv_event_get_current_target(ev));
+        lv_area_t a;
+        lv_obj_get_coords(obj, &a);
+        const int w = a.x2 - a.x1 + 1;
+        const int half = (a.y2 - a.y1 + 1) * 3 / 16;  // 与 ValetSlantCreate 同一斜度（高的 3/8）
+        auto edge_x = [&](int j, bool top) {
+            const int x = a.x1 + w * j / 3;
+            return top ? x + half : x - half;
+        };
+        auto P = [](int x, int y) {
+            return lv_point_precise_t{static_cast<lv_value_precise_t>(x), static_cast<lv_value_precise_t>(y)};
+        };
+        auto* layer = lv_event_get_layer(ev);
+        if (s.mode == Mode::kSentence) {
+            lv_draw_triangle_dsc_t tri;
+            lv_draw_triangle_dsc_init(&tri);
+            tri.color = lv_color_white();
+            tri.opa = LV_OPA_COVER;
+            const lv_point_precise_t q[4] = {P(edge_x(1, true), a.y1), P(edge_x(2, true), a.y1),
+                                             P(edge_x(2, false), a.y2), P(edge_x(1, false), a.y2)};
+            tri.p[0] = q[0]; tri.p[1] = q[1]; tri.p[2] = q[2];
+            lv_draw_triangle(layer, &tri);
+            tri.p[1] = q[2]; tri.p[2] = q[3];
+            lv_draw_triangle(layer, &tri);
+        }
+        lv_draw_line_dsc_t line;
+        lv_draw_line_dsc_init(&line);
+        line.color = lv_color_hex(0x8a8a88);
+        line.width = 2;
+        for (int j = 1; j <= 2; ++j) {
+            line.p1 = P(edge_x(j, true), a.y1);
+            line.p2 = P(edge_x(j, false), a.y2);
+            lv_draw_line(layer, &line);
+        }
+    }, LV_EVENT_DRAW_MAIN, nullptr);
     const auto add_tool = [&](const char* text, Action action, ValetIcon icon, bool enabled, bool on) {
         auto* b = CardButton(tools, action);
         lv_obj_set_height(b, LV_PCT(100));
@@ -469,10 +505,6 @@ void BuildCard() {
         lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_row(b, 8, 0);
         const lv_color_t color = on ? black : white;
-        if (on) {
-            lv_obj_set_style_bg_color(b, white, 0);
-            lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-        }
         auto* i = CardIcon(b, icon, color);
         auto* l = CardLabel(b, text, small, color);
         if (!enabled) {
@@ -556,7 +588,8 @@ void OnContentLongPressed(lv_event_t* e) {
     ReaderAutoTurnManualInput();
     HapticPulseIfEnabled();
     Repaint();
-    HideChrome();   // 手指还按着：只反显，卡片等松手
+    PlaceHandles();
+    BuildCard();
     ESP_LOGI(TAG, "long press: %d glyphs selected", b - a);
 }
 
@@ -567,12 +600,16 @@ void OnContentPressing(lv_event_t* e) {
     const int i = GlyphAt(pt, true);
     if (i < 0) return;
     const int a = std::min(s.anchor_a, i), b = std::max(s.anchor_b, i + 1);
-    SetRange(a, b, a == s.anchor_a && b == s.anchor_b ? Mode::kWord : Mode::kFree);
+    if (SetRange(a, b, a == s.anchor_a && b == s.anchor_b ? Mode::kWord : Mode::kFree)) {
+        DeleteCard();
+        PlaceHandles();
+    }
 }
 
 void OnContentReleased(lv_event_t*) {
     if (s.drag != Drag::kGrow) return;
     s.drag = Drag::kNone;
+    EpdSetUiScrolling(false);
     if (s.on) ShowChrome();
 }
 

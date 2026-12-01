@@ -280,7 +280,7 @@ static void StyleSection(lv_obj_t *section) {
     lv_obj_set_style_border_width(section, UiSx(1), 0);
     lv_obj_set_style_border_color(section, UiColorForeground(), 0);
     lv_obj_set_style_border_opa(section, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(section, UiSx(8), 0);
+    lv_obj_set_style_radius(section, 0, 0);
     lv_obj_set_style_pad_all(section, UiSx(8), 0);
     lv_obj_set_style_shadow_width(section, UiSx(2), 0);
     lv_obj_set_style_shadow_ofs_y(section, UiSy(1), 0);
@@ -383,7 +383,7 @@ static void DrawHelpScrollbar(lv_event_t *event) {
     lv_draw_rect_dsc_init(&bar);
     bar.bg_color = UiColorForeground();
     bar.bg_opa = LV_OPA_COVER;
-    bar.radius = LV_RADIUS_CIRCLE;
+    bar.radius = 0;
     lv_draw_rect(lv_event_get_layer(event), &bar, &area);
 }
 
@@ -457,7 +457,7 @@ static void Help(lv_event_t *event) {
     lv_obj_set_style_border_width(s_help, UiSx(1), 0);
     lv_obj_set_style_border_color(s_help, UiColorForeground(), 0);
     lv_obj_set_style_border_opa(s_help, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(s_help, UiSx(8), 0);
+    lv_obj_set_style_radius(s_help, 0, 0);
     lv_obj_set_style_pad_all(s_help, UiSx(16), 0);
     lv_obj_set_style_pad_row(s_help, UiSy(12), 0);
     lv_obj_set_style_bg_color(s_help, UiColorBackground(), 0);
@@ -481,7 +481,7 @@ static void Help(lv_event_t *event) {
     lv_obj_set_style_min_height(close, 0, 0);
     lv_obj_set_size(close, kSettingsRoundButtonSize, kSettingsRoundButtonSize);
     lv_obj_set_style_pad_all(close, 0, 0);
-    lv_obj_set_style_radius(close, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(close, 0, 0);
     lv_obj_set_ext_click_area(close, UiSx(6));
     auto *body = Container(s_help);
     lv_obj_set_height(body, 0);

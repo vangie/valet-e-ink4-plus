@@ -789,7 +789,7 @@ std::string PanelSubtitle() {
     return who.empty() ? where : where + " · " + who;
 }
 const char* PanelTitle(bool live, bool listening) {
-    if (listening) return ValetText("在听 · 松开发送", "Listening");
+    if (listening) return ValetText("在听", "Listening");
     if (live) return ValetText("聊这一页", "Talking about it");
     const auto quote = valet::CurrentReadingQuote();
     // 从正文选字进来：标题写功能（和选字卡片上的「问 AI」一样），问的是哪几个字写在副标题里
@@ -919,15 +919,24 @@ void AssistantScreen::PanelTrimAbove(lv_coord_t from) {
     lv_obj_set_pos(s_panel.mask, 0, -h);
     lv_obj_set_size(s_panel.mask, LV_HOR_RES, h);
 }
-// 悬窗没有状态栏放录音波形：在听时标题换成「在听 · 松开发送」
+// 悬窗在听时：标题换成「在听」，隐藏副标题并把白色波形放到标题右侧
 void Assistant_PanelListening(bool listening) {
     auto* title = Assistant_State().chrome.panel_title;
     if (!title || !lv_obj_is_valid(title)) return;
     lv_label_set_text(title, PanelTitle(ChatCloudIsCustom() && ValetProtocol::Live(), listening));
+    lv_obj_update_layout(title);
     if (s_panel.sub && lv_obj_is_valid(s_panel.sub)) {
-        lv_obj_update_layout(title);
-        lv_obj_align(s_panel.sub, LV_ALIGN_LEFT_MID, kValetSide + lv_obj_get_width(title) + 24, 2);
-        lv_obj_set_width(s_panel.sub, LV_HOR_RES - kValetSide - 236 - lv_obj_get_width(title) - 24);
+        if (listening) {
+            lv_obj_add_flag(s_panel.sub, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_remove_flag(s_panel.sub, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_align(s_panel.sub, LV_ALIGN_LEFT_MID, kValetSide + lv_obj_get_width(title) + 24, 2);
+            lv_obj_set_width(s_panel.sub, LV_HOR_RES - kValetSide - 236 - lv_obj_get_width(title) - 24);
+        }
+    }
+    auto* wave = Assistant_State().ptt.ptt_wave;
+    if (listening && wave && lv_obj_is_valid(wave)) {
+        lv_obj_align(wave, LV_ALIGN_LEFT_MID, kValetSide + lv_obj_get_width(title) + 20, 0);
     }
 }
 
@@ -1311,10 +1320,17 @@ lv_obj_t* BuildAssistant(lv_obj_t* host, lv_coord_t top) {
         if (Assistant_State().ptt.ptt_wave_max_h < kPttWaveMinBarH) {
             Assistant_State().ptt.ptt_wave_max_h = kPttWaveMinBarH;
         }
-        ptt_wave = Assistant_CreatePttWaveHost(scr, Assistant_State().ptt.ptt_wave_max_h);
+        ptt_wave = Assistant_CreatePttWaveHost(scr, Assistant_State().ptt.ptt_wave_max_h, UiColorForeground());
         lv_obj_align(ptt_wave, LV_ALIGN_TOP_MID, 0, (status.height - Assistant_State().ptt.ptt_wave_max_h) / 2);
         lv_obj_add_flag(ptt_wave, LV_OBJ_FLAG_HIDDEN);
-    }   // 悬窗没有状态栏：在听时改标题（见 Assistant_ApplyPttWave）
+    } else if (s_panel.head_bar && lv_obj_is_valid(s_panel.head_bar)) {
+        Assistant_State().ptt.ptt_wave_max_h = kPanelBarH / 2;
+        if (Assistant_State().ptt.ptt_wave_max_h < kPttWaveMinBarH) {
+            Assistant_State().ptt.ptt_wave_max_h = kPttWaveMinBarH;
+        }
+        ptt_wave = Assistant_CreatePttWaveHost(s_panel.head_bar, Assistant_State().ptt.ptt_wave_max_h, UiColorBackground());
+        lv_obj_add_flag(ptt_wave, LV_OBJ_FLAG_HIDDEN);
+    }
 
     // 正文透明层只翻页，覆盖欢迎页但不覆盖顶栏或底栏。
     auto* page_hit = lv_obj_create(scr);
@@ -1335,8 +1351,8 @@ lv_obj_t* BuildAssistant(lv_obj_t* host, lv_coord_t top) {
     lv_obj_set_size(bar, bar_w, kValetBarH);
     lv_obj_align(bar, LV_ALIGN_BOTTOM_MID, 0, -24);
     lv_obj_set_style_pad_all(bar, 0, 0);
-    lv_obj_set_style_radius(bar, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_clip_corner(bar, true, 0);
+    lv_obj_set_style_radius(bar, 0, 0);
+    lv_obj_set_style_clip_corner(bar, false, 0);
     lv_obj_set_style_bg_color(bar, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(bar, 3, 0);
@@ -1403,13 +1419,26 @@ lv_obj_t* BuildAssistant(lv_obj_t* host, lv_coord_t top) {
             if (i == 0) s_mute_label = label;
             lv_obj_add_event_cb(cell, on_click, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
         }
-        // 两格之间一条短竖线
+        // 两格之间一条斜切分割线
         auto* divider = lv_obj_create(bar);
         lv_obj_remove_style_all(divider);
-        lv_obj_set_size(divider, 2, inner_h / 2);
-        lv_obj_set_pos(divider, half - 1, inner_h / 4);
-        lv_obj_set_style_bg_color(divider, UiColorForeground(), 0);
-        lv_obj_set_style_bg_opa(divider, LV_OPA_COVER, 0);
+        const lv_coord_t slant_w = inner_h * 3 / 8 + 4;
+        lv_obj_set_size(divider, slant_w, inner_h);
+        lv_obj_set_pos(divider, half - slant_w / 2, 0);
+        lv_obj_clear_flag(divider, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(divider, [](lv_event_t* e) {
+            lv_area_t a;
+            lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
+            const int cx = (a.x1 + a.x2) / 2;
+            const int half_dx = (a.y2 - a.y1 + 1) * 3 / 16;
+            lv_draw_line_dsc_t line;
+            lv_draw_line_dsc_init(&line);
+            line.color = UiColorForeground();
+            line.width = 3;
+            line.p1 = {static_cast<lv_value_precise_t>(cx + half_dx), static_cast<lv_value_precise_t>(a.y1)};
+            line.p2 = {static_cast<lv_value_precise_t>(cx - half_dx), static_cast<lv_value_precise_t>(a.y2)};
+            lv_draw_line(lv_event_get_layer(e), &line);
+        }, LV_EVENT_DRAW_MAIN, nullptr);
         // 右边黑色斜切「挂断」，画法与提问页「通话」相同
         auto* end = lv_obj_create(bar);
         lv_obj_remove_style_all(end);
@@ -1497,6 +1526,28 @@ lv_obj_t* BuildAssistant(lv_obj_t* host, lv_coord_t top) {
         }, LV_EVENT_DRAW_MAIN, nullptr);
         HapticAttachClick(camera);
         lv_obj_add_event_cb(camera, [](lv_event_t*) { AssistantBootPhoto_OnDoubleClick(); }, LV_EVENT_CLICKED, nullptr);
+        if (camera_available) {
+            const lv_coord_t inner_h = kValetBarH - 6;
+            const lv_coord_t slant_w = inner_h * 3 / 8 + 4;
+            auto* cam_cut = lv_obj_create(bar);
+            lv_obj_remove_style_all(cam_cut);
+            lv_obj_set_size(cam_cut, slant_w, inner_h);
+            lv_obj_set_pos(cam_cut, camera_w - slant_w / 2, 0);
+            lv_obj_clear_flag(cam_cut, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_add_event_cb(cam_cut, [](lv_event_t* e) {
+                lv_area_t a;
+                lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
+                const int cx = (a.x1 + a.x2) / 2;
+                const int half_dx = (a.y2 - a.y1 + 1) * 3 / 16;
+                lv_draw_line_dsc_t line;
+                lv_draw_line_dsc_init(&line);
+                line.color = UiColorForeground();
+                line.width = 3;
+                line.p1 = {static_cast<lv_value_precise_t>(cx + half_dx), static_cast<lv_value_precise_t>(a.y1)};
+                line.p2 = {static_cast<lv_value_precise_t>(cx - half_dx), static_cast<lv_value_precise_t>(a.y2)};
+                lv_draw_line(lv_event_get_layer(e), &line);
+            }, LV_EVENT_DRAW_MAIN, nullptr);
+        }
     }
     // Right end of the pill: "send" while a photo is pending, otherwise the way into a call.
     auto* action = lv_obj_create(bar);
