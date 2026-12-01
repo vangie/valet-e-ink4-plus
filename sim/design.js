@@ -81,6 +81,7 @@ const V2_ICONS = {
   buddy: '<path d="M4 4.5h16v11.5h-9l-4.5 4v-4H4z"/><path d="M8.5 10.3h.01M12 10.3h.01M15.5 10.3h.01"/>',
   store: '<path d="M5 8.5h14l-1 12H6zM9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
   tasks: '<path d="M3.2 6.2l1.8 1.8 2.8-3.4M10 6.4h11M3.8 12.4h3M10 12.4h11M3.8 18.4h3M10 18.4h11"/>',
+  refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4.5H15"/>',
   tune: '<path d="M3 6h9.6M17.4 6H21M3 12h2.6M10.4 12H21M3 18h7.6M15.4 18H21"/><circle cx="15" cy="6" r="2.2"/><circle cx="8" cy="12" r="2.2"/><circle cx="13" cy="18" r="2.2"/>',
   sentence: '<path d="M4 6h16M4 12h16M4 18h9"/><path d="M17 16v4h3"/>',
   quest: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17.2h.01"/>',
@@ -1369,7 +1370,7 @@ function v2Tasks() {
       ${item.done ? "" : `<button class="v-block" data-task-do="done">${L("完成", "Done")}</button>`}
       <div class="v-two"><button class="v-line" data-task-do="del">${L("删掉", "Delete")}</button><button class="v-line" data-task-cancel>${L("算了", "Cancel")}</button></div>
     </div></div>` : "";
-  return `${bar()}<main class="v-page" style="position:relative">${v2Head(names().tasks, L(`${open} 条没做`, `${open} open`))}
+  return `${bar()}<main class="v-page" style="position:relative">${v2Head(names().tasks, L(`${open} 条没做`, `${open} open`), `<button class="v-ltag-btn" data-trefresh>${ic("refresh")}${L("刷新", "Refresh")}</button>`)}
     ${v2Pick([["todo", L("待办", "To do")], ["done", L(`做完了 ${fin}`, `Done ${fin}`)]], state.taskTab, "data-ttab")}
     <div class="v-pane">${rows}</div>${v2Foot("1 / 1")}${sheet}</main>`;
 }
@@ -1410,7 +1411,7 @@ function v2Transfer() {
     ["ap", "hotspot", L("设备开热点", "Device hotspot"), L("没有路由器时，手机直连本机", "No router: connect your phone directly")],
     ["usb", "device", L("当 U 盘用", "USB disk"), state.usb ? L("已接上电脑", "Connected") : L("数据线接电脑，直接拷文件", "Copy files over a cable")],
   ].map(([id, icon, name, note]) => `<button class="v-row" data-xfer="${id}">${ic(icon)}<span><b>${name}</b><em>${note}</em></span>${ic("go", "chev")}</button>`).join("");
-  return `${bar()}<main class="v-page">${v2Head(names().transfer, "", `<button class="v-ltag-btn" data-crefresh>${L("刷新", "Refresh")}</button>`)}
+  return `${bar()}<main class="v-page">${v2Head(names().transfer, "", `<button class="v-ltag-btn" data-crefresh>${ic("refresh")}${L("刷新", "Refresh")}</button>`)}
     <div class="v-pane">
       <p class="v-sec">${L("手机推来的", "From your phone")}<em>${PUSH.length}</em></p>
       <nav class="v-rows">${inbox}</nav>
@@ -1585,6 +1586,7 @@ panel.addEventListener("click", (e) => {
   if (hit("[data-back]")) return back();
   if ((el = hit("[data-xfer]"))) { state.xferView = el.dataset.xfer; return render(); }
   if ((el = hit("[data-store-tab]"))) { state.storeTab = el.dataset.storeTab; return render(); }
+  if (hit("[data-trefresh]")) { toast(L("已刷新", "Refreshed")); return; }
   if (hit("[data-crefresh]")) { toast(L("没有新东西", "Nothing new")); return; }
   if (hit("[data-task-cancel]") && !hit("[data-task-do]") && (!hit(".v-sheet") || hit("button[data-task-cancel]"))) { state.taskOpen = -1; return render(); }
   if ((el = hit("[data-setting]"))) return openSetting(el.dataset.setting);

@@ -33,6 +33,7 @@
 #include "ui/apps/standby/standby_classic.h"
 #include "ui/apps/standby/standby_screen.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
+#include "business/checklist/checklist_cache.h"
 
 #include <cJSON.h>
 #include <algorithm>
@@ -501,6 +502,21 @@ void ValetDevLinkHandle(const char* json) {
         Int(root, "stall", &stall, 0); Int(root, "amp", &amp, 0);
         ValetAudioProbe(stall, amp);
 #endif
+    } else if (!strcmp(cmd, "todos")) {
+        // 仅测试版：往每日清单缓存里放几条示例（没做 + 做完），看列表和弹层的样子；n=0 清空
+        int n = 0;
+        Int(root, "n", &n, 6);
+        static const char* const kTitles[] = {"买宣纸", "把扩展字库拷到 SD", "给老王回电话，问周六几点到", "读完《三国演义》第十回",
+                                             "下午三点开会", "换书架上的壁纸", "整理书斋的新书", "交水电费"};
+        std::vector<checklist_cache_item_t> items(std::min<int>(std::max(n, 0), 8));
+        for (size_t i = 0; i < items.size(); ++i) {
+            auto& it = items[i];
+            snprintf(it.id, sizeof(it.id), "dev-%u", unsigned(i));
+            strlcpy(it.title, kTitles[i], sizeof(it.title));
+            strlcpy(it.status, i >= 5 ? "done" : "pending", sizeof(it.status));
+            if (i == 4) { strlcpy(it.plan_date, "2026-12-01", sizeof(it.plan_date)); strlcpy(it.plan_time, "15:00", sizeof(it.plan_time)); }
+        }
+        if (!checklist_cache_replace(items.data(), items.size())) error = "NO_MEMORY";
     } else if (!strcmp(cmd, "droplink")) {
         // 仅测试版：关掉当前和助理的连接（发关闭帧，网关回关闭），看通话能不能自己接回来。
         ValetProtocol::DropLinkForTest();

@@ -21,7 +21,8 @@ TITLE_CHARS = ("提问通话接着读阅" "想什么？这一页"
                "还没连上你的助手"   # 提问页：选了「自建」但没连助理
                "全部应用我书架"     # 全部应用页、书架页的标题（My bookshelf / All apps）
                "设置手网络显示与库声音蓝牙备代理定添加来源"  # 设置各页的标题（统一页头 40 px）
-               "AskCalRedWhtsonyurmi?bgp' NcMf")
+               "每日清单壁纸传输商店"  # 每日清单、壁纸、传输、应用商店的页头
+               "AskCalRedWhtsonyurmi?bgp' NcMfwkd")
 
 
 def font_source(name, weight, size, chars, bpp=2):

@@ -316,6 +316,7 @@ def main():
     p = sub.add_parser("voiceprobe", help="play <url>/play.raw, record, upload mic/ref to <url>/upload"); p.add_argument("url")
     p = sub.add_parser("audioprobe", help="measure speaker-to-mic delay (home screen, idle)"); p.add_argument("--stall", type=int, default=0); p.add_argument("--amp", type=int, default=0)
     sub.add_parser("droplink", help="close the link to the assistant (test call reconnection)")
+    p = sub.add_parser("todos", help="fill the to-do cache with N sample items (0 = empty)"); p.add_argument("n", type=int, nargs="?", default=6)
     p = sub.add_parser("booktool", help='run a book tool on the open book: booktool \'{"op":"search","query":"宋万"}\''); p.add_argument("request")
     p = sub.add_parser("wifi", help="save a Wi-Fi network as preferred and reconnect"); p.add_argument("ssid"); p.add_argument("password")
     p = sub.add_parser("wifitx", help="Wi-Fi max tx power in 0.25 dBm (48 = 12 dBm, 80 = 20 dBm)"); p.add_argument("q", type=int)
@@ -403,6 +404,8 @@ def main():
         dev({"cmd": "audioprobe", "stall": args.stall, "amp": args.amp})
     elif args.command == "droplink":
         dev({"cmd": "droplink"})
+    elif args.command == "todos":
+        dev({"cmd": "todos", "n": args.n})
     elif args.command == "booktool":
         dev({"cmd": "booktool", "request": json.loads(args.request)})
     elif args.command == "wifi":
