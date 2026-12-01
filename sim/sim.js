@@ -46,7 +46,7 @@ function render() {
   if (state.toast && !state.off && !state.booting) html += `<div class="toast">${esc(state.toast)}</div>`;
   panel.classList.toggle("v2", isV2());
   panel.innerHTML = html;
-  // 原始设计：设置里换了系统字体，整个界面跟着换（正文用阅读字体，不受影响）。
+  // 官方设计：设置里换了系统字体，整个界面跟着换（正文用阅读字体，不受影响）。
   panel.style.fontFamily = !isV2() && state.systemFont ? systemFontFamily() : "";
   if (!isV2()) classicAfterRender();
   if (isV2() && state.float) v2SnapFloatSoon();
@@ -67,9 +67,9 @@ const ABOUT = {
     "设置按要做的事分六项，每一项直接写着现在的值。前光和音量在最上面。",
     "第 2 页的「蟠」当作机内字库没有的字（假数据），画成方框，页脚会提示。设置 → 阅读与字库里装上扩展字库就能显示。",
   ]],
-  classic: [`原始设计 · 官方 ${UPSTREAM.prototypeVersion} 原型`, "照公开源码 2.0.85（f9c15614）画。保留自建扩展。", [
+  classic: [`官方设计 · ${UPSTREAM.prototypeVersion} 原型`, "照公开源码 2.0.85（f9c15614）画，只有官方有的东西。自建、通话这些扩展在新设计里。", [
     "首页是斜切时钟和六格应用，灰键翻到第二屏。",
-    "百问按住说话，回答分页。云服务选「自建」时，页底可以切到通话。",
+    "百问按住说话，回答分页。设置 → 对话里云服务只显示当前那一家，不能换。",
     "正文里短按 AI 唤醒键出阅读卡片，长按才进百问。卡片底部四个页签：目录、字体、书签、设置；设置里文字排版有对齐方式和页内插图，底栏信息可以上下分栏。",
     "设置首页分四组：连接、显示、使用偏好、系统。按键与手势里可以给七个键的短按、长按换功能；改过的键在这里真的按新功能走。",
     "书架顶上的搜索框搜全部书，弹出官方的拼音键盘。页头「输入法」可以单独看键盘的每个状态。",
@@ -81,7 +81,7 @@ function renderAbout() {
   document.querySelector("#upstream-status").textContent = `公开源码 ${UPSTREAM.sourceVersion} · 官方固件 ${UPSTREAM.releaseVersion} · 原型 ${UPSTREAM.prototypeVersion}（界面已按源码复核，底层硬件行为仍需实机验证）`;
   const [title, lede, points] = ABOUT[state.design];
   aboutEl.innerHTML = `<h2>${title}</h2><p class="lede">${lede}</p><ul class="points">${points.map((p) => `<li>${p}</li>`).join("")}</ul>`;
-  jumpEl.innerHTML = JUMPS.filter(([id]) => id !== "setup" || isV2()).map(([id, name]) => `<button data-jump="${id}">${id === "ask" && !isV2() ? "百问" : name}</button>`).join("");
+  jumpEl.innerHTML = JUMPS.filter(([id]) => (id !== "setup" && id !== "call") || isV2()).map(([id, name]) => `<button data-jump="${id}">${id === "ask" && !isV2() ? "百问" : name}</button>`).join("");
   document.querySelectorAll("[data-design]").forEach((b) => {
     const on = b.dataset.design === state.design;
     b.classList.toggle("on", on);
@@ -100,7 +100,7 @@ function setDesign(design) {
   state.settingsScreen = "list";
   v2.direct = null;
   if (state.screen === "ai") enterAi(state.aiBack);
-  log(`切到${isV2() ? "新设计" : "原始设计"}。读到第 ${state.page + 1} 页和各项设置都没动。`);
+  log(`切到${isV2() ? "新设计" : "官方设计"}。读到第 ${state.page + 1} 页和各项设置都没动。`);
   renderAbout();
   flash();
   render();
@@ -129,8 +129,7 @@ function jumpTo(id) {
   if (id === "ask") return go("ai");
   if (id === "call") {
     if (isV2()) return v2GoLive();
-    go("ai");
-    return switchMode("live");
+    return go("ai"); // 官方设计没有通话
   }
   if (id === "settings") go("settings");
   // 配置页：设备停在「添加助理」，在 Wi-Fi 上就走同一个 Wi-Fi，否则开临时热点；浏览器小窗直接打开
@@ -204,7 +203,7 @@ renderAbout();
 render();
 
 // 物理键：按下开始计时，到点算长按；没到点松手算短按。
-// 原始设计里改过绑定的键走 upstream.js 的 bindingDispatch（按键自定义），没改的照旧。
+// 官方设计里改过绑定的键走 upstream.js 的 bindingDispatch（按键自定义），没改的照旧。
 const bound = (name, long, fallback) => () => (bindingCustom(name, long) ? bindingDispatch(name, long) : fallback());
 const boundUp = (name, fallback) => () => {
   if (bindingCustom(name, true) && state.listening) aiUp();

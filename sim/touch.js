@@ -413,5 +413,5 @@ document.addEventListener("keyup", (e) => {
   if (name) release(name);
 });
 
-log("假壳子就绪。页头可以在原始设计和新设计之间切。");
+log("假壳子就绪。页头可以在官方设计和新设计之间切。");
 render();

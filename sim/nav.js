@@ -23,18 +23,17 @@ function enterAi(from) {
     state.fromPage = null;
     state.sessionType = "standalone";
   }
+  // 官方设计：只有按住说话的问答，没有通话（新设计里开着的通话这里挂掉）
+  if (state.live) stopSession();
   state.answered = false;
   state.answerPage = 0;
   state.liveMuted = false;
-  const name = PROVIDERS[state.provider];
-  const live = state.provider === "agent" && state.mode === "live";
-  const what = live ? "通话" : "问答";
+  const name = PROVIDERS[officialProvider()];
   if (state.sessionType === "book") {
-    log(`离开第 ${state.page + 1} 页进入百问（${name} · ${what}）。${state.provider === "agent" ? "这一页一起带上。" : "官方这条不带书。"}`);
+    log(`离开第 ${state.page + 1} 页进入百问（${name}）。官方这条不带书。`);
   } else {
-    log(`从${names()[from]}进入百问（${name} · ${what}）。独立会话。`);
+    log(`从${names()[from]}进入百问（${name}）。独立会话。`);
   }
-  if (live) startLive();
 }
 
 // deeper = 往更深一层走（新设计里从设置进配网、翻页器，回来还在原来那一项）
@@ -54,7 +53,7 @@ function leave(from, deeper = false) {
     state.settingsScreen = "list";
     v2.direct = null;
   }
-  // 原始设计：退出设置再进来是分组首页；往更深一层（按键编辑、翻页器管理）回来还在原来那一项。
+  // 官方设计：退出设置再进来是分组首页；往更深一层（按键编辑、翻页器管理）回来还在原来那一项。
   if (from === "settings" && !deeper && !isV2()) { state.settingsTab = "home"; state.fontPreview = null; state.uScroll = 0; state.uHomeScroll = 0; }
   if (from === "keyedit") state.uDialog = "";
   if (from === "shelf" && typeof closeShelfSearch === "function") closeShelfSearch(false, true);

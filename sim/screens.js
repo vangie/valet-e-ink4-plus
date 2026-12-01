@@ -1,5 +1,5 @@
 // 每个界面一个函数，返回面板里的 HTML。真屏 684×1216，这里缩到 246×438。
-// 文案和结构对齐官方固件 2.0.85（f9c15614），视觉按原始设计的风格画。
+// 文案和结构对齐官方固件 2.0.85（f9c15614），视觉按官方设计的风格画。
 function names() {
   return {
     home: t("home"), detail: t("detail"), reader: t("reader"), ai: t("ai"),
@@ -51,7 +51,7 @@ function tilePoints(row, side) {
   return `${top + 7},${y0} 234,${y0} 234,${y1} ${bottom + 7},${y1}`;
 }
 
-// 首页：AI 区域拆成「问答」和「通话」两块，分开进
+// 首页：斜切时钟和六格应用（官方 2.0.85）
 function home() {
   if (state.theme === "pixel") return pixelHome();
   if (state.theme !== "slash") return classicHome();
@@ -158,7 +158,7 @@ const BOOKS = [
   { title: "西游记", author: "吴承恩", format: "TXT", size: "1.2 MB", seconds: "18m", hasText: false },
 ];
 
-// ── 书架（原始设计，官方 2.0.85）──────────────────────────────────────────
+// ── 书架（官方设计，官方 2.0.85）──────────────────────────────────────────
 // book_bookshelf.cc：标题「我的书架」+ 封面/列表；下面一条搜索框「搜索全部书籍」，点一下底部弹出拼音键盘
 // （screen_pinyin_input.cc，键盘在 ime.js）。搜的是整个书库的文件名，子目录里的也算。
 // 键盘开着时，搜索框以外的地方是透明遮罩：点一下收起、不搜；勾选才搜。上页键 / Home 键也是收起不搜。
@@ -256,7 +256,7 @@ function book() {
   </div>`;
 }
 
-// ── 正文和阅读卡片（原始设计，官方 2.0.85）────────────────────────────────
+// ── 正文和阅读卡片（官方设计，官方 2.0.85）────────────────────────────────
 // book_settings_sheet.cc：卡片顶上是标题（设置的子页有返回箭头，设置首页和字体页右边「恢复默认」），
 // 底部四个页签：目录、字体、书签、设置。设置首页是 3×3 的卡片，每张写着现在的值，点进去才是那一项。
 function sheetTabs() { return [L("目录", "Contents"), L("字体", "Font"), L("书签", "Bookmarks"), L("设置", "Settings")]; }
@@ -266,7 +266,7 @@ function pick(items, current, attr) {
     `<button class="choice${current === id ? " on" : ""}" ${attr}="${id}">${name}</button>`).join("")}</div>`;
 }
 
-// 阅读设置里官方 2.0.85 才有、新设计暂时用不到的值，只在原始设计里用。
+// 阅读设置里官方 2.0.85 才有、新设计暂时用不到的值，只在官方设计里用。
 Object.assign(state, {
   readerSettingsPage: "home",
   rs: { orient: "portrait", bg: 0, aa: false, aaStrength: 1, underline: 0, underlineOffset: 0, autoTurn: false, autoTurnSec: 10,

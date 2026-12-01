@@ -62,7 +62,7 @@ function toggleMute() {
 }
 
 function switchMode(mode) {
-  if (state.provider !== "agent") return;
+  if (state.provider !== "agent" || !isV2()) return; // 通话只在新设计里
   const toLive = mode === "live";
   if (toLive === state.live) return;
   if (isV2() && toLive) nowTalk().p = state.answerPage;

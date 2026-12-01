@@ -31,7 +31,7 @@ const liveNoBook = ["没带书。你想聊三国里的哪一段？", "可以先�
 const PROVIDERS = { baiwen: "百问", xiaozhi: "小智", yunxin: "网易", agent: "自建" };
 
 const state = {
-  design: "v2", // "v2" 新设计（随行）| "classic" 原始设计（官方 2.0.85）
+  design: "v2", // "v2" 新设计（随行）| "classic" 官方设计（官方 2.0.85）
   screen: "home",
   vcomRead: false,
   vcom: 1200,
@@ -43,11 +43,11 @@ const state = {
   sheet: false,
   float: false,         // 新设计：正文页下方的问答悬窗开着
   floatExpanded: false, // 从悬窗展开到完整助手页，返回时回到悬窗
-  sheetTab: "home",   // 新设计的工具面板：home | toc | marks | type。原始设计仍用数字页签，点页签时写回数字。
+  sheetTab: "home",   // 新设计的工具面板：home | toc | marks | type。官方设计仍用数字页签，点页签时写回数字。
   homePage: 0,
   // 设置页：list = 分类列表，其他值 = 具体分类 ID
   settingsScreen: "list",
-  settingsTab: "home", // 原始设计：home = 分组首页，其他值 = 那一项
+  settingsTab: "home", // 官方设计：home = 分组首页，其他值 = 那一项
   settingsPage: 0,
   todos: [
     { text: "买宣纸", done: false },
@@ -194,7 +194,7 @@ const state = {
   inlineImages: true,    // 文字排版 → 页内插图，关闭后居中显示「[插图]」
   footerMask: 3,         // 底栏信息：bit0 章节名、bit1 进度、bit2 电量、bit3 时间（BOARD_READER_FOOTER_MASK_DEFAULT）
   footerLayout: "bottom", // 信息布局：bottom 全部底部 | split 上下分栏
-  imeDict: true,         // SD 卡 fonts_ime/zh-CN/pinyin-dictionary.bin 在不在（原始设计的拼音候选全靠它）
+  imeDict: true,         // SD 卡 fonts_ime/zh-CN/pinyin-dictionary.bin 在不在（官方设计的拼音候选全靠它）
 };
 
 const panel = document.querySelector("#panel");

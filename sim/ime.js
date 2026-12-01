@@ -1,4 +1,4 @@
-// 输入法：官方 2.0.85 的拼音键盘（原始设计）和 Valet 固件的键盘（新设计），外加一个可以单独打开的查看器。
+// 输入法：官方 2.0.85 的拼音键盘（官方设计）和 Valet 固件的键盘（新设计），外加一个可以单独打开的查看器。
 //
 // 官方（ui/common/widgets/screen_keyboard.cc + ime/zh_CN/screen_pinyin_input.cc + infra/ime/zh_CN/*）：
 // - 字母直接打进输入框，末尾那段字母就是「组合串」；没有单独的拼音栏。
@@ -575,7 +575,7 @@ const ImeViewer = {
     const barHtml = `<div class="bar"><i class="sig"><b></b><b></b><b></b><b></b></i><span class="c">10:48</span><span class="right"><span class="pct">${state.battery}%</span><i class="batt" data-fill="3"></i></span></div>`;
     const head = up ? `<div class="shelf-head ime-head"><b>${e.plain ? "Metalio-Home" : L("我的书架", "My bookshelf")}</b></div>` : `<div class="ime-vhead">${e.plain ? "Metalio-Home" : "搜书"}</div>`;
     const kb = up ? imeUpstreamHtml(e, "view-up") : imeValetHtml(e, "view-valet");
-    return `<div class="ime-screen-wrap"><p class="ime-label">${up ? "原始设计 · 官方 2.0.85" : "新设计 · Valet 固件"}</p>
+    return `<div class="ime-screen-wrap"><p class="ime-label">${up ? "官方设计 · 2.0.85" : "新设计 · Valet 固件"}</p>
       <div class="ime-shell"><div class="panel ime-screen${up ? "" : " is-valet"}">${barHtml}${head}${field}${kb}</div></div><p class="ime-now">${esc(e.describe())}</p></div>`;
   },
   draw() {

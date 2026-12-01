@@ -1,6 +1,5 @@
 // 百问页和设置页。
 function stateWord() {
-  if (state.provider === "agent" && state.live) return `通话 · ${state.liveMuted ? "静音" : state.speaking ? "说" : "听"}`;
   if (state.listening) return "聆听中...";
   if (state.speaking) return "回答中...";
   return "待命";
@@ -8,9 +7,6 @@ function stateWord() {
 
 function chip() {
   if (state.fromPage === null) return "";
-  if (state.provider === "agent") {
-    return `<div class="chip">带上第 ${state.fromPage + 1} 页：${esc(pages[state.fromPage][0].slice(0, 14))}…</div>`;
-  }
   return `<div class="chip dim">官方百问拿不到正在读的这一页</div>`;
 }
 
@@ -22,9 +18,9 @@ const FEATURES = [
 ];
 
 function welcome() {
-  const name = state.provider === "agent" ? "自建" : PROVIDERS[state.provider] + "AI";
+  const name = PROVIDERS[officialProvider()] + "AI";
   const rows = FEATURES
-    .filter((_, i) => state.provider === "baiwen" || state.provider === "agent" || i > 0)
+    .filter((_, i) => officialProvider() === "baiwen" || i > 0)
     .map(([title, detail]) => `<div class="feat"><i></i><span><b>${title}</b><em>${detail}</em></span></div>`).join("");
   return `<div class="welcome">
     <h2>${name}</h2>
@@ -45,40 +41,23 @@ function askBody() {
   return welcome();
 }
 
-function liveBody() {
-  const fallback = state.liveMuted ? "麦克风关着。点「取消静音」再说。" : "正在听，直接说。";
-  const on = state.speaking || (state.listening && !state.liveMuted);
-  return `<div class="live"><div class="wave${on ? " on" : ""}">${"<i></i>".repeat(9)}</div>
-    <p class="caption">${esc(state.caption || fallback)}</p>
-    <p class="note">字幕整页换，不滚动。AI 在说时短按 AI 唤醒打断。</p></div>`;
-}
-
 function pageCount() {
-  return state.answered && !state.live ? `${state.answerPage + 1} / ${answerFor().length}` : "";
+  return state.answered ? `${state.answerPage + 1} / ${answerFor().length}` : "";
 }
 
 function aiFoot() {
-  const pages = state.answered && !state.live ? `<div class="pager">${pageCount()}</div>` : "";
+  const pages = state.answered ? `<div class="pager">${pageCount()}</div>` : "";
   const viewer = state.photoOpen ? `<div class="mask"><div class="dialog"><div class="shot big"></div><button data-photo-close>${t("close")}</button></div></div>` : "";
-  if (state.provider !== "agent" || !state.live) {
-    const right = state.photo
-      ? `<button class="send" data-photo-send>${state.lang === "en" ? "Send" : "发送"}</button>`
-      : `<i class="paw"></i>`;
-    const thumb = state.photo ? `<button class="thumb" data-photo-open>▣<i data-photo-del>×</i></button>` : "";
-    const cam = state.provider === "baiwen" || state.provider === "agent" ? `<button class="cam" data-photo title="拍照"></button>` : `<i></i>`;
-    return `${viewer}${thumb}${pages}<div class="holdbar">${cam}<span data-hold>${t("holdTalk")}</span>${right}</div>`;
-  }
-  const right = state.live
-    ? `<button data-mute>${state.liveMuted ? "取消静音" : "静音"}</button>`
-    : `<span>${pageCount()}</span>`;
-  return `${pages}<div class="foot"><span class="seg">
-      <button data-mode="ask" class="${state.live ? "" : "on"}">问答</button><button data-mode="live" class="${state.live ? "on" : ""}">通话</button>
-    </span>${right}</div>`;
+  const right = state.photo
+    ? `<button class="send" data-photo-send>${state.lang === "en" ? "Send" : "发送"}</button>`
+    : `<i class="paw"></i>`;
+  const thumb = state.photo ? `<button class="thumb" data-photo-open>▣<i data-photo-del>×</i></button>` : "";
+  const cam = officialProvider() === "baiwen" ? `<button class="cam" data-photo title="拍照"></button>` : `<i></i>`;
+  return `${viewer}${thumb}${pages}<div class="holdbar">${cam}<span data-hold>${t("holdTalk")}</span>${right}</div>`;
 }
 
 function ai() {
-  const body = state.provider === "agent" && state.live ? liveBody() : askBody();
-  return `${bar(stateWord())}<div class="ai">${chip()}<div class="ai-main">${body}</div>${aiFoot()}</div>`;
+  return `${bar(stateWord())}<div class="ai">${chip()}<div class="ai-main">${askBody()}</div>${aiFoot()}</div>`;
 }
 
 function opts(items, current, attr) {
@@ -89,7 +68,7 @@ function cur(text) {
   return `<p class="cur">${t("now")}: ${text}</p>`;
 }
 
-// ── 设置（原始设计，官方 2.0.85）──────────────────────────────────────────
+// ── 设置（官方设计，官方 2.0.85）──────────────────────────────────────────
 // 照 ui/apps/settings/settings_screen.cc：分组首页（连接 / 显示 / 使用偏好 / 系统），
 // 点一行进那一项，标题居中、左上角返回。内容超出一屏时整屏翻（SettingsScrollPage，翻 9/10 屏），
 // 滚动条只在翻动后出现一会儿（2.0.84「滚动条静止时自动隐藏」）。
@@ -244,16 +223,11 @@ function settingsPane() {
       + uSec(L("恢复默认设置", "Restore defaults"), uGroup(uRow(L("重置按键功能", "Reset key functions"), "", "data-u-keyreset")));
   }
   if (id === "talk") {
-    // 官方：语音设置（语音播报开关）+ 云服务（当前那一项）。模拟器保留「自建」扩展：云服务可以选百问或自建。
-    const mine = state.pendingProvider === "agent" ? `
-      <label class="u-field">${L("网关地址", "Gateway")}<input id="gateway" value="${esc(state.gateway)}" /></label>
-      <label class="u-field">${L("配对码", "Pair code")}<input id="pair" value="${esc(state.pair)}" /></label>
-      ${uSec(L("进百问先进入", "Open first"), uRadios([["ask", L("问答", "Ask")], ["live", L("通话", "Call")]], state.mode, "data-default"), L("改问答或通话不用重启。", "No restart needed."))}` : "";
-    const reboot = state.pendingProvider !== state.provider ? `<button class="u-btn on" data-reboot>${L("保存并重启", "Save and restart")}</button>` : "";
+    // settings_conversation_tab.cc：语音设置（语音播报开关）+ 云服务（只显示当前那一家，不能选）。
+    // 自建、网关、配对码、问答 / 通话只在新设计里。
+    const cloud = { baiwen: L("百问AI", "Baiwen AI"), xiaozhi: L("小智AI", "Xiaozhi AI"), yunxin: L("网易AI", "NetEase AI") }[officialProvider()];
     return uSec(L("语音设置", "Speech settings"), uGroup(uToggle(L("语音播报", "Voice playback"), state.tts, "data-u-tts")))
-      + uSec(L("云服务", "Cloud service"), uGroup(providerChoices().map(([pid, name]) => uRadio(pid === "agent" ? L("自建", "Self-hosted") : L(`${name}AI`, "Baiwen AI"), state.pendingProvider === pid, `data-provider="${pid}"`)).join("")),
-        state.pendingProvider === "agent" ? "" : L("切换后设备将自动重启。官方是按住说话。", "The device restarts after switching."))
-      + mine + reboot;
+      + uSec(L("云服务", "Cloud service"), uGroup(uRow(cloud)));
   }
   if (id === "power") {
     // settings_power_tab.cc：空闲 CPU 频率、空闲保网、待机自动关机（2.0.83 四档）、充电电流、浅睡待机（只显示）。
@@ -381,7 +355,7 @@ function openUTab(id) {
   render();
 }
 
-// 原始设计设置页里新加的点按。touch.js 之前注册，处理到了就不再往下传。
+// 官方设计设置页里新加的点按。touch.js 之前注册，处理到了就不再往下传。
 panel.addEventListener("click", (e) => {
   if (isV2() || state.off || state.booting || state.standby) return;
   const t = e.target;

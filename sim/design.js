@@ -1,5 +1,5 @@
-// 新设计（随行）。和原始设计共用状态、按键、各应用的数据；只换首页、助手、正文、设置的画法。
-// 原始设计的函数（home、ai、reader、settings…）不动，页头的页签切 state.design。
+// 新设计（随行）。和官方设计共用状态、按键、各应用的数据；只换首页、助手、正文、设置的画法。
+// 官方设计的函数（home、ai、reader、settings…）不动，页头的页签切 state.design。
 const v2 = { solo: blankTalk(), notes: {}, pending: null, direct: null };
 
 function blankTalk() {

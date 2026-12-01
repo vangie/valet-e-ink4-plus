@@ -6,6 +6,11 @@ const UPSTREAM = Object.freeze({
   prototypeVersion: "2.0.85",
   prototypeBasis: "source-verified",
 });
+// 官方设计里的云服务：官方固件只有官方那一家（百问 / 网易，看版本），没有自建。
+// 新设计里选了自建再切回官方设计，按百问画。
+function officialProvider() {
+  return state.provider === "agent" ? "baiwen" : state.provider;
+}
 function providerChoices() {
   return Object.entries(PROVIDERS).filter(([id]) => id === "baiwen" || id === "agent");
 }
@@ -20,7 +25,7 @@ function shakeSettings(options, field) {
       ["1", "2", "3", "4", "5"].map(level => [level, level]), String(state.shakeLevel), "data-shake-level"));
 }
 function calibrationControls() {
-  // 新设计：和别的切换一样用斜切框（选中的填黑）；原始设计照官方画
+  // 新设计：和别的切换一样用斜切框（选中的填黑）；官方设计照官方画
   if (typeof isV2 === "function" && isV2() && !state.vcomRead) {
     return v2Fld(L("黑色深度", "Black depth"), v2Seg([["light", L("浅", "Light")], ["standard", L("标准", "Standard")], ["deep", L("深", "Deep")]], state.blackDepth, "data-black-depth"),
       L("没读到屏幕的 VCOM，用黑色深度档位。", "No VCOM read from the panel; using the black depth level."));
@@ -29,7 +34,7 @@ function calibrationControls() {
   return `<section class="calibration"><h3>${L("黑色深度", "Black depth")}</h3>${opts([["light", L("浅", "Light")], ["standard", L("标准", "Standard")], ["deep", L("深", "Deep")]], state.blackDepth, "data-black-depth")}<p class="note">${L("未读取到 VCOM，使用黑色深度档位。", "VCOM unavailable; choose a black depth preset.")}</p></section>`;
 }
 
-// 设置 → 测试（原始设计）。2.0.85 settings_test_tab.cc：「测试模式」六项、「系统操作」关机和重启。
+// 设置 → 测试（官方设计）。2.0.85 settings_test_tab.cc：「测试模式」六项、「系统操作」关机和重启。
 // 网络信号挪到了 Wi-Fi → 网络设置 → 网络信息。
 const DIAGNOSTICS = [["auto", "自动测试", "Auto test"], ["touch", "触摸测试", "Touch test"], ["battery", "电池测试", "Battery test"],
   ["aging", "老化测试", "Aging test"], ["display", "显示测试", "Display test"], ["margin", "UI调节", "UI adjustment"]];

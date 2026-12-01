@@ -266,7 +266,7 @@ div.wifi, .pager-page { height: calc(100% - 26px); padding: 8px 10px; box-sizing
 .full { display: block; width: 100%; height: 100%; }
 .toast { position: absolute; left: 50%; top: 34px; transform: translateX(-50%); padding: 5px 12px; border-radius: 2px; background: #111; color: #f2f2f1; font-size: 12px; white-space: nowrap; }
 
-/* ── 原始设计 · 官方 2.0.85 设置（settings_screen.cc / settings_common.cc）──
+/* ── 官方设计 · 官方 2.0.85 设置（settings_screen.cc / settings_common.cc）──
    标题居中、左上角返回；内容整屏翻，不滚动；圆角分组，行右边是值和箭头，单选是圆圈实心点。 */
 .u-set { position: relative; height: calc(100% - 26px); display: flex; flex-direction: column; font-size: 11px; }
 .u-head { position: relative; flex: none; height: 28px; display: flex; align-items: center; justify-content: center; }
