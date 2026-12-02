@@ -14,6 +14,8 @@
 #include "business/conversation/chat_cloud.h"
 #include "business/conversation/conversation_controller.h"
 #include "business/conversation/conversation_settings.h"
+#include "business/muse/muse_ble.h"
+#include "business/muse/muse_store.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/apps/settings/settings_common.h"
 #include "ui/home/valet_page.h"
@@ -187,7 +189,21 @@ static lv_obj_t* AssistantText(lv_obj_t* parent, const char* text, const lv_font
     return label;
 }
 static const char* AssistantBackend(const valet::AssistantProfile& profile) {
-    return profile.connection.backend == custom_chat::Backend::Hermes ? "Hermes" : "OpenClaw";
+    return custom_chat::BackendLabel(profile.connection.backend);
+}
+static bool AssistantPaired(const valet::AssistantProfile& profile) {
+    return profile.connection.backend == custom_chat::Backend::Muse
+        ? valet::muse::IsPaired()
+        : !profile.device_token.empty();
+}
+static void StartMusePairClicked(lv_event_t*) {
+    TaskExecutor::Schedule([] { (void)valet::muse::OpenPairing(); }, TaskDomain::Network);
+}
+static void ConfirmMusePairClicked(lv_event_t*) {
+    (void)valet::muse::ConfirmPairing();
+}
+static void CloseMusePairClicked(lv_event_t*) {
+    TaskExecutor::Schedule([] { valet::muse::ClosePairing(); }, TaskDomain::Network);
 }
 // 「管理」：一个助理一页（同模拟器）。在用的不显示「使用这个助理」；移除先问一句。
 static bool BuildAssistantDetail(lv_obj_t* page, const valet::AssistantProfiles& profiles,
@@ -199,7 +215,7 @@ static bool BuildAssistantDetail(lv_obj_t* page, const valet::AssistantProfiles&
     }
     const auto& profile = profiles.items[i];
     const bool current = profile.id == profiles.active_id;
-    const bool paired = !profile.device_token.empty();
+    const bool paired = AssistantPaired(profile);
     if (s_remove_id == profile.id) {
         AssistantText(page, CloudText("移除助理？", "Remove assistant?"), strong);
         char line[160];
@@ -268,6 +284,33 @@ static void BuildAssistants(lv_obj_t* page) {
     const auto* strong = fontpack_lv_font_get(30, 4);
     if (!strong) strong = fontpack_lv_font_ui();
     if (s_detail >= 0 && BuildAssistantDetail(page, profiles, small, strong)) return;
+    const auto muse_state = valet::muse::GetPairState();
+    if (muse_state != valet::muse::PairState::kOff) {
+        using PS = valet::muse::PairState;
+        AssistantText(page, CloudText("Muse 蓝牙配对", "Muse BLE Pairing"), strong);
+        char hint[160];
+        if (muse_state == PS::kWaiting) {
+            std::snprintf(hint, sizeof(hint),
+                          CloudText("请在手机 Muse App 中添加设备：%s", "Add device in Muse App: %s"),
+                          valet::muse::GetPairDeviceName());
+        } else if (muse_state == PS::kConfirm) {
+            std::snprintf(hint, sizeof(hint), "%s",
+                          CloudText("手机发起了配对请求，请点击下方「确认绑定」", "Confirm pairing request from phone"));
+        } else if (muse_state == PS::kSaving) {
+            std::snprintf(hint, sizeof(hint), "%s", CloudText("正在保存 Muse 凭据…", "Saving Muse credentials…"));
+        } else if (muse_state == PS::kDone) {
+            std::snprintf(hint, sizeof(hint), "%s", CloudText("Muse 配对完成，已设为当前助理", "Muse paired and activated"));
+        } else {
+            std::snprintf(hint, sizeof(hint), "%s", CloudText("配对失败，请确认已写入 mgst_ SDK Token", "Pairing failed; check mgst_ token"));
+        }
+        AssistantText(page, hint, small);
+        if (muse_state == PS::kConfirm) {
+            SettingsValetButton(page, CloudText("确认绑定", "Confirm"), ConfirmMusePairClicked, 0, true);
+        }
+        SettingsValetButton(page, muse_state == PS::kDone ? CloudText("完成", "Done") : CloudText("关闭配对", "Close"),
+                            CloseMusePairClicked);
+        return;
+    }
     // Heading: how many, and the way to add one.
     auto* head = lv_obj_create(page);
     lv_obj_remove_style_all(head);
@@ -320,7 +363,7 @@ static void BuildAssistants(lv_obj_t* page) {
         auto* state = lv_label_create(card);
         // Capabilities are recorded by a real handshake; say so when the call was not verified.
         // 有长期凭据才算连上过；没有就是还在等批准，或配对码已经过期。
-        const bool paired = !profile.device_token.empty();
+        const bool paired = AssistantPaired(profile);
         lv_label_set_text_fmt(state, "%s · %s%s", AssistantBackend(profile),
             current ? CloudText("当前使用", "In use") : CloudText("已保存", "Saved"),
             !paired ? CloudText(" · 还没连上", " · not connected yet")
@@ -342,6 +385,9 @@ static void BuildAssistants(lv_obj_t* page) {
         lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
         lv_obj_set_style_text_font(note, small, 0);
         lv_obj_set_style_text_line_space(note, 6, 0);
+    }
+    if (valet::muse::HasSdkToken()) {
+        SettingsValetButton(page, CloudText("Muse 蓝牙配对", "Muse BLE Pairing"), StartMusePairClicked);
     }
 }
 
@@ -512,8 +558,8 @@ void SettingsConversationTab_Build(lv_obj_t* page) {
         bool ok = true;
         if (!custom) detail = CloudText("官方订阅，正在用", "Official plan, in use");
         else if (active) {
-            title = active->name + " · " + (active->connection.backend == custom_chat::Backend::Hermes ? "Hermes" : "OpenClaw");
-            ok = !active->device_token.empty();
+            title = active->name + " · " + custom_chat::BackendLabel(active->connection.backend);
+            ok = AssistantPaired(*active);
             detail = ok ? CloudText("已连接过，正在用", "Connected, in use")
                         : CloudText("还没连上。请在助理那边批准这台设备，或重新添加", "Not connected yet. Approve this device, or add it again");
         } else { detail = CloudText("还没有助理", "No assistant yet"); ok = false; }
@@ -559,7 +605,14 @@ void SettingsConversationTab_Build(lv_obj_t* page) {
         BuildAssistants(s_assistants);
         if (s_setup_poll) lv_timer_delete(s_setup_poll);   // a rebuild of the page replaces the old poll
         s_setup_poll = lv_timer_create([](lv_timer_t*) {
-            if (!s_ui.alive || !s_setup_visible || s_setup_starting) return;
+            if (!s_ui.alive) return;
+            static uint8_t last_muse = 0;
+            const uint8_t cur_muse = static_cast<uint8_t>(valet::muse::GetPairState());
+            if (cur_muse != last_muse) {
+                last_muse = cur_muse;
+                RefreshAssistantList();
+            }
+            if (!s_setup_visible || s_setup_starting) return;
             static std::string last;
             const auto setup = valet::GetSetupStatus();
             const auto key = setup.note + (setup.running ? "1" : "0") + (setup.starting ? "s" : "");

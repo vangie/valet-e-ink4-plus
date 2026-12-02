@@ -23,6 +23,7 @@
 #include "sysmgmt/power/policy/power_policy.h"
 #include "sysmgmt/system_notice.h"
 #include "valet_protocol.h"
+#include "business/muse/muse_protocol.h"
 #include "valet_reading_context.h"
 
 static constexpr const char* TAG = "ConversationProtocol";
@@ -105,7 +106,11 @@ void ConversationController::EnsureProtocolReady() {
     Settings ws(ChatCloudWebsocketNamespace());
     Settings mqtt(ChatCloudMqttNamespace());
     if (ChatCloudIsCustom()) {
-        protocol_ = std::make_unique<ValetProtocol>();
+        if (ChatCloudCustomConfig().backend == custom_chat::Backend::Muse) {
+            protocol_ = std::make_unique<MuseProtocol>();
+        } else {
+            protocol_ = std::make_unique<ValetProtocol>();
+        }
     } else if (!ChatCloudIsYunxin() && ws.GetString("url").empty() && !mqtt.GetString("endpoint").empty()) {
         protocol_ = std::make_unique<MqttProtocol>(
             [this](std::function<void()> task) { return TaskExecutor::Schedule(std::move(task)); },

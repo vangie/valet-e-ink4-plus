@@ -390,8 +390,7 @@ void BuildWho(lv_obj_t* root) {
     if (ChatCloudIsCustom()) {
         const auto profiles = valet::LoadAssistantProfiles();
         if (const auto* active = profiles.Active()) {
-            const char* backend = active->connection.backend == custom_chat::Backend::Hermes ? "Hermes" : "OpenClaw";
-            who = active->name + " · " + backend;
+            who = active->name + " · " + custom_chat::BackendLabel(active->connection.backend);
         } else { who = Text("自建 · 还没配对", "Custom · not paired"); ready = false; }
     } else {
         who = std::string(AssistantScreen::DisplayName()) + Text(" · 官方订阅", " · official plan");

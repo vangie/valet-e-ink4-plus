@@ -93,6 +93,7 @@ public:
 
     /** @brief 不用录音，直接问一句文字（官方云：和拍照提问一样走 listen/detect，文字放在 text 里）（Valet） */
     virtual bool SendTextQuestion(const std::string& text);
+    virtual bool AskText(const std::string&) { return false; }
 
     /** @brief 通知服务端按指定模式开始接收语音 */
     virtual void SendStartListening(ListeningMode mode);

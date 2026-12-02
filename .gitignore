@@ -10,6 +10,8 @@ components/*
 !components/epdiy/**
 !components/fvad/
 !components/fvad/**
+!components/passport_muse/
+!components/passport_muse/**
 managed_components/
 build/
 build-valet/

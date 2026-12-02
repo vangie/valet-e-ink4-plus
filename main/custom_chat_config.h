@@ -4,8 +4,16 @@
 #include <string>
 
 namespace custom_chat {
-enum class Backend { OpenClaw = 0, Hermes = 1 };
+enum class Backend { OpenClaw = 0, Hermes = 1, Muse = 2 };
 enum class ConfigError { None, Address, PairingCode };
+
+inline constexpr const char* BackendLabel(Backend backend) {
+    switch (backend) {
+        case Backend::Hermes: return "Hermes";
+        case Backend::Muse: return "Muse";
+        default: return "OpenClaw";
+    }
+}
 
 struct Config {
     std::string url;
@@ -14,6 +22,7 @@ struct Config {
 };
 
 inline ConfigError Validate(const Config& config) {
+    if (config.backend == Backend::Muse) return ConfigError::None;
     const auto& url = config.url;
     const size_t prefix = url.rfind("wss://", 0) == 0 ? 6 : url.rfind("ws://", 0) == 0 ? 5 : 0;
     if (prefix == 0 || url.size() > 512) return ConfigError::Address;

@@ -245,7 +245,8 @@ void RefreshAi() {
         const auto profiles = valet::LoadAssistantProfiles();
         if (const auto* active = profiles.Active()) {
             who += active->name;
-            who += active->connection.backend == custom_chat::Backend::Hermes ? " · Hermes" : " · OpenClaw";
+            who += " · ";
+            who += custom_chat::BackendLabel(active->connection.backend);
         } else {
             who = T("还没连上你的助手", "No assistant connected");
         }

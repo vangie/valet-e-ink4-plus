@@ -1051,7 +1051,7 @@ void ConversationController::TryPendingTextQuestion() {
         AudioRuntime::GetInstance().Service().ResetDecoder();
     }
     if (ChatCloudIsCustom()) {
-        static_cast<ValetProtocol*>(protocol_.get())->AskText(question);
+        protocol_->AskText(question);
     } else {
         // 官方云：文字问题走 listen/detect；选中的字跟在后面（这一页由服务器调设备上的 self.reader.get_current_page 取）。
         // 答完停下，不像唤醒词那样接着开麦听。

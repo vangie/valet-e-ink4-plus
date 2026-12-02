@@ -350,6 +350,7 @@ file(GLOB FEATURE_SERVICE_SRCS ${APP_SOURCE_GLOB_FLAGS}
     "${CMAKE_CURRENT_SOURCE_DIR}/business/cloud/*.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/business/weather/*.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/business/checklist/*.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/business/muse/*.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/business/haptics/*.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/business/network/*.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/business/transfer/*.cc"
@@ -574,11 +575,15 @@ idf_component_register(
         esp_driver_usb_serial_jtag
         bt elf_loader espressif__zlib espressif__freetype espressif__esp_new_jpeg
         esp-wifi-connect esp-ml307 fvad espressif__cjson 78__esp-opus-encoder 78__esp-opus
+        passport_muse
 )
 
 # Valet 自己的文件不用异常（合并前整个 Valet 都关着异常）：省下展开表，内存不足时照旧中止。
 # 上游代码保留异常（内存不足时的恢复靠它）。含 try/catch 或包含带 try 的头文件的 Valet 文件不在此列。
 set(VALET_NO_EXCEPTION_SOURCES
+    "business/muse/muse_store.cc"
+    "business/muse/muse_ble.cc"
+    "business/muse/muse_protocol.cc"
     "app_main.cc"
     "assistant_profiles.cc"
     "assistant_profiles_model.cc"

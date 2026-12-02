@@ -34,6 +34,9 @@
 #include "ui/apps/standby/standby_screen.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "business/checklist/checklist_cache.h"
+#include "business/muse/muse_ble.h"
+#include "business/muse/muse_protocol.h"
+#include "business/muse/muse_store.h"
 
 #include <cJSON.h>
 #include <algorithm>
@@ -303,6 +306,49 @@ void SetupUrl(uint32_t id) {
 }
 
 // 测试用：直接订一个书库（url 为空 = 清空所有订阅）。只编进测试版。
+void MuseCmd(uint32_t id, const std::string& op, const std::string& token) {
+    if (op == "token") {
+        if (!valet::muse::SaveSdkToken(token.c_str())) {
+            Reply(id, false, ",\"code\":\"BAD_TOKEN\"");
+            return;
+        }
+    } else if (op == "pair") {
+        if (!valet::muse::OpenPairing()) {
+            Reply(id, false, ",\"code\":\"PAIR_OPEN_FAILED\"");
+            return;
+        }
+    } else if (op == "confirm") {
+        if (!valet::muse::ConfirmPairing()) {
+            Reply(id, false, ",\"code\":\"NO_PROMPT\"");
+            return;
+        }
+    } else if (op == "close") {
+        valet::muse::ClosePairing();
+    } else if (op == "unpair") {
+        (void)valet::muse::ClearCredentials();
+    } else if (op == "activate") {
+        if (!valet::muse::IsPaired() || !valet::muse::ActivateProfile()) {
+            Reply(id, false, ",\"code\":\"ACTIVATE_FAILED\"");
+            return;
+        }
+    } else if (op != "status") {
+        Reply(id, false, ",\"code\":\"BAD_OP\"");
+        return;
+    }
+
+    char node[16]{};
+    valet::muse::GetNodeId(node);
+    char extra[256];
+    std::snprintf(extra, sizeof(extra),
+                  ",\"has_token\":%s,\"paired\":%s,\"node_id\":\"%s\","
+                  "\"pair_state\":%u,\"prompt\":%u,\"ble_name\":\"%s\"",
+                  valet::muse::HasSdkToken() ? "true" : "false",
+                  valet::muse::IsPaired() ? "true" : "false", node,
+                  static_cast<unsigned>(valet::muse::GetPairState()),
+                  valet::muse::GetPairPromptId(), valet::muse::GetPairDeviceName());
+    Reply(id, true, extra);
+}
+
 void LibAdd(uint32_t id, const char* url, const char* name, const char* user, const char* password) {
     // 测试用：替换整个订阅列表（不追加），每次测试都从干净状态开始
     std::vector<valet::LibrarySource> items;
@@ -430,6 +476,16 @@ void ValetDevLinkHandle(const char* json) {
                 pw = std::string(cJSON_IsString(pass) ? pass->valuestring : "")] {
                 LibAdd(id, u.c_str(), n.c_str(), usr.c_str(), pw.c_str());
             })) error = "BUSY";
+        else replied = true;
+    }
+    else if (!strcmp(cmd, "muse")) {
+        const auto* op = cJSON_GetObjectItemCaseSensitive(root, "op");
+        const auto* tok = cJSON_GetObjectItemCaseSensitive(root, "token");
+        if (!TaskExecutor::Schedule([id,
+                o = std::string(cJSON_IsString(op) ? op->valuestring : "status"),
+                t = std::string(cJSON_IsString(tok) ? tok->valuestring : "")] {
+                MuseCmd(id, o, t);
+            }, TaskDomain::Network)) error = "BUSY";
         else replied = true;
     }
     else if (!strcmp(cmd, "shot")) { Screenshot(id); replied = true; }
@@ -642,7 +698,10 @@ void ValetDevLinkHandle(const char* json) {
     } else if (!strcmp(cmd, "ask")) {
         // 仅测试版：下一次「按住说话」改发这段文字（见 ValetProtocol::SetTestQuestion）
         const auto* text = cJSON_GetObjectItemCaseSensitive(root, "text");
-        if (cJSON_IsString(text) && text->valuestring[0]) ValetProtocol::SetTestQuestion(text->valuestring); else error = "MISSING_TEXT";
+        if (cJSON_IsString(text) && text->valuestring[0]) {
+            ValetProtocol::SetTestQuestion(text->valuestring);
+            MuseProtocol::SetTestQuestion(text->valuestring);
+        } else error = "MISSING_TEXT";
     } else if (!strcmp(cmd, "micgate")) {
         extern bool g_valet_mic_gate;
         g_valet_mic_gate = !cJSON_IsFalse(cJSON_GetObjectItemCaseSensitive(root, "on"));

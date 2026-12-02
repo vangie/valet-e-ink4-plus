@@ -337,6 +337,10 @@ def main():
     p.add_argument("--name", default="", help="display name for the library")
     p.add_argument("--user", default="", help="optional basic auth username")
     p.add_argument("--pass-file", default="", help="optional file holding password / key")
+    p = sub.add_parser("muse", help="Muse setup & BLE pairing: status | token <mgst_...> | pair | confirm | close | unpair | activate")
+    p.add_argument("op", nargs="?", default="status", choices=["status", "token", "pair", "confirm", "close", "unpair", "activate"])
+    p.add_argument("value", nargs="?", default="")
+    p.add_argument("--token-file", default="", help="file holding mgst_ SDK token")
     p = sub.add_parser("flash"); p.add_argument("--image", default=str(APP))
     args = parser.parse_args()
 
@@ -354,6 +358,11 @@ def main():
         if args.name: req["name"] = args.name
         if args.user: req["user"] = args.user
         if pw: req["password"] = pw
+        print(json.dumps(dev(req), ensure_ascii=False))
+    elif args.command == "muse":
+        req = {"cmd": "muse", "op": args.op}
+        if args.op == "token":
+            req["token"] = Path(args.token_file).read_text().strip() if args.token_file else args.value
         print(json.dumps(dev(req), ensure_ascii=False))
     elif args.command == "mem":
         reply = dev({"cmd": "mem"})

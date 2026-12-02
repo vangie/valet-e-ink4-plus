@@ -765,8 +765,7 @@ std::string PanelSubtitle() {
     const auto profiles = valet::LoadAssistantProfiles();
     if (!ChatCloudIsCustom()) who = AssistantScreen::DisplayName();   // 书里提问用的是官方云
     else if (const auto* active = profiles.Active()) {
-        const char* backend = active->connection.backend == custom_chat::Backend::Hermes ? "Hermes" : "OpenClaw";
-        who = active->name + " · " + backend;
+        who = active->name + " · " + custom_chat::BackendLabel(active->connection.backend);
     }
     char page[48];
     std::snprintf(page, sizeof(page), ValetText("第 %d 页", "p.%d"), reading.page);
@@ -1171,7 +1170,7 @@ lv_obj_t* BuildAssistant(lv_obj_t* host, lv_coord_t top) {
         if (custom) {
             const auto profiles = valet::LoadAssistantProfiles();
             if (const auto* active = profiles.Active())
-                who = active->name + " · " + (active->connection.backend == custom_chat::Backend::Hermes ? "Hermes" : "OpenClaw");
+                who = active->name + " · " + custom_chat::BackendLabel(active->connection.backend);
         }
         auto* sub = lv_label_create(head);
         lv_label_set_text(sub, who.c_str());

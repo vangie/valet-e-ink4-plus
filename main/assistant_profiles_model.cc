@@ -24,7 +24,8 @@ bool ValidProfile(const AssistantProfile& p) {
     for (unsigned char c : p.id) if (!std::isalnum(c) && c != '-' && c != '_') return false;
     for (unsigned char c : p.name) if (std::iscntrl(c)) return false;
     if (p.connection.backend != custom_chat::Backend::OpenClaw &&
-        p.connection.backend != custom_chat::Backend::Hermes) return false;
+        p.connection.backend != custom_chat::Backend::Hermes &&
+        p.connection.backend != custom_chat::Backend::Muse) return false;
     if (p.device_token.size() > 127) return false;
     if (!p.device_token.empty()) {
         auto config = p.connection; config.code = "paired";
@@ -71,7 +72,10 @@ std::string EncodeProfiles(const AssistantProfiles& profiles) {
         cJSON_AddStringToObject(item, "name", p.name.c_str());
         cJSON_AddStringToObject(item, "url", p.connection.url.c_str());
         cJSON_AddStringToObject(item, "code", p.connection.code.c_str());
-        cJSON_AddStringToObject(item, "backend", p.connection.backend == custom_chat::Backend::Hermes ? "hermes" : "openclaw");
+        const char* backend_name = p.connection.backend == custom_chat::Backend::Hermes ? "hermes"
+                                 : p.connection.backend == custom_chat::Backend::Muse ? "muse"
+                                 : "openclaw";
+        cJSON_AddStringToObject(item, "backend", backend_name);
         cJSON_AddBoolToObject(item, "ask", p.ask);
         cJSON_AddBoolToObject(item, "live", p.live);
         cJSON_AddBoolToObject(item, "context", p.context);
@@ -96,10 +100,13 @@ bool DecodeProfiles(const std::string& input, AssistantProfiles& result) {
     const cJSON* item;
     cJSON_ArrayForEach(item, items) {
         const auto backend = Field(item, "backend");
-        if (backend != "openclaw" && backend != "hermes") return false;
+        if (backend != "openclaw" && backend != "hermes" && backend != "muse") return false;
         AssistantProfile p;
         p.id = Field(item, "id"); p.name = Field(item, "name");
-        p.connection = {Field(item, "url"), Field(item, "code"), backend == "hermes" ? custom_chat::Backend::Hermes : custom_chat::Backend::OpenClaw};
+        const auto kind = backend == "hermes" ? custom_chat::Backend::Hermes
+                        : backend == "muse" ? custom_chat::Backend::Muse
+                        : custom_chat::Backend::OpenClaw;
+        p.connection = {Field(item, "url"), Field(item, "code"), kind};
         p.device_token = Field(item, "device_token");
         p.ask = Flag(item, "ask"); p.live = Flag(item, "live"); p.context = Flag(item, "context");
         for (const auto& prior : parsed.items) if (prior.id == p.id) return false;

@@ -97,7 +97,7 @@ esp_err_t Profiles(httpd_req_t* req) {
         cJSON_AddItemToArray(items, item);
         cJSON_AddStringToObject(item, "id", profile.id.c_str());
         cJSON_AddStringToObject(item, "name", profile.name.c_str());
-        cJSON_AddStringToObject(item, "backend", profile.connection.backend == custom_chat::Backend::Hermes ? "Hermes" : "OpenClaw");
+        cJSON_AddStringToObject(item, "backend", custom_chat::BackendLabel(profile.connection.backend));
         cJSON_AddStringToObject(item, "url", profile.connection.url.c_str());
         cJSON_AddBoolToObject(item, "paired", !profile.device_token.empty());
         // Codes and tokens are write-only, including after the device is read back.
