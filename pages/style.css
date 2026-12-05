@@ -268,13 +268,8 @@ a { color: inherit; }
 }
 .sim-key-bottom.is-unavailable { visibility: hidden; }
 .sim-key-details { display: flex; align-items: center; gap: .35em; }
+.sim-key-details:has([id$="menu-key-hold"][hidden]) { display: none; }
 [id$="menu-key-hold"] { font-size: .85em; }
-.sim-key-shortcut {
-  min-width: 1.6em;
-  border: 1px solid var(--line);
-  border-radius: .25em;
-  font: .9em / 1.25 var(--mono);
-}
 .sim-key-bottom::before {
   left: 50%;
   bottom: calc(100% + 3px);
@@ -317,11 +312,8 @@ a { color: inherit; }
 @media (max-width: 500px), (max-height: 700px) {
   .sim-key-bottom { font-size: min(15px, calc(11px / var(--sim-zoom))); }
 }
-/* 非全屏状态下键盘快捷键字母对普通访客意义不大，只在全屏时显示 */
-.site.is-play .sim-stage:not(.is-fullscreen) .sim-key-shortcut { display: none; }
 @media (pointer: coarse) {
-  .sim-exit span, .sim-key-shortcut { display: none; }
-  .sim-key-details:has([id$="menu-key-hold"][hidden]) { display: none; }
+  .sim-exit span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sim-backdrop { transition: none; }
@@ -421,9 +413,9 @@ a { color: inherit; }
 .flash-checks { display: flex; flex-wrap: wrap; gap: 16px; margin: 12px 0 16px; font-size: 13px; }
 .flash-checks label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 
-/* 高级选项：可展开，默认收起 */
+/* 更多选项：默认收起，和上面的版本选择、下面的按钮等距 */
 #local-files-details {
-  margin: -4px 0 28px;
+  margin: 0 0 20px;
 }
 #local-files-details summary {
   display: flex;
@@ -450,8 +442,7 @@ a { color: inherit; }
 #local-files-details[open] summary { margin-bottom: 18px; }
 #local-files-details .flash-row:last-child { margin-bottom: 0; }
 
-/* 操作区和上面的设置分开，不贴着「高级选项」 */
-.flash-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.flash-btns { display: flex; flex-wrap: wrap; gap: 10px; }
 
 .progress-row {
   display: flex;

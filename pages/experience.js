@@ -104,13 +104,13 @@ const OFFICIAL_KEYS = `
   <button class="key up" data-key="vol-up" title="加音量"></button>
   <button class="key vdown" data-key="vol-down" title="减音量"></button>
   <button class="key power" data-key="power" title="电源"></button>
-  <span class="sim-key-tag sim-key-side sim-key-ai"><span data-key-label="ai"></span> · A</span>
-  <span class="sim-key-tag sim-key-side sim-key-up"><span data-key-label="vol-up"></span> · W</span>
-  <span class="sim-key-tag sim-key-side sim-key-down"><span data-key-label="vol-down"></span> · S</span>
-  <span class="sim-key-tag sim-key-side sim-key-power"><span data-key-label="power"></span> · P</span>
-  <span class="sim-key-tag sim-key-bottom sim-key-menu"><span data-key-label="menu"></span><kbd class="sim-key-shortcut" aria-hidden="true">M</kbd></span>
-  <span class="sim-key-tag sim-key-bottom sim-key-prev"><span data-key-label="prev"></span><kbd class="sim-key-shortcut" aria-hidden="true">←</kbd></span>
-  <span class="sim-key-tag sim-key-bottom sim-key-next"><span data-key-label="next"></span><kbd class="sim-key-shortcut" aria-hidden="true">→</kbd></span>
+  <span class="sim-key-tag sim-key-side sim-key-ai"><span data-key-label="ai"></span></span>
+  <span class="sim-key-tag sim-key-side sim-key-up"><span data-key-label="vol-up"></span></span>
+  <span class="sim-key-tag sim-key-side sim-key-down"><span data-key-label="vol-down"></span></span>
+  <span class="sim-key-tag sim-key-side sim-key-power"><span data-key-label="power"></span></span>
+  <span class="sim-key-tag sim-key-bottom sim-key-menu"><span data-key-label="menu"></span></span>
+  <span class="sim-key-tag sim-key-bottom sim-key-prev"><span data-key-label="prev"></span></span>
+  <span class="sim-key-tag sim-key-bottom sim-key-next"><span data-key-label="next"></span></span>
 `;
 
 // 官方设计是同一个模拟器的另一份实例：单独的 state、单独的事件作用域，只在对比时创建一次。

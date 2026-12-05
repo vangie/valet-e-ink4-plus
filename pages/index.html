@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="sim/screen.css?v=20261130-u85" />
   <link rel="stylesheet" href="sim/design.css?v=20261204-photo" />
   <link rel="stylesheet" href="sim/setup.css" />
-  <link rel="stylesheet" href="style.css?v=20261205-sim-compare" />
+  <link rel="stylesheet" href="style.css?v=20261206-flasher" />
 </head>
 <body class="site is-play" data-sim-inline>
   <header class="nav">
@@ -74,28 +74,28 @@
             <div class="shell" tabindex="0">
               <div class="plate"></div>
               <div class="panel v2" id="panel"></div>
-              <button class="cap menu" data-key="menu" title="菜单" aria-keyshortcuts="M"></button>
-              <button class="cap prev" data-key="prev" title="返回 / 上一页" aria-keyshortcuts="ArrowLeft"></button>
-              <button class="cap next" data-key="next" title="前进 / 下一页" aria-keyshortcuts="ArrowRight"></button>
+              <button class="cap menu" data-key="menu" title="菜单"></button>
+              <button class="cap prev" data-key="prev" title="返回 / 上一页"></button>
+              <button class="cap next" data-key="next" title="前进 / 下一页"></button>
               <button class="key ai" data-key="ai" title="AI 唤醒"></button>
               <button class="key up" data-key="vol-up" title="加音量"></button>
               <button class="key vdown" data-key="vol-down" title="减音量"></button>
               <button class="key power" data-key="power" title="电源"></button>
-              <span class="sim-key-tag sim-key-side sim-key-ai"><span data-key-label="ai"></span> · A</span>
-              <span class="sim-key-tag sim-key-side sim-key-up"><span data-key-label="vol-up"></span> · W</span>
-              <span class="sim-key-tag sim-key-side sim-key-down"><span data-key-label="vol-down"></span> · S</span>
-              <span class="sim-key-tag sim-key-side sim-key-power"><span data-key-label="power"></span> · P</span>
+              <span class="sim-key-tag sim-key-side sim-key-ai"><span data-key-label="ai"></span></span>
+              <span class="sim-key-tag sim-key-side sim-key-up"><span data-key-label="vol-up"></span></span>
+              <span class="sim-key-tag sim-key-side sim-key-down"><span data-key-label="vol-down"></span></span>
+              <span class="sim-key-tag sim-key-side sim-key-power"><span data-key-label="power"></span></span>
               <span class="sim-key-tag sim-key-bottom sim-key-menu">
                 <span data-key-label="menu"></span>
                 <span class="sim-key-details">
-                  <kbd class="sim-key-shortcut" aria-hidden="true">M</kbd><span id="menu-key-hold" hidden>长按回首页</span>
+                  <span id="menu-key-hold" hidden>长按回首页</span>
                 </span>
               </span>
               <span class="sim-key-tag sim-key-bottom sim-key-prev">
-                <span data-key-label="prev"></span><kbd class="sim-key-shortcut" aria-hidden="true">←</kbd>
+                <span data-key-label="prev"></span>
               </span>
               <span class="sim-key-tag sim-key-bottom sim-key-next">
-                <span data-key-label="next"></span><kbd class="sim-key-shortcut" aria-hidden="true">→</kbd>
+                <span data-key-label="next"></span>
               </span>
             </div>
           </section>
@@ -230,7 +230,7 @@
           </div>
 
           <details id="local-files-details">
-            <summary>高级选项</summary>
+            <summary>更多选项</summary>
             <div class="flash-row">
               <label for="file-app">应用固件 (写入 0x80000)</label>
               <input id="file-app" type="file" accept=".bin" />
@@ -305,7 +305,7 @@
   <script src="sim/setup.js?v=20261205-compare"></script>
   <script src="sim/sim.js?v=20261205-compare"></script>
   <script src="sim/touch.js?v=20261205-compare"></script>
-  <script type="module" src="experience.js?v=20261205-compare"></script>
+  <script type="module" src="experience.js?v=20261206-nokeys"></script>
   <script type="module" src="flasher.js"></script>
 </body>
 </html>
