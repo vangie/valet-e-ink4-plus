@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Valet 随行 · Metalio E-Ink4 Plus 开源固件与在线体验</title>
+  <link rel="icon" href="sim/assets/valet_icon.png" />
+  <link rel="stylesheet" href="sim/sim.css?v=20261203-menu-label" />
+  <link rel="stylesheet" href="sim/screen.css?v=20261130-u85" />
+  <link rel="stylesheet" href="sim/design.css?v=20261204-photo" />
+  <link rel="stylesheet" href="sim/setup.css" />
+  <link rel="stylesheet" href="style.css?v=20261205-sim-compare" />
+</head>
+<body class="site is-play" data-sim-inline>
+  <header class="nav">
+    <div class="site-wrap nav-inner">
+      <a class="site-brand" href="#">
+        <img src="sim/assets/valet_icon.png" alt="Valet" />
+        <span>Valet 随行 <small>for Metalio E-Ink4 Plus</small></span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">功能特色</a>
+        <a href="#hardware">硬件规格</a>
+        <a href="#flasher">固件刷写</a>
+        <a class="nav-source" href="https://github.com/vangie/valet-e-ink4-plus">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .297a12 12 0 0 0-3.797 23.389c.6.111.82-.261.82-.577v-2.234c-3.338.726-4.043-1.416-4.043-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.09-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.071 1.835 2.809 1.305 3.495.998.108-.776.419-1.305.762-1.605-2.665-.303-5.466-1.334-5.466-5.932 0-1.311.469-2.381 1.236-3.221-.124-.303-.536-1.524.117-3.176 0 0 1.008-.322 3.301 1.23a11.52 11.52 0 0 1 6.003 0c2.291-1.552 3.297-1.23 3.297-1.23.655 1.652.243 2.873.119 3.176.769.84 1.234 1.91 1.234 3.221 0 4.609-2.805 5.625-5.476 5.922.43.372.824 1.102.824 2.222v3.293c0 .319.216.694.825.576A12 12 0 0 0 12 .297z"/>
+          </svg>
+          开源仓库
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <section class="site-hero" id="features" aria-labelledby="features-title">
+    <span id="experience"></span>
+    <div class="site-wrap hero-grid">
+      <div class="hero-copy">
+        <h1>能和你聊书的墨水屏阅读器</h1>
+        <p class="site-lead">Valet 随行是 Metalio E-Ink4 Plus 的开源固件。读到不懂的地方，带着书页问 AI，问完接着读。平时它也是随身助手，长按实体 AI 键就能提问。</p>
+        <div class="scene-box">
+          <div class="scene-box-head">
+            <h2 id="features-title">功能特色</h2>
+            <button id="scene-playback" class="scene-playback" type="button" aria-controls="scene-pills">暂停轮播</button>
+          </div>
+          <div class="scene-pills" id="scene-pills">
+            <button class="site-pill" type="button" data-sim-jump="home-call" data-description="接入支持实时语音的 OpenClaw 或 Hermes，点「通话」就能和 AI 聊，也能插话。" aria-pressed="true">和 AI 实时聊天</button>
+            <button class="site-pill" type="button" data-sim-jump="reader-ask" data-description="生僻字、难懂的段落，选中就能问。AI 结合当前书页解释。" aria-pressed="false">AI 伴读</button>
+            <button class="site-pill" type="button" data-sim-jump="settings/talk" data-description="接入 OpenClaw、Hermes 或 Muse，和百问随时切换。" aria-pressed="false">接上自己的智能助理</button>
+            <button class="site-pill" type="button" data-sim-jump="shelf" data-description="登录微信读书，手机读到哪，墨水屏上就从哪接着读。也能添加自己的书源，支持在设备上搜索和下载 OPDS 书库中的图书。" aria-pressed="false">微信读书，进度同步</button>
+            <button class="site-pill" type="button" data-sim-jump="wallpaper" data-description="说一句让 AI 画壁纸，选张图请它改，也能从社区直接下载。" aria-pressed="false">支持 AI 生成壁纸</button>
+            <button class="site-pill" type="button" data-sim-jump="settings/net" data-description="可直接在设备上配置代理，Wi-Fi 和 4G 可分别启用代理，也能自动切换网络。" aria-pressed="false">科学上网</button>
+          </div>
+          <p class="scene-description" id="scene-description">接入支持实时语音的 OpenClaw 或 Hermes，点「通话」就能和 AI 聊，也能插话。</p>
+        </div>
+      </div>
+
+      <div class="sim-slot">
+        <div class="sim-backdrop" aria-hidden="true"></div>
+        <div class="sim-stage" id="sim-stage" aria-label="Valet 设备模拟器">
+          <div class="sim-fullscreen-controls">
+            <button class="btn sim-compare" type="button" aria-pressed="false" aria-controls="official-simulator">对比官方设计</button>
+            <button class="btn sim-exit" type="button">退出全屏 <span aria-hidden="true">Esc</span></button>
+          </div>
+          <div class="sim-devices">
+          <section class="device" aria-label="随行设计模拟器">
+            <button class="btn sim-expand" type="button" data-sim-expand aria-controls="sim-stage" aria-expanded="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 9V4h5M4 4l5.5 5.5M20 9V4h-5M20 4l-5.5 5.5M4 15v5h5M4 20l5.5-5.5M20 15v5h-5M20 20l-5.5-5.5"/>
+              </svg>
+              全屏体验
+            </button>
+            <h2 class="sim-design-label" hidden>随行设计</h2>
+            <div class="shell" tabindex="0">
+              <div class="plate"></div>
+              <div class="panel v2" id="panel"></div>
+              <button class="cap menu" data-key="menu" title="菜单" aria-keyshortcuts="M"></button>
+              <button class="cap prev" data-key="prev" title="返回 / 上一页" aria-keyshortcuts="ArrowLeft"></button>
+              <button class="cap next" data-key="next" title="前进 / 下一页" aria-keyshortcuts="ArrowRight"></button>
+              <button class="key ai" data-key="ai" title="AI 唤醒"></button>
+              <button class="key up" data-key="vol-up" title="加音量"></button>
+              <button class="key vdown" data-key="vol-down" title="减音量"></button>
+              <button class="key power" data-key="power" title="电源"></button>
+              <span class="sim-key-tag sim-key-side sim-key-ai"><span data-key-label="ai"></span> · A</span>
+              <span class="sim-key-tag sim-key-side sim-key-up"><span data-key-label="vol-up"></span> · W</span>
+              <span class="sim-key-tag sim-key-side sim-key-down"><span data-key-label="vol-down"></span> · S</span>
+              <span class="sim-key-tag sim-key-side sim-key-power"><span data-key-label="power"></span> · P</span>
+              <span class="sim-key-tag sim-key-bottom sim-key-menu">
+                <span data-key-label="menu"></span>
+                <span class="sim-key-details">
+                  <kbd class="sim-key-shortcut" aria-hidden="true">M</kbd><span id="menu-key-hold" hidden>长按回首页</span>
+                </span>
+              </span>
+              <span class="sim-key-tag sim-key-bottom sim-key-prev">
+                <span data-key-label="prev"></span><kbd class="sim-key-shortcut" aria-hidden="true">←</kbd>
+              </span>
+              <span class="sim-key-tag sim-key-bottom sim-key-next">
+                <span data-key-label="next"></span><kbd class="sim-key-shortcut" aria-hidden="true">→</kbd>
+              </span>
+            </div>
+          </section>
+          <section id="official-simulator" class="device" aria-label="官方设计模拟器" hidden>
+            <h2 class="sim-design-label">官方设计</h2>
+            <p class="sim-compare-status" role="status">正在加载模拟器…</p>
+          </section>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="site-wrap site-improvements-wrap">
+      <section class="site-improvements" aria-labelledby="improvements-title">
+        <h3 id="improvements-title">相比于官方固件的改进</h3>
+        <div class="improvement-grid">
+          <section>
+            <div class="improvement-heading">
+              <svg class="improvement-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="10" y="14" width="28" height="27" rx="6"/>
+                <path d="M25 19l-7 10h6l-1 7 7-10h-6l1-7zM24 4v4M12 6l3 4M36 6l-3 4"/>
+              </svg>
+              <h4>AI 对话与唤醒</h4>
+            </div>
+            <ul>
+              <li><strong>AI 实时对话</strong><span>接入支持实时语音的助理，边聊边追问。</span></li>
+              <li><strong>长按 AI 键，唤醒即提问</strong><span>设备从休眠唤醒后，直接进入提问页。</span></li>
+              <li><strong>接上自己的智能助理</strong><span>支持 OpenClaw、Hermes 和 Muse，可与百问切换。</span></li>
+            </ul>
+          </section>
+          <section>
+            <div class="improvement-heading">
+              <svg class="improvement-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M24 18c-5-4-12-5-19-3v24c7-2 14-1 19 3 5-4 12-5 19-3V24M24 18v24M11 23c3-.3 5 .1 8 1.5M11 29c3-.3 5 .1 8 1.5"/>
+                <path d="M35 4c0 6-3 9-9 9 6 0 9 3 9 9 0-6 3-9 9-9-6 0-9-3-9-9z"/>
+              </svg>
+              <h4>AI 伴读与海量资源</h4>
+            </div>
+            <ul>
+              <li><strong>AI 伴读</strong><span>选中难懂的文字，AI 结合当前书页解释。</span></li>
+              <li><strong>微信读书进度同步</strong><span>手机读到哪，墨水屏上就从哪接着读。</span></li>
+              <li><strong>添加自己的书源</strong><span>接入 OPDS 书库，在设备上搜书和下载。</span></li>
+            </ul>
+          </section>
+          <section>
+            <div class="improvement-heading">
+              <svg class="improvement-icon" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M16 13l26 15-12 2-5 12-9-29zM7 8l4 4M17 4v4M5 18h5"/>
+              </svg>
+              <h4>操作便利</h4>
+            </div>
+            <ul>
+              <li><strong>扩展字库一键安装</strong><span>连上 Wi-Fi，直接下载到 SD 卡。</span></li>
+              <li><strong>壁纸一键下载与 AI 生成</strong><span>从社区下载，或让 AI 生成。</span></li>
+              <li><strong>切换网络不用重启</strong><span>Wi-Fi 和 4G 可自动切换，代理可以分别开关。</span></li>
+            </ul>
+          </section>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <section class="section" id="hardware">
+    <div class="site-wrap">
+      <div class="section-head">
+        <h2>硬件规格</h2>
+      </div>
+      <div class="hw-grid">
+        <article class="hw-card">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
+          <b>ESP32-S31 双核 RISC-V</b>
+          <span>16 MB Flash，搭配 200 MHz 八线 PSRAM。</span>
+        </article>
+        <article class="hw-card">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M4.5 20v-4M9.5 20v-8M14.5 20V8M19.5 20V4"/>
+          </svg>
+          <b>4G 全网通 + Wi-Fi 双网</b>
+          <span>支持内置与外置 SIM 卡，可在 Wi-Fi 和 4G 之间自动切换。</span>
+        </article>
+        <article class="hw-card">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 7 12 10-6 5V2l6 5L6 17"/></svg>
+          <b>内置蓝牙（BLE）</b>
+          <span>支持低功耗蓝牙连接。</span>
+        </article>
+        <article class="hw-card">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l3 3v15H6z"/><path d="M9 7v3M12 7v3M15 7v3"/></svg>
+          <b>SD 卡扩展存储</b>
+          <span>存放书籍、壁纸和扩展字库。</span>
+        </article>
+        <article class="hw-card">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h8M8 14h5"/></svg>
+          <b>4.7 英寸并行墨水屏</b>
+          <span>684 × 1216 分辨率，16 级灰阶，支持抗残影局刷。</span>
+        </article>
+        <article class="hw-card">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
+          <b>冷暖双色前光</b>
+          <span>冷光和暖光可单独或同时开启，亮度 10 档可调。</span>
+        </article>
+        <article class="hw-card">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3"/></svg>
+          <b>麦克风与扬声器</b>
+          <span>可直接录音和播放。</span>
+        </article>
+        <article class="hw-card">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <rect x="2" y="6" width="8.5" height="12" rx="2"/>
+            <rect x="13.5" y="6" width="8.5" height="12" rx="2"/>
+            <path d="M4.75 12h3m8.5 0h3m-1.5-1.5v3"/>
+          </svg>
+          <b>7 个可自定义按键</b>
+          <span>专用 AI 键，待机时长按即可唤醒并提问。</span>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="flasher">
+    <div class="site-wrap">
+      <div class="section-head">
+        <h2>固件刷写</h2>
+        <p>用桌面版 Chrome 或 Edge，通过 USB-C 连接设备。仅写入应用分区时，可保留已保存的 Wi-Fi 和助理配置。</p>
+      </div>
+
+      <div class="flash-grid">
+        <div class="flash-panel">
+          <div class="flash-row">
+            <label for="flash-source">固件来源</label>
+            <select id="flash-source">
+              <option value="local">本地构建文件（选择 build/Metalio-E-Ink4-Plus.bin）</option>
+              <option value="release">在线 Release 镜像（输入 Release 下载目录 URL）</option>
+            </select>
+          </div>
+
+          <div id="local-files-box">
+            <div class="flash-row">
+              <label for="file-app">应用固件 (写入 0x80000，必选)</label>
+              <input id="file-app" type="file" accept=".bin" />
+            </div>
+            <div class="flash-row">
+              <label for="file-res">资源镜像 resources.bin (写入 0xa80000，可选)</label>
+              <input id="file-res" type="file" accept=".bin" />
+            </div>
+          </div>
+
+          <div id="release-url-box" hidden>
+            <div class="flash-row">
+              <label for="release-url">Release 资源基地址</label>
+              <input id="release-url" type="text" value="https://github.com/vangie/valet-e-ink4-plus/releases/latest/download" />
+            </div>
+            <div class="flash-checks">
+              <label><input id="chk-with-res" type="checkbox" /> 同时更新资源镜像 (resources.bin @ 0xa80000)</label>
+            </div>
+          </div>
+
+          <div class="flash-row">
+            <label for="flash-baud">串口波特率</label>
+            <select id="flash-baud">
+              <option value="460800" selected>460800（稳定推荐）</option>
+              <option value="921600">921600（高速）</option>
+              <option value="115200">115200（兼容模式）</option>
+            </select>
+          </div>
+
+          <div class="flash-btns">
+            <button id="btn-connect" class="btn solid" type="button">连接设备 (USB)</button>
+            <button id="btn-flash" class="btn" type="button" disabled>开始刷入 / 升级</button>
+          </div>
+
+          <div class="progress-wrap">
+            <div id="flash-progress" class="progress-bar"></div>
+          </div>
+          <div id="flash-status" class="progress-text">等待连接设备...</div>
+
+          <div id="webserial-warn" class="warn-box" hidden>
+            当前浏览器不支持 WebSerial API。请使用桌面版 <b>Google Chrome</b> 或 <b>Microsoft Edge</b> 打开本页面进行刷机。
+          </div>
+          <div class="warn-box">
+            提示：ESP32-S31 通过 USB-Serial/JTAG 直连时，点击「连接设备」并在弹窗中选择 <code>USB JTAG/serial debug unit</code>。若首次从其他分区表固件刷入，请先用完整命令行刷一次分区表与 Bootloader。
+          </div>
+        </div>
+
+        <div class="flash-log-wrap">
+          <div class="flash-log-head">
+            <b>烧录日志</b>
+            <button id="btn-clear-log" class="site-pill" type="button">清空</button>
+          </div>
+          <pre id="flash-log" class="flash-log">准备就绪：请先通过 USB-C 数据线连接设备，然后点击「连接设备 (USB)」。
+</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="site-wrap">
+    <span>Valet 随行 · Metalio E-Ink4 Plus 开源固件</span>
+    <a href="https://metalio.world/INK_4">设备官网</a>
+  </footer>
+
+  <!-- 模拟器脚本 -->
+  <script src="sim/images.js"></script>
+  <script src="sim/state.js?v=20261205-compare"></script>
+  <script src="sim/upstream.js?v=20261201-official"></script>
+  <script src="sim/i18n.js"></script>
+  <script src="sim/screens.js?v=20261201-official"></script>
+  <script src="sim/ai.js"></script>
+  <script src="sim/nav.js"></script>
+  <script src="sim/live.js"></script>
+  <script src="sim/keys.js?v=20261203-reader-prev"></script>
+  <script src="sim/keys2.js"></script>
+  <script src="sim/local/icons.js"></script>
+  <script src="sim/design.js?v=20261205-compare"></script>
+  <script src="sim/library.js?v=20261201-block"></script>
+  <script src="sim/ime.js?v=20261205-compare"></script>
+  <script src="sim/setup.js?v=20261205-compare"></script>
+  <script src="sim/sim.js?v=20261205-compare"></script>
+  <script src="sim/touch.js?v=20261205-compare"></script>
+  <script type="module" src="experience.js?v=20261205-compare"></script>
+  <script type="module" src="flasher.js"></script>
+</body>
+</html>

@@ -72,3 +72,4 @@ main/ui/common/drawing/icons/local/
 # Generated ELF build trees and resource headers.
 /tools/elf_app/*/build/
 /tools/elf_app/gravity_maze/music_assets.h
+build-pages/
