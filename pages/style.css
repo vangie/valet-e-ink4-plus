@@ -413,17 +413,18 @@ a { color: inherit; }
 
 /* 高级选项：可展开，默认收起，和上面的版本选择用一条细线分开 */
 #local-files-details {
-  margin: 2px 0 22px;
-  padding-top: 16px;
+  margin: 2px 0 24px;
+  padding-top: 18px;
   border-top: 1px solid var(--line);
 }
 #local-files-details summary {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   padding: 2px 0;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
   cursor: pointer;
   list-style: none;
   user-select: none;
@@ -431,7 +432,7 @@ a { color: inherit; }
 #local-files-details summary::-webkit-details-marker { display: none; }
 #local-files-details summary::before {
   content: "▸";
-  font-size: 11px;
+  font-size: 10px;
   line-height: 1;
   color: var(--muted);
   transition: transform 160ms ease;
@@ -441,13 +442,20 @@ a { color: inherit; }
 #local-files-details[open] summary { margin-bottom: 18px; }
 #local-files-details .flash-row:last-child { margin-bottom: 0; }
 
-/* 连接 / 刷入按钮沉到面板底部，和上面的设置拉开距离 */
-.flash-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding-top: 4px; }
+/* 操作区和上面的设置分开，不贴着「高级选项」 */
+.flash-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
 
+.progress-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+}
+.progress-row[hidden] { display: none; }
 .progress-wrap {
-  margin-top: 20px;
+  flex: 1;
   border: 1.5px solid var(--ink);
-  height: 18px;
+  height: 10px;
   background: var(--paper);
   position: relative;
 }
@@ -456,6 +464,12 @@ a { color: inherit; }
   width: 0%;
   background: var(--ink);
   transition: width 150ms linear;
+}
+.progress-percent {
+  min-width: 3.4em;
+  text-align: right;
+  font: 12px var(--mono);
+  color: var(--muted);
 }
 .progress-text {
   margin-top: 8px;

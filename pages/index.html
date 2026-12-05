@@ -230,7 +230,7 @@
           </div>
 
           <details id="local-files-details">
-            <summary>高级选项（开发者用）</summary>
+            <summary>高级选项</summary>
             <div class="flash-row">
               <label for="file-app">应用固件 (写入 0x80000)</label>
               <input id="file-app" type="file" accept=".bin" />
@@ -254,15 +254,18 @@
             <button id="btn-flash" class="btn" type="button" disabled>开始刷入 / 升级</button>
           </div>
 
-          <div class="progress-wrap">
-            <div id="flash-progress" class="progress-bar"></div>
+          <div class="progress-row" id="flash-progress-row" hidden>
+            <div class="progress-wrap">
+              <div id="flash-progress" class="progress-bar"></div>
+            </div>
+            <span id="flash-percent" class="progress-percent">0%</span>
           </div>
           <div id="flash-status" class="progress-text">等待连接设备...</div>
 
           <div id="webserial-warn" class="warn-box" hidden>
             当前浏览器不支持 WebSerial API。请使用桌面版 <b>Google Chrome</b> 或 <b>Microsoft Edge</b> 打开本页面进行刷机。
           </div>
-          <div class="warn-box">
+          <div class="warn-box flash-hint">
             提示：ESP32-S31 通过 USB-Serial/JTAG 直连时，点击「连接设备」并在弹窗中选择 <code>USB JTAG/serial debug unit</code>。若首次从其他分区表固件刷入，请先用完整命令行刷一次分区表与 Bootloader。
           </div>
         </div>

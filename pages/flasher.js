@@ -13,6 +13,8 @@ const elLocalDetails = document.getElementById("local-files-details");
 const elAppFile = document.getElementById("file-app");
 const elResFile = document.getElementById("file-res");
 const elProgress = document.getElementById("flash-progress");
+const elProgressRow = document.getElementById("flash-progress-row");
+const elPercent = document.getElementById("flash-percent");
 const elStatus = document.getElementById("flash-status");
 const elLog = document.getElementById("flash-log");
 const elClearLog = document.getElementById("btn-clear-log");
@@ -34,7 +36,17 @@ function log(msg) {
 function setStatus(text, pct = null) {
   elStatus.textContent = text;
   if (pct !== null) {
-    elProgress.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    const value = Math.max(0, Math.min(100, pct));
+    elProgress.style.width = `${value}%`;
+    elPercent.textContent = `${Math.round(value)}%`;
+  }
+}
+
+function showProgress(show) {
+  elProgressRow.hidden = !show;
+  if (!show) {
+    elProgress.style.width = "0%";
+    elPercent.textContent = "0%";
   }
 }
 
@@ -110,7 +122,8 @@ elConnect.addEventListener("click", async () => {
     port = null;
     elConnect.textContent = "连接设备 (USB)";
     elFlash.disabled = true;
-    setStatus("已断开连接", 0);
+    setStatus("已断开连接");
+    showProgress(false);
     log("串口已断开。");
     return;
   }
@@ -127,17 +140,19 @@ elConnect.addEventListener("click", async () => {
       writeLine(data) { log(String(data)); },
       write(data) { const s = String(data).trim(); if (s) log(s); },
     };
-    setStatus("正在连接 ESP32-S3 Bootloader…", 0);
+    setStatus("正在连接 ESP32-S3 Bootloader…");
     loader = new ESPLoader({ transport, baudrate, terminal: term, debugLogging: false });
     const chip = await loader.main();
     connected = true;
     elConnect.textContent = "断开设备";
     elFlash.disabled = false;
     setStatus(`已连接: ${chip}`, 0);
+    showProgress(true);
     log(`芯片识别成功: ${chip}`);
   } catch (err) {
     log(`连接失败: ${err?.message || err}`);
     setStatus("连接失败，请确认使用 USB 数据线直连并处于可下载状态");
+    showProgress(false);
     try { await transport?.disconnect(); } catch {}
     connected = false;
     loader = null;
