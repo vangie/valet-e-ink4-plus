@@ -230,7 +230,7 @@
           </div>
 
           <details id="local-files-details">
-            <summary>本地文件（开发者用）</summary>
+            <summary>高级选项（开发者用）</summary>
             <div class="flash-row">
               <label for="file-app">应用固件 (写入 0x80000)</label>
               <input id="file-app" type="file" accept=".bin" />
@@ -239,16 +239,15 @@
               <label for="file-res">资源镜像 resources.bin (写入 0xa80000，可选)</label>
               <input id="file-res" type="file" accept=".bin" />
             </div>
+            <div class="flash-row">
+              <label for="flash-baud">串口波特率</label>
+              <select id="flash-baud">
+                <option value="460800" selected>460800（稳定推荐）</option>
+                <option value="921600">921600（高速）</option>
+                <option value="115200">115200（兼容模式）</option>
+              </select>
+            </div>
           </details>
-
-          <div class="flash-row">
-            <label for="flash-baud">串口波特率</label>
-            <select id="flash-baud">
-              <option value="460800" selected>460800（稳定推荐）</option>
-              <option value="921600">921600（高速）</option>
-              <option value="115200">115200（兼容模式）</option>
-            </select>
-          </div>
 
           <div class="flash-btns">
             <button id="btn-connect" class="btn solid" type="button">连接设备 (USB)</button>
