@@ -407,15 +407,23 @@ a { color: inherit; }
   font: inherit;
   font-size: 13.5px;
 }
-.flash-row select { cursor: pointer; }
+/* 自绘下拉箭头：右侧留白和上下内边距对齐，不贴边 */
+.flash-row select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none' stroke='%23141414' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 12px 8px;
+  cursor: pointer;
+}
 .flash-checks { display: flex; flex-wrap: wrap; gap: 16px; margin: 12px 0 16px; font-size: 13px; }
 .flash-checks label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 
-/* 高级选项：可展开，默认收起，和上面的版本选择用一条细线分开 */
+/* 高级选项：可展开，默认收起 */
 #local-files-details {
-  margin: 2px 0 24px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
+  margin: -4px 0 28px;
 }
 #local-files-details summary {
   display: flex;
