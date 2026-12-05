@@ -398,22 +398,5 @@ function dropHold() {
 document.addEventListener("pointercancel", dropHold);
 window.addEventListener("blur", dropHold);
 
-// 键盘：A = AI 唤醒，W / S = 加 / 减音量，P = 电源，M = 菜单，← → = 两颗灰键。
-const KEYMAP = { a: "ai", w: "vol-up", s: "vol-down", p: "power", m: "menu", ArrowLeft: "prev", ArrowRight: "next" };
-// 在配置页的输入框里打字，不能当成设备按键。
-const typing = (e) => Boolean(e.target.closest?.("input, select, textarea, [contenteditable]"));
-simRoot.addEventListener("keydown", (e) => {
-  if (typing(e) || (IS_INLINE && !shell.contains(e.target))) return;
-  const name = KEYMAP[e.key] || KEYMAP[e.key.toLowerCase()];
-  if (!name || e.repeat) return;
-  e.preventDefault();
-  press(name);
-});
-document.addEventListener("keyup", (e) => {
-  if (typing(e)) return;
-  const name = KEYMAP[e.key] || KEYMAP[e.key.toLowerCase()];
-  if (name) release(name);
-});
-
 log("假壳子就绪。页头可以在官方设计和新设计之间切。");
 render();

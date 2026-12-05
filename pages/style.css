@@ -171,19 +171,24 @@ a { color: inherit; }
 }
 .sim-stage:not(.is-fullscreen) .sim-fullscreen-controls { display: none; }
 .sim-stage.is-fullscreen .sim-expand { display: none; }
+/* 「全屏体验」做成和按键标注同一套的灰色文字，不用方框按钮，免得和设备抢眼 */
 .sim-expand {
   position: absolute;
-  top: 0;
+  top: 4px;
   right: 0;
-  padding: 0 10px;
-  gap: 6px;
-  background: transparent;
-  border-color: var(--line);
+  height: auto;
+  padding: 2px 0;
+  gap: 5px;
+  border: 0;
+  background: none;
+  color: var(--muted);
   font-size: 13px;
+  font-weight: 500;
   white-space: nowrap;
 }
-.sim-expand svg { width: 18px; height: 18px; }
-.sim-expand:hover { background: var(--card); border-color: var(--ink); transform: none; }
+.sim-expand svg { width: 15px; height: 15px; }
+.sim-expand:hover { color: var(--ink); transform: none; text-decoration: underline; text-underline-offset: 3px; }
+.sim-expand:focus-visible { outline: 1.5px solid var(--ink); outline-offset: 3px; }
 .sim-backdrop {
   position: fixed;
   inset: 0;
