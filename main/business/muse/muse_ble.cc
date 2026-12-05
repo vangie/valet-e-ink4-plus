@@ -454,7 +454,7 @@ bool OpenPairing() {
         .bd_addr = s_mac,
         .firmware_version = "1.0.5",
         .build_sha = s_build_sha,
-        .mgcommands = static_cast<uint8_t>(Board::GetInstance().IsNetworkReady() ? 1 : 0),
+        .mgcommands = static_cast<uint8_t>((Board::GetInstance().IsNetworkReady() || !SsidManager::GetInstance().GetSsidList().empty()) ? 1 : 0),
         .borrow = Borrow,
         .release = Release,
         .notify = Notify,
@@ -551,6 +551,10 @@ void ClosePairing() {
 
 PairState GetPairState() {
     return static_cast<PairState>(s_state.load());
+}
+
+bool IsPairingConnected() {
+    return s_conn_handle.load() != BLE_HS_CONN_HANDLE_NONE;
 }
 
 unsigned GetPairPromptId() {

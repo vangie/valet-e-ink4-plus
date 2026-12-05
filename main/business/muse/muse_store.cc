@@ -130,6 +130,13 @@ bool ActivateProfile() {
     valet::AssistantProfile muse;
     muse.id = "muse";
     muse.name = "Muse";
+    // Pairing again must not undo a rename: keep the name of an existing Muse assistant.
+    for (const auto& item : profiles.items) {
+        if (item.id == muse.id && !item.name.empty()) {
+            muse.name = item.name;
+            break;
+        }
+    }
     muse.connection.backend = custom_chat::Backend::Muse;
     muse.ask = true;
     muse.live = false;

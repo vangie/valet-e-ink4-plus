@@ -177,6 +177,11 @@ void StatusBarIconsAttach(const EpdStatusBar& bar) {
     MakeIconView(bar.mute_label, Icon(VALET_ICON_SB_MUTE)->header.w, kIconH, DrawMute);
     lv_obj_set_style_margin_right(bar.mute_label, 6, 0);
     lv_obj_add_flag(bar.mute_label, LV_OBJ_FLAG_HIDDEN);
+    if (bar.bt_label) {
+        lv_obj_set_style_margin_right(bar.bt_label, 6, 0);
+        lv_obj_set_style_translate_y(bar.bt_label, kIconNudgeY + 2, 0);   // 和电池同一个下移量，图标中线对齐
+        lv_obj_add_flag(bar.bt_label, LV_OBJ_FLAG_HIDDEN);
+    }
     if (bar.battery_pct_label) lv_obj_add_flag(bar.battery_pct_label, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -189,4 +194,10 @@ void StatusBarSetMuted(lv_obj_t* mute_label, bool muted) {
     lv_label_set_text(mute_label, muted ? "M" : "");
     if (muted) lv_obj_remove_flag(mute_label, LV_OBJ_FLAG_HIDDEN);
     else lv_obj_add_flag(mute_label, LV_OBJ_FLAG_HIDDEN);
+}
+
+void StatusBarSetBluetooth(lv_obj_t* bt_label, bool connected) {
+    if (!bt_label) return;
+    if (connected) lv_obj_remove_flag(bt_label, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(bt_label, LV_OBJ_FLAG_HIDDEN);
 }

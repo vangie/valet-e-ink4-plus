@@ -15,6 +15,10 @@ inline constexpr const char* BackendLabel(Backend backend) {
     }
 }
 
+inline constexpr bool BackendSupportsCall(Backend backend) {
+    return backend != Backend::Muse;
+}
+
 struct Config {
     std::string url;
     std::string code;

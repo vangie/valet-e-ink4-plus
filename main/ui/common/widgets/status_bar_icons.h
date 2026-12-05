@@ -19,3 +19,5 @@ void StatusBarIconsAttach(const EpdStatusBar& bar);
 void StatusBarBatteryText(char* out, size_t size, int level, bool charging);
 /** @brief Show or hide the mute icon (sets the label's text and hidden flag). */
 void StatusBarSetMuted(lv_obj_t* mute_label, bool muted);
+/** @brief Show or hide the Bluetooth connected icon. */
+void StatusBarSetBluetooth(lv_obj_t* bt_label, bool connected);

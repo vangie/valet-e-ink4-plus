@@ -118,7 +118,7 @@ enum status {
 	ST_UNPAIRED,
 };
 
-static const char *const STATUS[] = {
+static const char *const MGLS_STATUS_TEXT[] = {
 	"idle",
 	"encrypted_status",
 	"error_encryption_required",
@@ -433,7 +433,7 @@ static void tx_pump(mgls_t *s)
 		if (!(s->flags & F_CONNECTED)) {
 			r = -1;
 		} else if (ws->tx_kind == TXK_PLAIN) {
-			const char *st = STATUS[ws->tx_status];
+			const char *st = MGLS_STATUS_TEXT[ws->tx_status];
 
 			r = notify(s, (const uint8_t *)st, strlen(st));
 		} else {
@@ -627,7 +627,7 @@ static bool send_status(mgls_t *s, enum status st, uint8_t gen, uint8_t after)
 
 		mgj_begin(&w, (char *)enc_pt(s), MGLS__ENC_PT_CAP);
 		mgj_kstr(&w, "type", "status");
-		mgj_kstr(&w, "status", STATUS[st]);
+		mgj_kstr(&w, "status", MGLS_STATUS_TEXT[st]);
 		if (st == ST_PAIRING_CONFIRMED) {
 			if (s->cfg->sdk_token) {
 				tok = s->cfg->sdk_token(s->cfg->ctx, &tl);
@@ -1734,7 +1734,7 @@ bool mgls_session_active(const mgls_t *s)
 
 size_t mgls_read_status(const mgls_t *s, char *out, size_t cap)
 {
-	const char *st = STATUS[s->last_status];
+	const char *st = MGLS_STATUS_TEXT[s->last_status];
 	size_t n = strlen(st);
 
 	if (n > cap) {

@@ -24,6 +24,7 @@
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/runtime/screen_common_nav.h"
 #include "ui/common/widgets/screen_common.h"
+#include "ui/common/widgets/screen_keyboard.h"
 #include "ui/common/widgets/ui_qrcode.h"
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "ui/common/drawing/ui_theme.h"
@@ -38,6 +39,7 @@ struct SettingsConversationUi {
     bool enabled = true;
     // Valet layout
     lv_obj_t* provider_seg = nullptr;
+    lv_obj_t* book_ask_seg = nullptr;
     lv_obj_t* speech_seg = nullptr;
     lv_obj_t* cloud_status = nullptr;
 };
@@ -65,13 +67,31 @@ static void BuildAssistants(lv_obj_t* page);
 static lv_timer_t* s_setup_poll = nullptr;
 static std::atomic<bool> s_setup_starting{false};
 static bool s_setup_visible = false;
-static bool s_setup_rename = false;   // 配置页是为了改名打开的（设备键盘打不了中文，名字在手机或电脑上改）
+static lv_obj_t* s_rename_sheet = nullptr;
+static lv_obj_t* s_rename_keyboard = nullptr;
+static lv_obj_t* s_rename_input_lbl = nullptr;
+static lv_obj_t* s_rename_hint_lbl = nullptr;
+static std::string s_rename_id;
+static std::string s_rename_draft;
+static std::atomic<bool> s_rename_saving{false};
 static std::string s_remove_id;
 static int s_detail = -1;             // 「管理」打开的是第几个助理（同模拟器 assistantDetail）；-1 = 列表
-static void RefreshAssistantList() {
+static void RefreshAssistantList(bool reset_scroll = false) {
     if (!s_ui.alive || !s_assistants) return;
     lv_obj_clean(s_assistants);
     BuildAssistants(s_assistants);
+    if (s_page_obj && lv_obj_is_valid(s_page_obj)) {
+        lv_obj_update_layout(s_page_obj);
+        if (reset_scroll) {
+            lv_obj_scroll_to_y(s_page_obj, 0, LV_ANIM_OFF);
+        } else {
+            const lv_coord_t bottom = lv_obj_get_scroll_bottom(s_page_obj);
+            if (bottom < 0) {
+                const lv_coord_t y = lv_obj_get_scroll_y(s_page_obj) + bottom;
+                lv_obj_scroll_to_y(s_page_obj, y > 0 ? y : 0, LV_ANIM_OFF);
+            }
+        }
+    }
 }
 // Entering or leaving "add assistant" changes the whole page, not just the list.
 static void RebuildPage() {
@@ -84,18 +104,254 @@ static void RebuildPage() {
     SettingsConversationTab_OnActivated();
     lv_obj_scroll_to_y(page, 0, LV_ANIM_OFF);
 }
+static void CloseRenameSheet();
 static void StopSetupClicked(lv_event_t*) {
+    CloseRenameSheet();
     s_setup_visible = false;
     valet::CloseSetupSession();
     // The button being tapped is inside the page; rebuild after this event returns.
     lv_async_call([](void*) { RebuildPage(); }, nullptr);
 }
-static void StartSetup(bool rename);
-static void StartSetupClicked(lv_event_t*) { StartSetup(false); }
-static void StartRenameClicked(lv_event_t*) { StartSetup(true); }
-static void StartSetup(bool rename) {
+static void StartSetup();
+static void StartSetupClicked(lv_event_t*) { StartSetup(); }
+static void CloseRenameSheet() {
+    if (s_rename_sheet && lv_obj_is_valid(s_rename_sheet)) {
+        lv_obj_delete(s_rename_sheet);
+    }
+    s_rename_sheet = nullptr;
+    s_rename_keyboard = nullptr;
+    s_rename_input_lbl = nullptr;
+    s_rename_hint_lbl = nullptr;
+    s_rename_id.clear();
+    s_rename_draft.clear();
+}
+static void RefreshRenameSheet() {
+    if (s_rename_input_lbl && lv_obj_is_valid(s_rename_input_lbl)) {
+        lv_label_set_text(s_rename_input_lbl, s_rename_draft.c_str());
+    }
+}
+static bool ValidateAndTrimName(std::string& name) {
+    while (!name.empty() && (name.back() == ' ' || name.back() == '\t')) name.pop_back();
+    while (!name.empty() && (name.front() == ' ' || name.front() == '\t')) name.erase(0, 1);
+    size_t chars = 0;
+    for (unsigned char c : name) {
+        if ((c & 0xC0) != 0x80) ++chars;
+        if (c < 0x20 || c == 0x7F) return false;
+    }
+    return !name.empty() && chars <= 32;
+}
+static void SubmitRename() {
+    if (s_rename_saving.load() || s_rename_id.empty()) return;
+    std::string trimmed = s_rename_draft;
+    if (!ValidateAndTrimName(trimmed)) {
+        if (s_rename_hint_lbl && lv_obj_is_valid(s_rename_hint_lbl)) {
+            lv_label_set_text(s_rename_hint_lbl, CloudText("名字不能为空，最多 32 个字", "Name cannot be empty, max 32 chars"));
+        }
+        return;
+    }
+    s_rename_saving.store(true);
+    if (s_rename_hint_lbl && lv_obj_is_valid(s_rename_hint_lbl)) {
+        lv_label_set_text(s_rename_hint_lbl, CloudText("正在保存…", "Saving..."));
+    }
+    const uint32_t gen = s_ui_generation;
+    const std::string id = s_rename_id;
+    if (!TaskExecutor::Schedule([gen, id, trimmed]() {
+        auto profiles = valet::LoadAssistantProfiles();
+        bool saved = false;
+        for (auto& item : profiles.items) {
+            if (item.id == id) {
+                if (item.name == trimmed) {
+                    saved = true;
+                } else {
+                    item.name = trimmed;
+                    saved = valet::ValidProfile(item) && valet::SaveAssistantProfiles(profiles);
+                }
+                break;
+            }
+        }
+        struct RenameSaveDone { uint32_t gen; bool saved; };
+        auto* done = new RenameSaveDone{gen, saved};
+        if (!ScreenLvAsync([](void* arg) {
+            auto* res = static_cast<RenameSaveDone*>(arg);
+            const uint32_t done_gen = res->gen;
+            const bool done_saved = res->saved;
+            delete res;
+            s_rename_saving.store(false);
+            if (s_ui_generation != done_gen || !s_ui.alive) return;
+            if (done_saved) {
+                CloseRenameSheet();
+                RefreshAssistantList();
+            } else if (s_rename_hint_lbl && lv_obj_is_valid(s_rename_hint_lbl)) {
+                lv_label_set_text(s_rename_hint_lbl, CloudText("保存失败，请重试", "Save failed, try again"));
+            }
+        }, done)) {
+            delete done;
+            s_rename_saving.store(false);
+        }
+    }, TaskDomain::Storage)) {
+        s_rename_saving.store(false);
+    }
+}
+static void OpenRenameSheet(const std::string& id, const std::string& current_name) {
+    if (!s_assistants || !lv_obj_is_valid(s_assistants)) return;
+    lv_obj_t* scr = lv_obj_get_screen(s_assistants);
+    if (!scr) return;
+    CloseRenameSheet();
+    s_rename_id = id;
+    s_rename_draft = current_name;
+
+    auto* mask = lv_obj_create(scr);
+    s_rename_sheet = mask;
+    lv_obj_remove_style_all(mask);
+    lv_obj_set_size(mask, lv_pct(100), lv_pct(100));
+    ScreenApplyPopupDots(mask);
+    lv_obj_add_flag(mask, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(mask, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(mask, [](lv_event_t*) {
+        s_rename_sheet = nullptr;
+        s_rename_keyboard = nullptr;
+        s_rename_input_lbl = nullptr;
+        s_rename_hint_lbl = nullptr;
+    }, LV_EVENT_DELETE, nullptr);
+
+    auto* kb_box = lv_obj_create(mask);
+    lv_obj_remove_style_all(kb_box);
+    lv_obj_set_size(kb_box, lv_pct(100), UiSx(260) + UiSy(54) + UiSx(7) + 20);
+    lv_obj_align(kb_box, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_style_bg_color(kb_box, UiColorBackground(), 0);
+    lv_obj_set_style_bg_opa(kb_box, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_hor(kb_box, 24, 0);
+    lv_obj_set_style_pad_bottom(kb_box, 12, 0);
+    lv_obj_set_flex_flow(kb_box, LV_FLEX_FLOW_COLUMN);
+    lv_obj_clear_flag(kb_box, LV_OBJ_FLAG_SCROLLABLE);
+
+    s_rename_keyboard = ScreenKeyboardCreate(kb_box, [](ScreenKeyboardEvent event, const char* text, void* ctx) {
+        auto* box = static_cast<lv_obj_t*>(ctx);
+        switch (event) {
+            case ScreenKeyboardEvent::kInsert:
+                if (text && s_rename_draft.size() + std::strlen(text) < 128) s_rename_draft += text;
+                break;
+            case ScreenKeyboardEvent::kBackspace:
+                while (!s_rename_draft.empty()) {
+                    const unsigned char c = static_cast<unsigned char>(s_rename_draft.back());
+                    s_rename_draft.pop_back();
+                    if ((c & 0xC0) != 0x80) break;
+                }
+                break;
+            case ScreenKeyboardEvent::kClear:
+                s_rename_draft.clear();
+                break;
+            case ScreenKeyboardEvent::kConfirm:
+                lv_async_call([](void*) { SubmitRename(); }, nullptr);
+                return;
+            case ScreenKeyboardEvent::kLayout:
+                if (box && lv_obj_is_valid(box)) {
+                    const bool bar = s_rename_keyboard && ScreenKeyboardHasCandidateBar(s_rename_keyboard);
+                    lv_obj_set_height(box, UiSx(260) + 20 + (bar ? (UiSy(54) + UiSx(7)) : 0));
+                    lv_obj_align(box, LV_ALIGN_BOTTOM_MID, 0, 0);
+                }
+                return;
+        }
+        if (s_rename_keyboard && lv_obj_is_valid(s_rename_keyboard)) {
+            ScreenKeyboardSetContextText(s_rename_keyboard, s_rename_draft.c_str());
+        }
+        RefreshRenameSheet();
+    }, kb_box);
+    if (s_rename_keyboard) {
+        lv_obj_set_height(s_rename_keyboard, 0);
+        lv_obj_set_flex_grow(s_rename_keyboard, 1);
+        ScreenKeyboardEnableChinese(s_rename_keyboard, std::strcmp(LangCode, "zh-CN") == 0);
+        ScreenKeyboardSetContextText(s_rename_keyboard, s_rename_draft.c_str());
+        const bool bar = ScreenKeyboardHasCandidateBar(s_rename_keyboard);
+        lv_obj_set_height(kb_box, UiSx(260) + 20 + (bar ? (UiSy(54) + UiSx(7)) : 0));
+        lv_obj_align(kb_box, LV_ALIGN_BOTTOM_MID, 0, 0);
+    }
+
+    auto* card = lv_obj_create(mask);
+    lv_obj_remove_style_all(card);
+    lv_obj_set_size(card, LV_HOR_RES - UiSx(48), LV_SIZE_CONTENT);
+    lv_obj_align(card, LV_ALIGN_TOP_MID, 0, ScreenStatusBarHeight() + UiSy(32));
+    lv_obj_set_style_bg_color(card, UiColorBackground(), 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(card, 3, 0);
+    lv_obj_set_style_border_color(card, UiColorForeground(), 0);
+    lv_obj_set_style_radius(card, UiSx(14), 0);
+    lv_obj_set_style_pad_all(card, UiSx(20), 0);
+    lv_obj_set_style_pad_row(card, UiSy(12), 0);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+
+    const auto* strong = fontpack_lv_font_get(30, 4);
+    if (!strong) strong = UiFont();
+    const auto* small = fontpack_lv_font_get(25, 2);
+    if (!small) small = UiFont();
+
+    auto* title = lv_label_create(card);
+    lv_label_set_text(title, CloudText("给助理改名", "Rename assistant"));
+    lv_obj_set_style_text_font(title, strong, 0);
+    lv_obj_set_style_text_color(title, UiColorForeground(), 0);
+
+    auto* input_box = lv_obj_create(card);
+    lv_obj_remove_style_all(input_box);
+    lv_obj_set_size(input_box, lv_pct(100), UiSy(64));
+    lv_obj_set_style_border_width(input_box, 3, 0);
+    lv_obj_set_style_border_color(input_box, UiColorForeground(), 0);
+    lv_obj_set_style_radius(input_box, UiSx(10), 0);
+    lv_obj_set_style_pad_hor(input_box, UiSx(14), 0);
+    lv_obj_set_style_pad_column(input_box, UiSx(2), 0);
+    lv_obj_set_flex_flow(input_box, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(input_box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_clear_flag(input_box, LV_OBJ_FLAG_SCROLLABLE);
+
+    s_rename_input_lbl = lv_label_create(input_box);
+    lv_obj_set_width(s_rename_input_lbl, LV_SIZE_CONTENT);
+    lv_obj_set_style_max_width(s_rename_input_lbl, LV_HOR_RES - UiSx(48 + 40 + 28 + 16), 0);
+    lv_label_set_long_mode(s_rename_input_lbl, LV_LABEL_LONG_CLIP);
+    lv_obj_set_style_text_font(s_rename_input_lbl, UiFont(), 0);
+    lv_obj_set_style_text_color(s_rename_input_lbl, UiColorForeground(), 0);
+    lv_obj_clear_flag(s_rename_input_lbl, LV_OBJ_FLAG_CLICKABLE);
+
+    static const lv_point_precise_t cursor_points[] = {
+        {0, 0}, {UiSx(8), 0}, {UiSx(4), 0}, {UiSx(4), UiSy(38)}, {0, UiSy(38)}, {UiSx(8), UiSy(38)}};
+    auto* cursor = lv_line_create(input_box);
+    lv_line_set_points(cursor, cursor_points, 6);
+    lv_obj_set_style_line_width(cursor, UiSx(2), 0);
+    lv_obj_set_style_line_color(cursor, UiColorForeground(), 0);
+    lv_obj_clear_flag(cursor, LV_OBJ_FLAG_CLICKABLE);
+
+    s_rename_hint_lbl = lv_label_create(card);
+    lv_obj_set_width(s_rename_hint_lbl, lv_pct(100));
+    lv_label_set_long_mode(s_rename_hint_lbl, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_font(s_rename_hint_lbl, small, 0);
+    lv_obj_set_style_text_color(s_rename_hint_lbl, UiColorForeground(), 0);
+    lv_label_set_text(s_rename_hint_lbl, CloudText("最多 32 个字 · 点确定保存", "Max 32 chars · tap Confirm to save"));
+
+    auto* btn_row = lv_obj_create(card);
+    lv_obj_remove_style_all(btn_row);
+    lv_obj_set_size(btn_row, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(btn_row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(btn_row, UiSx(12), 0);
+    lv_obj_clear_flag(btn_row, LV_OBJ_FLAG_SCROLLABLE);
+
+    auto* cancel_btn = SettingsValetButton(btn_row, CloudText("取消", "Cancel"), [](lv_event_t*) {
+        lv_async_call([](void*) { CloseRenameSheet(); }, nullptr);
+    });
+    lv_obj_set_flex_grow(cancel_btn, 1);
+    auto* save_btn = SettingsValetButton(btn_row, CloudText("保存", "Save"), [](lv_event_t*) {
+        SubmitRename();
+    }, 0, true);
+    lv_obj_set_flex_grow(save_btn, 1);
+
+    RefreshRenameSheet();
+}
+static void StartRenameClicked(lv_event_t* event) {
+    const auto profiles = valet::LoadAssistantProfiles();
+    const auto index = static_cast<size_t>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
+    if (index >= profiles.items.size()) return;
+    OpenRenameSheet(profiles.items[index].id, profiles.items[index].name);
+}
+static void StartSetup() {
     if (s_setup_starting) return;
-    s_setup_rename = rename;
     s_setup_visible = true;
     s_setup_starting = true;
     // 进入「添加助理」会整页重建，页面代数随之变化，所以这里不能用代数判断页面还在不在：
@@ -137,33 +393,46 @@ static void ApplyProfileChange(lv_event_t* event) {
     RefreshCloudOptions();
     if (!TaskExecutor::Schedule([id, action, generation]() {
         auto latest = valet::LoadAssistantProfiles();
-        const bool changed = action >= 0 ? latest.Select(id) : latest.Remove(id);
-        const bool ok = changed && valet::SaveAssistantProfiles(latest);
+        bool changed = action >= 0 ? latest.Select(id) : latest.Remove(id);
+        bool ok = changed && valet::SaveAssistantProfiles(latest);
+        if (ok && action >= 0 && ChatCloudSavedProvider() != ChatCloudProvider::Custom) {
+            ok = ChatCloudSaveProvider(ChatCloudProvider::Custom) &&
+                 ConversationController::GetInstance().SwitchToSavedProvider();
+        } else if (ok && action >= 0 && ChatCloudSavedProvider() == ChatCloudProvider::Custom) {
+            (void)ConversationController::GetInstance().SwitchToSavedProvider();
+        } else if (ok && action < 0 && latest.items.empty() && ChatCloudSavedProvider() == ChatCloudProvider::Custom) {
+            (void)ChatCloudSaveProvider(kChatCloudDefaultProvider);
+            (void)ConversationController::GetInstance().SwitchToSavedProvider();
+        }
         s_cloud_busy.store(false);
-        struct Result { bool ok; uint32_t generation; };
-        auto* result = new Result{ok, generation};
+        struct Result { bool ok; bool need_rebuild; bool reset_scroll; uint32_t generation; };
+        auto* result = new Result{ok, action < 0 && latest.items.empty(), action < 0, generation};
         if (!ScreenLvAsync([](void* context) {
             auto* result = static_cast<Result*>(context);
             if (s_ui.alive && s_ui_generation == result->generation) {
-                if (result->ok && s_assistants) {
-                    lv_obj_clean(s_assistants);
-                    BuildAssistants(s_assistants);
+                if (result->ok) {
+                    if (result->need_rebuild) {
+                        RebuildPage();
+                    } else if (s_assistants) {
+                        RefreshAssistantList(result->reset_scroll);
+                    }
                 }
                 RefreshCloudOptions();
-                if (s_ui.cloud_status) lv_label_set_text(s_ui.cloud_status, result->ok
-                    ? CloudText("已保存。重新进入对话后使用所选助理。", "Saved. Reopen the conversation to use this assistant.")
-                    : CloudText("保存失败，请重试", "Could not save. Try again."));
+                ScreenShowToast(result->ok ? CloudText("已切换", "Switched")
+                                           : CloudText("保存失败，请重试", "Could not save. Try again."));
             }
             delete result;
         }, result)) delete result;
-    }, TaskDomain::Storage)) {
+    }, TaskDomain::Voice)) {
         s_cloud_busy.store(false);
         RefreshCloudOptions();
     }
 }
 // 点的按钮就在要重画的列表里：等这次点击处理完再重画
-static void RefreshAssistantListLater() {
-    lv_async_call([](void*) { RefreshAssistantList(); }, nullptr);
+static void RefreshAssistantListLater(bool reset_scroll = false) {
+    lv_async_call(reset_scroll ? [](void*) { RefreshAssistantList(true); }
+                               : [](void*) { RefreshAssistantList(false); },
+                  nullptr);
 }
 // 列表里每张卡底下一排斜切：使用（在用的是「✓ 正在使用」，点不了）/ 管理
 static void OnCardAction(lv_event_t* event) {
@@ -172,12 +441,12 @@ static void OnCardAction(lv_event_t* event) {
         return;
     }
     s_detail = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
-    RefreshAssistantListLater();
+    RefreshAssistantListLater(true);
 }
 static void CloseDetail(lv_event_t*) {
     s_detail = -1;
     s_remove_id.clear();
-    RefreshAssistantListLater();
+    RefreshAssistantListLater(true);
 }
 static lv_obj_t* AssistantText(lv_obj_t* parent, const char* text, const lv_font_t* font) {
     auto* label = lv_label_create(parent);
@@ -198,6 +467,48 @@ static bool AssistantPaired(const valet::AssistantProfile& profile) {
 }
 static void StartMusePairClicked(lv_event_t*) {
     TaskExecutor::Schedule([] { (void)valet::muse::OpenPairing(); }, TaskDomain::Network);
+}
+static void StartMusePairFromSetupClicked(lv_event_t*) {
+    s_setup_visible = false;
+    valet::CloseSetupSession();
+    TaskExecutor::Schedule([] { (void)valet::muse::OpenPairing(); }, TaskDomain::Network);
+    lv_async_call([](void*) { RebuildPage(); }, nullptr);
+}
+static void SwitchToOfficialClicked(lv_event_t*) {
+    if (ChatCloudSavedProvider() != ChatCloudProvider::Custom || s_cloud_busy.exchange(true)) return;
+    ++s_ui_generation;
+    if (!TaskExecutor::Schedule([]() {
+        const bool ok = ChatCloudSaveProvider(kChatCloudDefaultProvider) &&
+                        ConversationController::GetInstance().SwitchToSavedProvider();
+        auto* result = new bool(ok);
+        if (!ScreenLvAsync([](void* context) {
+            const bool ok = *static_cast<bool*>(context);
+            delete static_cast<bool*>(context);
+            s_cloud_busy.store(false);
+            if (s_ui.alive && s_page_obj && lv_obj_is_valid(s_page_obj)) {
+                RebuildPage();
+            }
+            ScreenShowToast(ok ? CloudText("已切换", "Switched")
+                               : CloudText("保存失败，请重试", "Could not save. Try again."));
+        }, result)) {
+            delete result;
+            s_cloud_busy.store(false);
+        }
+    }, TaskDomain::Voice)) {
+        s_cloud_busy.store(false);
+    }
+}
+static void OnBookAskClicked(lv_event_t* event) {
+    const auto choice = static_cast<ChatCloudBookAsk>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
+    if (choice == ChatCloudBookAskChoice()) return;
+    if (!TaskExecutor::Schedule([choice]() {
+        (void)ChatCloudSaveBookAsk(choice);
+        ScreenLvAsync([](void*) {
+            if (s_ui.alive && s_ui.book_ask_seg && lv_obj_is_valid(s_ui.book_ask_seg)) {
+                SettingsValetSelect(s_ui.book_ask_seg, static_cast<int>(ChatCloudBookAskChoice()));
+            }
+        }, nullptr);
+    }, TaskDomain::Storage)) {}
 }
 static void ConfirmMusePairClicked(lv_event_t*) {
     (void)valet::muse::ConfirmPairing();
@@ -232,14 +543,27 @@ static bool BuildAssistantDetail(lv_obj_t* page, const valet::AssistantProfiles&
     std::snprintf(line, sizeof(line), "%s · %s", AssistantBackend(profile),
                   current ? CloudText("当前使用", "In use") : CloudText("已保存", "Saved"));
     AssistantText(page, line, small);
-    // 没连上时用列表底下那句（同一段字，不另占空间）
-    AssistantText(page, !paired ? CloudText("添加时设备会马上去连助理；助理那边要求批准的话，请在十分钟内批准。", "The device connects as soon as you add an assistant. If it asks for approval, approve within ten minutes.")
-                        : profile.live ? CloudText("能提问、通话，带上正在读的页。", "Ask, call, and share the page you read.")
-                                       : CloudText("能提问；通话还没配好。", "Ask works; calls are not set up yet."),
+    const bool supports_call = custom_chat::BackendSupportsCall(profile.connection.backend);
+    AssistantText(page, !paired
+                        ? (profile.connection.backend == custom_chat::Backend::Muse
+                               ? CloudText("请在 Muse App 里完成蓝牙配对，并在设备端确认绑定。", "Pair via Bluetooth in the Muse App and confirm on device.")
+                               : CloudText("添加时设备会马上去连助理；助理那边要求批准的话，请在十分钟内批准。", "The device connects as soon as you add an assistant. If it asks for approval, approve within ten minutes."))
+                        : !supports_call
+                              ? CloudText("能提问，带上正在读的页（不支持通话）。", "Ask and share the page you read (no Call).")
+                              : profile.live
+                                    ? CloudText("能提问、通话，带上正在读的页。", "Ask, call, and share the page you read.")
+                                    : CloudText("能提问；通话还没配好。", "Ask works; calls are not set up yet."),
                   small);
-    AssistantText(page, profile.connection.url.c_str(), small);
-    if (!current) SettingsValetButton(page, CloudText("使用这个助理", "Use this assistant"), ApplyProfileChange, static_cast<intptr_t>(i), true);
-    SettingsValetButton(page, CloudText("改名", "Rename"), StartRenameClicked);
+    if (!profile.connection.url.empty()) {
+        AssistantText(page, profile.connection.url.c_str(), small);
+    }
+    if (!current || ChatCloudSavedProvider() != ChatCloudProvider::Custom) {
+        SettingsValetButton(page, CloudText("使用这个助理", "Use this assistant"), ApplyProfileChange, static_cast<intptr_t>(i), true);
+    }
+    if (profile.connection.backend == custom_chat::Backend::Muse) {
+        SettingsValetButton(page, CloudText("蓝牙配对 / 重新配对", "Bluetooth pairing"), StartMusePairClicked);
+    }
+    SettingsValetButton(page, CloudText("改名", "Rename"), StartRenameClicked, static_cast<intptr_t>(i));
     SettingsValetButton(page, CloudText("移除此助理", "Remove assistant"), AskRemove, static_cast<intptr_t>(i));
     return true;
 }
@@ -247,8 +571,7 @@ static void BuildAssistants(lv_obj_t* page) {
     if (s_setup_visible) {
         const auto setup = valet::GetSetupStatus();
         auto* title = lv_label_create(page);
-        lv_label_set_text(title, s_setup_rename ? CloudText("在手机或电脑上改名", "Rename on a phone or computer")
-                                                : CloudText("在手机或电脑上添加助理", "Add on a phone or computer"));
+        lv_label_set_text(title, CloudText("在手机或电脑上添加助理", "Add on a phone or computer"));
         auto* hint = lv_label_create(page);
         lv_obj_set_width(hint, lv_pct(100));
         lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
@@ -268,12 +591,20 @@ static void BuildAssistants(lv_obj_t* page) {
             auto* steps = lv_label_create(page);
             lv_obj_set_width(steps, lv_pct(100));
             lv_label_set_long_mode(steps, LV_LABEL_LONG_WRAP);
-            lv_label_set_text(steps, s_setup_rename
-                ? CloudText("同一 Wi-Fi 扫码打开 → 在「已保存的助理」里点「改名」。二维码十分钟有效。", "Same Wi-Fi, scan → in Saved assistants choose Rename. QR expires in 10 minutes.")
-                : CloudText("同一 Wi-Fi → 复制提示给助理 → 粘贴回复保存。二维码十分钟有效。", "Same Wi-Fi → send prompt → paste reply and save. QR expires in 10 minutes."));
+            lv_label_set_text(steps, CloudText("同一 Wi-Fi → 复制提示给助理 → 粘贴回复保存。二维码十分钟有效。",
+                                               "Same Wi-Fi → send prompt → paste reply and save. QR expires in 10 minutes."));
         } else if (!opening) {
             SettingsCreateSelectableOption(page, CloudText("去网络设置", "Network settings"), OpenWifi, 0);
             SettingsCreateSelectableOption(page, CloudText("再试一次", "Try again"), StartSetupClicked, 0);
+        }
+        if (valet::muse::HasSdkToken()) {
+            bool has_muse = false;
+            for (const auto& p : valet::LoadAssistantProfiles().items) {
+                if (p.connection.backend == custom_chat::Backend::Muse) { has_muse = true; break; }
+            }
+            if (!has_muse) {
+                SettingsValetButton(page, CloudText("改用 Muse 蓝牙配对添加", "Pair Muse via Bluetooth"), StartMusePairFromSetupClicked);
+            }
         }
         SettingsCreateSelectableOption(page, CloudText("返回", "Back"), StopSetupClicked, 0);
         return;
@@ -311,41 +642,16 @@ static void BuildAssistants(lv_obj_t* page) {
                             CloseMusePairClicked);
         return;
     }
-    // Heading: how many, and the way to add one.
-    auto* head = lv_obj_create(page);
-    lv_obj_remove_style_all(head);
-    lv_obj_set_size(head, lv_pct(100), 78);
-    lv_obj_clear_flag(head, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_clear_flag(head, LV_OBJ_FLAG_CLICKABLE);
-    auto* title = lv_label_create(head);
-    lv_label_set_text_fmt(title, "%s · %u", CloudText("我的助理", "My assistants"), static_cast<unsigned>(profiles.items.size()));
-    lv_obj_set_style_text_font(title, strong, 0);
-    lv_obj_align(title, LV_ALIGN_LEFT_MID, 0, 0);
-    if (profiles.items.size() < valet::kMaxAssistants) {
-        auto* add = SettingsValetButton(head, CloudText("+ 添加助理", "+ Add"), StartSetupClicked);
-        lv_obj_set_width(add, 210);
-        lv_obj_align(add, LV_ALIGN_RIGHT_MID, 0, 0);
-    }
-    auto* tip = lv_label_create(page);
-    lv_obj_set_width(tip, lv_pct(100));
-    lv_label_set_long_mode(tip, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_font(tip, small, 0);
-    lv_obj_set_style_text_line_space(tip, 6, 0);
-    lv_label_set_text(tip, profiles.items.empty()
-        ? CloudText("还没有助理。点「添加助理」，用手机或电脑连。", "No assistants yet. Add one using your phone or computer.")
-        : CloudText("点「使用」切换。提问和通话都会用选中的助理，各自的对话记录分开保存。", "Choose Use to switch. Ask and Call both use the selected assistant; histories stay separate."));
-    for (size_t i = 0; i < profiles.items.size(); ++i) {
-        const auto& profile = profiles.items[i];
-        const bool current = profile.id == profiles.active_id;
+    const bool official_active = ChatCloudSavedProvider() != ChatCloudProvider::Custom;
+    auto build_official_card = [&](bool empty_mode) {
         auto* card = lv_obj_create(page);
         lv_obj_remove_style_all(card);
-        lv_obj_set_size(card, lv_pct(100), 238);
+        lv_obj_set_size(card, lv_pct(100), 116);
         lv_obj_set_style_border_width(card, 3, 0);
         lv_obj_set_style_border_color(card, lv_color_black(), 0);
         lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_clear_flag(card, LV_OBJ_FLAG_CLICKABLE);
-        if (current) {
-            // The one in use carries a thick bar on its left edge.
+        if (official_active) {
             auto* bar = lv_obj_create(card);
             lv_obj_remove_style_all(bar);
             lv_obj_set_size(bar, 9, lv_pct(100));
@@ -353,41 +659,113 @@ static void BuildAssistants(lv_obj_t* page) {
             lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
             lv_obj_clear_flag(bar, LV_OBJ_FLAG_CLICKABLE);
         }
-        const int left = current ? 36 : 27;
+        const int left = official_active ? 30 : 22;
+        const int slant_w = 132;
+        const int card_w = 617;
+        const char* cells[1] = {official_active ? CloudText("✓ 在用", "✓ In use") : CloudText("使用", "Use")};
+        auto* row = ValetSlantCreate(card, slant_w, 50, cells, 1, official_active ? 0b1 : 0, false,
+                                     official_active ? nullptr : SwitchToOfficialClicked, nullptr);
+        lv_obj_set_pos(row, card_w - slant_w - 18, 16);
+        if (official_active) lv_obj_clear_flag(ValetSlantCell(row, 0), LV_OBJ_FLAG_CLICKABLE);
+
+        auto* name = lv_label_create(card);
+        lv_label_set_text(name, CloudText("百问", "Baiwen"));
+        lv_obj_set_style_text_font(name, strong, 0);
+        lv_obj_set_width(name, card_w - left - slant_w - 32);
+        lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
+        lv_obj_set_pos(name, left, 22);
+
+        auto* sub = lv_label_create(card);
+        lv_label_set_text(sub, empty_mode ? CloudText("官方订阅 · 仅提问 · 当前使用", "Official plan · Ask only · In use")
+                                          : CloudText("官方订阅 · 仅提问", "Official plan · Ask only"));
+        lv_obj_set_style_text_font(sub, small, 0);
+        lv_obj_set_width(sub, card_w - left - 20);
+        lv_label_set_long_mode(sub, LV_LABEL_LONG_DOT);
+        lv_obj_set_pos(sub, left, 74);
+    };
+
+    if (profiles.items.empty()) {
+        AssistantText(page, CloudText("添加自建助理", "Add custom assistant"), strong);
+        AssistantText(page, CloudText("还没有自建助理。扫码添加 OpenClaw / Hermes，或通过蓝牙配对添加 Muse。",
+                                      "No custom assistant yet. Scan to add OpenClaw / Hermes, or pair Muse via Bluetooth."),
+                      small);
+        SettingsValetButton(page, CloudText("+ 扫码添加 OpenClaw / Hermes", "+ Scan to add OpenClaw / Hermes"), StartSetupClicked, 0, true);
+        if (valet::muse::HasSdkToken()) {
+            SettingsValetButton(page, CloudText("通过 Muse 蓝牙配对添加", "Pair Muse via Bluetooth"), StartMusePairClicked);
+        }
+        SettingsValetGap(page, 12);
+        AssistantText(page, CloudText("可用助理 · 1", "Assistants · 1"), strong);
+        build_official_card(true);
+        return;
+    }
+
+    // Heading: flat count (official + custom), and compact "+ Add" on the right.
+    auto* head = lv_obj_create(page);
+    lv_obj_remove_style_all(head);
+    lv_obj_set_size(head, lv_pct(100), 68);
+    lv_obj_clear_flag(head, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(head, LV_OBJ_FLAG_CLICKABLE);
+    auto* title = lv_label_create(head);
+    lv_label_set_text_fmt(title, "%s · %u", CloudText("我的助理", "My assistants"),
+                          static_cast<unsigned>(1 + profiles.items.size()));
+    lv_obj_set_style_text_font(title, strong, 0);
+    lv_obj_align(title, LV_ALIGN_LEFT_MID, 0, 0);
+    if (profiles.items.size() < valet::kMaxAssistants) {
+        auto* add = SettingsValetButton(head, CloudText("+ 添加", "+ Add"), StartSetupClicked);
+        // The default button is 78 px tall; this row is 68 px and clips children, which ate the top and bottom borders.
+        lv_obj_set_size(add, 160, 52);
+        lv_obj_align(add, LV_ALIGN_RIGHT_MID, 0, 0);
+    }
+
+    build_official_card(false);
+
+    for (size_t i = 0; i < profiles.items.size(); ++i) {
+        const auto& profile = profiles.items[i];
+        const bool current = !official_active && profile.id == profiles.active_id;
+        auto* card = lv_obj_create(page);
+        lv_obj_remove_style_all(card);
+        lv_obj_set_size(card, lv_pct(100), 116);
+        lv_obj_set_style_border_width(card, 3, 0);
+        lv_obj_set_style_border_color(card, lv_color_black(), 0);
+        lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_clear_flag(card, LV_OBJ_FLAG_CLICKABLE);
+        if (current) {
+            auto* bar = lv_obj_create(card);
+            lv_obj_remove_style_all(bar);
+            lv_obj_set_size(bar, 9, lv_pct(100));
+            lv_obj_set_style_bg_color(bar, lv_color_black(), 0);
+            lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+            lv_obj_clear_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+        }
+        const int left = current ? 30 : 22;
+        const int slant_w = 248;
+        const int card_w = 617;
+        const char* cells[2] = {current ? CloudText("✓ 在用", "✓ In use") : CloudText("使用", "Use"),
+                                CloudText("配置", "Configure")};
+        auto* row = ValetSlantCreate(card, slant_w, 50, cells, 2, current ? 0b01 : 0, false, OnCardAction,
+                                     reinterpret_cast<void*>(static_cast<intptr_t>(i)));
+        lv_obj_set_pos(row, card_w - slant_w - 18, 16);
+        if (current) lv_obj_clear_flag(ValetSlantCell(row, 0), LV_OBJ_FLAG_CLICKABLE);
+
         auto* name = lv_label_create(card);
         lv_label_set_text(name, profile.name.c_str());
         lv_obj_set_style_text_font(name, strong, 0);
-        lv_obj_set_width(name, 540);
+        lv_obj_set_width(name, card_w - left - slant_w - 32);
         lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
-        lv_obj_set_pos(name, left, 26);
+        lv_obj_set_pos(name, left, 22);
+
         auto* state = lv_label_create(card);
-        // Capabilities are recorded by a real handshake; say so when the call was not verified.
-        // 有长期凭据才算连上过；没有就是还在等批准，或配对码已经过期。
         const bool paired = AssistantPaired(profile);
-        lv_label_set_text_fmt(state, "%s · %s%s", AssistantBackend(profile),
-            current ? CloudText("当前使用", "In use") : CloudText("已保存", "Saved"),
-            !paired ? CloudText(" · 还没连上", " · not connected yet")
-                    : profile.live ? "" : CloudText(" · 通话未验证", " · call not verified"));
+        const bool supports_call = custom_chat::BackendSupportsCall(profile.connection.backend);
+        const char* cap = !paired ? CloudText("还没连上", "not connected yet")
+                        : !supports_call ? CloudText("仅提问", "Ask only")
+                        : profile.live ? CloudText("提问 · 通话", "Ask · Call")
+                                       : CloudText("通话未验证", "call not verified");
+        lv_label_set_text_fmt(state, "%s · %s", AssistantBackend(profile), cap);
         lv_obj_set_style_text_font(state, small, 0);
-        lv_obj_set_pos(state, left, 80);
-        // 一排斜切两格（同模拟器）：在用的「✓ 正在使用」填黑 / 管理；别的「使用」/ 管理
-        const char* cells[2] = {current ? CloudText("✓ 正在使用", "✓ In use") : CloudText("使用", "Use"),
-                                CloudText("管理", "Manage")};
-        auto* row = ValetSlantCreate(card, 617 - 6 - left - 27, 76, cells, 2, current ? 0b01 : 0, false, OnCardAction,
-                                     reinterpret_cast<void*>(static_cast<intptr_t>(i)));
-        lv_obj_set_pos(row, left, 132);
-        if (current) lv_obj_clear_flag(ValetSlantCell(row, 0), LV_OBJ_FLAG_CLICKABLE);
-    }
-    if (!profiles.items.empty()) {
-        auto* note = lv_label_create(page);
-        lv_label_set_text(note, CloudText("添加时设备会马上去连助理；助理那边要求批准的话，请在十分钟内批准。", "The device connects as soon as you add an assistant. If it asks for approval, approve within ten minutes."));
-        lv_obj_set_width(note, lv_pct(100));
-        lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
-        lv_obj_set_style_text_font(note, small, 0);
-        lv_obj_set_style_text_line_space(note, 6, 0);
-    }
-    if (valet::muse::HasSdkToken()) {
-        SettingsValetButton(page, CloudText("Muse 蓝牙配对", "Muse BLE Pairing"), StartMusePairClicked);
+        lv_obj_set_width(state, card_w - left - 20);
+        lv_label_set_long_mode(state, LV_LABEL_LONG_DOT);
+        lv_obj_set_pos(state, left, 74);
     }
 }
 
@@ -414,46 +792,13 @@ static void RefreshCloudOptions() {
             ? CloudText("正在保存…", "Saving...")
             : saved != ChatCloudActiveProvider()
             ? CloudText("正在切换…", "Switching...")
-            : CloudText("换一个马上生效，不用重启。正在进行的对话会结束。", "Takes effect at once, no restart. A conversation in progress ends."));
-    }
-}
-
-// 谁来回答：保存、拆旧通道、换新云服务都在语音任务上做（内部 RAM 栈，写 NVS 安全；与对话会话串行）。不重启。
-static void OnCloudClicked(lv_event_t* e) {
-    const auto provider = static_cast<ChatCloudProvider>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
-    if (provider == ChatCloudSavedProvider() || s_cloud_busy.exchange(true)) {
-        return;
-    }
-    ++s_ui_generation;
-    ESP_LOGI(TAG, "operation=switch_provider provider=%d", static_cast<int>(provider));
-    RefreshCloudOptions();
-    if (!TaskExecutor::Schedule([provider]() {
-        const bool ok = ChatCloudSaveProvider(provider) && ConversationController::GetInstance().SwitchToSavedProvider();
-        auto* result = new bool(ok);
-        if (!ScreenLvAsync([](void* context) {
-            const bool ok = *static_cast<bool*>(context);
-            delete static_cast<bool*>(context);
-            s_cloud_busy.store(false);
-            if (s_ui.alive && s_page_obj && lv_obj_is_valid(s_page_obj)) {
-                // 官方和自建这一页的内容不同：整页重画
-                lv_obj_clean(s_page_obj);
-                SettingsConversationTab_Build(s_page_obj);
-                SettingsConversationTab_OnActivated();
-            }
-            ScreenShowToast(ok ? CloudText("已切换，不用重启", "Switched, no restart")
-                               : CloudText("保存失败，请重试", "Could not save. Try again."));
-        }, result)) {
-            delete result;
-            s_cloud_busy.store(false);
-        }
-    }, TaskDomain::Voice)) {
-        s_cloud_busy.store(false);
-        RefreshCloudOptions();
+            : CloudText("正在进行的对话会结束。", "A conversation in progress ends."));
     }
 }
 
 static void RefreshOptions() {
     RefreshCloudOptions();
+    if (s_ui.book_ask_seg) SettingsValetSelect(s_ui.book_ask_seg, static_cast<int>(ChatCloudBookAskChoice()));
     if (s_ui.speech_seg) SettingsValetSelect(s_ui.speech_seg, !s_ui.known ? -1 : s_ui.enabled ? 0 : 1);
     if (s_ui.toggle) {
         lv_obj_set_state(s_ui.toggle, LV_STATE_CHECKED, s_ui.known && s_ui.enabled);
@@ -547,91 +892,54 @@ void SettingsConversationTab_Build(lv_obj_t* page) {
     lv_obj_set_style_pad_row(page, 0, 0);
     // 显示保存的选择：在书里提问时正在用的可能临时是另一个（见 阅读与字库 → 书里提问）
     const bool custom = ChatCloudSavedProvider() == ChatCloudProvider::Custom;
-    // While an assistant is being added the page does that one thing.
-    const bool adding = custom && s_setup_visible;
+    const auto profiles = valet::LoadAssistantProfiles();
+    const bool focused = s_setup_visible || s_detail >= 0 || valet::muse::GetPairState() != valet::muse::PairState::kOff;
 
-    // Who is answering right now.
-    if (!adding) {
-        const auto profiles = valet::LoadAssistantProfiles();
-        const auto* active = profiles.Active();
-        std::string title = ProviderName(ChatCloudSavedProvider()), detail;
-        bool ok = true;
-        if (!custom) detail = CloudText("官方订阅，正在用", "Official plan, in use");
-        else if (active) {
-            title = active->name + " · " + custom_chat::BackendLabel(active->connection.backend);
-            ok = AssistantPaired(*active);
-            detail = ok ? CloudText("已连接过，正在用", "Connected, in use")
-                        : CloudText("还没连上。请在助理那边批准这台设备，或重新添加", "Not connected yet. Approve this device, or add it again");
-        } else { detail = CloudText("还没有助理", "No assistant yet"); ok = false; }
-        SettingsValetCard(page, title.c_str(), detail.c_str(), ok);
-        SettingsValetGap(page, 30);
-        // 谁来回答 = 这一版的官方云服务（百问 / 网易）+ 自建；没有小智。
-        SettingsValetLabel(page, CloudText("谁来回答", "Who answers"));
-        const std::string official = ProviderName(kChatCloudDefaultProvider);
-        const char* const names[] = {official.c_str(), CloudText("自建", "Custom")};
-        static const intptr_t kValues[] = {static_cast<intptr_t>(kChatCloudDefaultProvider),
-                                           static_cast<intptr_t>(ChatCloudProvider::Custom)};
-        s_ui.provider_seg = SettingsValetSegments(page, names, 2, OnCloudClicked, kValues);
-        s_ui.cloud_status = SettingsValetNote(page, "");
-        if (!custom) {
-            const std::string plan = official + CloudText("用的是随机送的订阅。只有按住说话，没有通话。",
-                                                         " uses the bundled plan: hold to talk, no calls.");
-            // Its own paragraph: the line above is about switching, this one about the current service.
-            lv_obj_set_style_margin_top(SettingsValetNote(page, plan.c_str()), 14, 0);
+    s_assistants = lv_obj_create(page);
+    lv_obj_remove_style_all(s_assistants);
+    lv_obj_set_width(s_assistants, lv_pct(100));
+    lv_obj_set_height(s_assistants, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(s_assistants, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(s_assistants, 14, 0);
+    lv_obj_clear_flag(s_assistants, LV_OBJ_FLAG_SCROLLABLE);
+    BuildAssistants(s_assistants);
+    if (s_setup_poll) lv_timer_delete(s_setup_poll);   // a rebuild of the page replaces the old poll
+    s_setup_poll = lv_timer_create([](lv_timer_t*) {
+        if (!s_ui.alive) return;
+        static uint8_t last_muse = 0;
+        const uint8_t cur_muse = static_cast<uint8_t>(valet::muse::GetPairState());
+        if (cur_muse != last_muse) {
+            last_muse = cur_muse;
+            RebuildPage();
+            return;
         }
-        // 书里提问单独设了：说一声，免得在书里发现不是同一个助理；点进去改
-        if (ChatCloudBookAskChoice() != ChatCloudBookAsk::Follow) {
-            const std::string book = std::string(CloudText("书里提问另外设了：", "In books you use: ")) +
-                ProviderName(ChatCloudBookProvider());
-            SettingsValetGap(page, 14);
-            SettingsValetRow(page, book.c_str(), CloudText("选字和问这一页走它 · 去阅读与字库改", "Selection and page questions · change in Reading"),
-                             [](lv_event_t*) { lv_async_call([](void*) { SettingsScreen_OpenReading(); }, nullptr); }, 0, true);
-        }
-        SettingsValetGap(page, 30);
-    } else {
-        s_ui.cloud_status = SettingsValetNote(page, "");
-        lv_obj_add_flag(s_ui.cloud_status, LV_OBJ_FLAG_HIDDEN);
-    }
-    RefreshCloudOptions();
+        if (!s_setup_visible || s_setup_starting) return;
+        static std::string last;
+        const auto setup = valet::GetSetupStatus();
+        const auto key = setup.note + (setup.running ? "1" : "0") + (setup.starting ? "s" : "");
+        if (key != last) { last = key; RefreshAssistantList(); }
+        if (!setup.running && !setup.starting && !setup.url.empty()) valet::CloseSetupSession();
+    }, 1000, nullptr);
 
-    if (custom) {
-        s_assistants = lv_obj_create(page);
-        lv_obj_remove_style_all(s_assistants);
-        lv_obj_set_width(s_assistants, lv_pct(100));
-        lv_obj_set_height(s_assistants, LV_SIZE_CONTENT);
-        lv_obj_set_flex_flow(s_assistants, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_style_pad_row(s_assistants, 20, 0);
-        lv_obj_clear_flag(s_assistants, LV_OBJ_FLAG_SCROLLABLE);
-        BuildAssistants(s_assistants);
-        if (s_setup_poll) lv_timer_delete(s_setup_poll);   // a rebuild of the page replaces the old poll
-        s_setup_poll = lv_timer_create([](lv_timer_t*) {
-            if (!s_ui.alive) return;
-            static uint8_t last_muse = 0;
-            const uint8_t cur_muse = static_cast<uint8_t>(valet::muse::GetPairState());
-            if (cur_muse != last_muse) {
-                last_muse = cur_muse;
-                RefreshAssistantList();
-            }
-            if (!s_setup_visible || s_setup_starting) return;
-            static std::string last;
-            const auto setup = valet::GetSetupStatus();
-            const auto key = setup.note + (setup.running ? "1" : "0") + (setup.starting ? "s" : "");
-            if (key != last) { last = key; RefreshAssistantList(); }
-            // 只在配置页开过又过期时收尾；还在启动（叫醒 Wi-Fi、开服务）时不能关，
-            // 否则服务刚起来就被这里关掉。
-            if (!setup.running && !setup.starting && !setup.url.empty()) valet::CloseSetupSession();
-        }, 1000, nullptr);
-        if (!adding) SettingsValetGap(page, 30);
-    }
-    // Local switch (NetEase / Xiaozhi protocol, own assistant): known at once; the official server is asked.
     if (ChatCloudUsesXiaozhiProtocol() || custom) {
         s_ui.known = true;
         s_ui.enabled = ChatCloudLocalTtsEnabled();
     }
-    if (adding) { RefreshOptions(); return; }
+    if (focused || profiles.items.empty()) {
+        RefreshOptions();
+        return;
+    }
 
-    // Whether replies are spoken. For the official service this is a server-side preference
-    // (ConversationSettingsQueryTts / SaveTts); for the others it is kept on the device, for all services.
+    SettingsValetGap(page, 18);
+    SettingsValetLabel(page, CloudText("书里提问（选字 / 问这一页）", "In books"));
+    const std::string official = ProviderName(kChatCloudDefaultProvider);
+    const char* const book_opts[] = {CloudText("跟上面一样", "Follow"), official.c_str(), CloudText("自建", "Custom")};
+    static const intptr_t kBookAsk[] = {static_cast<intptr_t>(ChatCloudBookAsk::Follow),
+                                        static_cast<intptr_t>(ChatCloudBookAsk::Official),
+                                        static_cast<intptr_t>(ChatCloudBookAsk::Custom)};
+    s_ui.book_ask_seg = SettingsValetSegments(page, book_opts, 3, OnBookAskClicked, kBookAsk);
+
+    SettingsValetGap(page, 18);
     SettingsValetLabel(page, CloudText("助手回答时", "When the assistant answers"));
     const char* const speech[] = {CloudText("念出来", "Speak"), CloudText("只看字", "Text only")};
     static const intptr_t kSpeech[] = {1, 0};
@@ -644,6 +952,7 @@ void SettingsConversationTab_Build(lv_obj_t* page) {
 void SettingsConversationTab_Reset() {
     s_page.Unbind();
     s_request.reset();
+    CloseRenameSheet();
     s_setup_visible = false;
     s_remove_id.clear();
     s_detail = -1;

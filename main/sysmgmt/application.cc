@@ -40,6 +40,7 @@
 #include "business/reader/book_reader_prefs.h"
 #include "business/reader/book_tap_zones.h"
 #include "ui/common/widgets/screen_common.h"
+#include "ui/common/widgets/muse_pair_prompt.h"
 #include "sysmgmt/power/standby_presentation.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "sysmgmt/system_notice.h"
@@ -297,6 +298,8 @@ void Application::DispatchClockTick() {
                     if (auto* display = Board::GetInstance().GetDisplay()) {
                         display->UpdateStatusBar();
                     }
+                    // 手机进入 Muse 配对、设备需要确认时，在任意页面弹出确认窗
+                    if (!StandbyPresentation::IsActive()) MusePairPromptPoll();
                     app->status_work_queued_.store(false, std::memory_order_release);
                 },
                 this)) {

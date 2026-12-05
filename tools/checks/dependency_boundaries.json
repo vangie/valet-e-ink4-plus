@@ -71,6 +71,7 @@
           "ui/common/drawing/font/fontpack_lvgl.h",
           "ui/common/drawing/font/ui_fonts.h",
           "ui/common/runtime/lvgl/ui_dispatch.h",
+          "ui/common/widgets/muse_pair_prompt.h",
           "ui/common/widgets/screen_common.h",
           "ui/common/widgets/weather_view.h"
         ],

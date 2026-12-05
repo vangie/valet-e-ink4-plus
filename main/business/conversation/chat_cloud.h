@@ -123,12 +123,22 @@ inline custom_chat::Config ChatCloudCustomConfig() {
 
 /** @brief 通话只属于自己的助理：选了「自建」并且连着一个助理，才有通话入口 */
 inline bool ChatCloudHasCallEntry() {
-    return ChatCloudIsCustom() && valet::LoadAssistantProfiles().Active() != nullptr;
+    if (!ChatCloudIsCustom()) {
+        return false;
+    }
+    const auto profiles = valet::LoadAssistantProfiles();
+    const auto* active = profiles.Active();
+    return active != nullptr && custom_chat::BackendSupportsCall(active->connection.backend);
 }
 
-/** @brief 书里（阅读卡片、悬窗）有没有通话：书里提问用的是自己的助理，并且有一个助理 */
+/** @brief 书里（阅读卡片、悬窗）有没有通话：书里提问用的是自己的助理，且该助理支持通话 */
 inline bool ChatCloudBookHasCallEntry() {
-    return ChatCloudBookProvider() == ChatCloudProvider::Custom && valet::LoadAssistantProfiles().Active() != nullptr;
+    if (ChatCloudBookProvider() != ChatCloudProvider::Custom) {
+        return false;
+    }
+    const auto profiles = valet::LoadAssistantProfiles();
+    const auto* active = profiles.Active();
+    return active != nullptr && custom_chat::BackendSupportsCall(active->connection.backend);
 }
 
 /** @brief 有没有一个配好的助理 */

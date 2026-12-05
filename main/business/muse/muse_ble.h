@@ -16,6 +16,8 @@ enum class PairState : uint8_t {
 bool OpenPairing();
 void ClosePairing();
 PairState GetPairState();
+/** @brief True while a phone is connected over BLE to the Muse pairing service (for the status bar icon). */
+bool IsPairingConnected();
 unsigned GetPairPromptId();
 bool ConfirmPairing(unsigned prompt_id = 0);
 const char* GetPairDeviceName();
