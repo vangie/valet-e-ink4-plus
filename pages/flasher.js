@@ -96,19 +96,11 @@ loadReleases();
 
 async function loadEsptool() {
   log("正在加载 esptool-js…");
-  const mod = await import("https://esm.sh/esptool-js@0.5.4");
+  // 0.7.1 起才支持 ESP32-S31；更早的版本连上后报不认识的芯片。
+  const mod = await import("https://esm.sh/esptool-js@0.7.1");
   return mod;
 }
 
-function toBinaryString(arrayBuffer) {
-  const bytes = new Uint8Array(arrayBuffer);
-  const chunkSize = 0x8000;
-  let result = "";
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    result += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-  }
-  return result;
-}
 
 // ── Connect / Disconnect ──────────────────────────────────────────────────────
 
@@ -161,18 +153,24 @@ elConnect.addEventListener("click", async () => {
 
 // ── Gather images ─────────────────────────────────────────────────────────────
 
+// otadata 记录下次从哪个应用槽启动。官方固件 OTA 升级后可能在 ota_1 上运行，
+// 只写 ota_0 设备仍会回到 ota_1，看上去像没刷进去。把 otadata 擦成全 0xFF，
+// bootloader 就从 ota_0 启动。只影响启动选择，不动 NVS 里的配置。
+const OTADATA_ADDR = 0xd000;
+const OTADATA_SIZE = 0x2000;
+
 async function gatherImages() {
-  const files = [];
+  const files = [{ address: OTADATA_ADDR, data: new Uint8Array(OTADATA_SIZE).fill(0xff) }];
 
   // 本地文件优先（开发者展开了 details 且选了文件）
   if (elLocalDetails.open && elAppFile.files?.length) {
     const app = elAppFile.files[0];
     log(`读取本地应用固件: ${app.name} (${app.size} bytes)`);
-    files.push({ address: 0x80000, data: toBinaryString(await app.arrayBuffer()) });
+    files.push({ address: 0x80000, data: new Uint8Array(await app.arrayBuffer()) });
     const res = elResFile.files?.[0];
     if (res) {
       log(`读取本地资源镜像: ${res.name} (${res.size} bytes)`);
-      files.push({ address: 0xa80000, data: toBinaryString(await res.arrayBuffer()) });
+      files.push({ address: 0xa80000, data: new Uint8Array(await res.arrayBuffer()) });
     }
     return files;
   }
@@ -193,7 +191,7 @@ async function gatherImages() {
     if (hex !== release.sha256) throw new Error("固件校验不通过（下载不完整或文件被改动），请刷新页面重试");
     log("SHA-256 校验通过。");
   }
-  files.push({ address: 0x80000, data: toBinaryString(buf) });
+  files.push({ address: 0x80000, data: new Uint8Array(buf) });
   return files;
 }
 
@@ -209,12 +207,14 @@ elFlash.addEventListener("click", async () => {
     const totalBytes = fileArray.reduce((acc, f) => acc + f.data.length, 0);
     let doneBefore = 0;
 
+    log("同时重置启动槽选择（otadata），刷完从新固件启动。");
     setStatus("开始擦除并写入 Flash（保留 NVS 配置）…", 5);
     await loader.writeFlash({
       fileArray,
-      flashSize: "16MB",
-      flashMode: "dio",
-      flashFreq: "80m",
+      // 只写应用和 otadata，不碰 bootloader，镜像头里的 flash 参数原样保留
+      flashSize: "keep",
+      flashMode: "keep",
+      flashFreq: "keep",
       eraseAll: false,
       compress: true,
       reportProgress(fileIndex, written, total) {

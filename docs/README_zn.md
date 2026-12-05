@@ -2,7 +2,7 @@
 
 **中文** | [English](README.md)
 
-产品能力与快速开始见[根 README](../README_zn.md)，命令和工具入口见[工具索引](../tools/README_zn.md)。本页按任务组织专题，不复制正文。
+产品介绍与快速开始见[根 README](../README.md)，硬件、引脚、架构等完整说明见[技术参考](technical-reference_zn.md)，命令和工具入口见[工具索引](../tools/README_zn.md)。本页按任务组织专题，不复制正文。
 
 ## 使用与功能
 

@@ -268,7 +268,7 @@
                 <option value="115200">115200（兼容模式）</option>
               </select>
             </div>
-            <p class="flash-note">网页刷写只更新应用和资源，不改分区表和 Bootloader。如果设备上原来是分区表不同的固件，请先用命令行完整刷一次。</p>
+            <p class="flash-note">网页刷写写入应用分区 ota_0，并让设备从它启动；不改分区表和 Bootloader。如果设备上原来是分区表不同的固件，请先用命令行完整刷一次。</p>
           </details>
 
           <div class="flash-btns">
@@ -325,6 +325,6 @@
   <script src="sim/sim.js?v=20261205-compare"></script>
   <script src="sim/touch.js?v=20261206-nokeys"></script>
   <script type="module" src="experience.js?v=20261206-nokeys"></script>
-  <script type="module" src="flasher.js?v=20261206b"></script>
+  <script type="module" src="flasher.js?v=20261206d"></script>
 </body>
 </html>

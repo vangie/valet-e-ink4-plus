@@ -2,7 +2,7 @@
 
 [中文](README_zn.md) | **English**
 
-See the [project README](../README.md) for features/getting started and the [tool index](../tools/README.md) for commands/tools. Topics below own their full content; this index provides navigation. Existing Chinese-only topics are labelled.
+See the [project README](../README.md) (Chinese, with an English section) for an overview, the [technical reference](technical-reference.md) for hardware, pins and architecture, and the [tool index](../tools/README.md) for commands/tools. Topics below own their full content; this index provides navigation. Existing Chinese-only topics are labelled.
 
 ## Usage and features
 
