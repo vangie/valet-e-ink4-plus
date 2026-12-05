@@ -344,6 +344,8 @@ function beginScrollDrag(e) {
   drag = { el, y: e.clientY, top: el.scrollTop, moved: false, id: e.pointerId };
 }
 panel.addEventListener("pointerdown", beginScrollDrag);
+// 供官方设计对比实例绑定同一个拖动处理器。
+if (!IS_OFFICIAL_COMPARISON) window._valetBeginScrollDrag = beginScrollDrag;
 window.addEventListener("pointermove", (e) => {
   if (!drag) return;
   const dy = e.clientY - drag.y;

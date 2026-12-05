@@ -157,6 +157,8 @@ function setComparing(on) {
 
 function setFullscreen(open) {
   if (!open) setComparing(false);
+  // 进全屏时就预取对比模块，这样等到点「对比官方设计」时脚本已经在缓存里。
+  if (open && !officialModule) officialModule = import("./official-simulator.js");
   cancelSceneFade();
   const from = shell.getBoundingClientRect();
   movement?.cancel();

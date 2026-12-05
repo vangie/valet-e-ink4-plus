@@ -317,6 +317,8 @@ a { color: inherit; }
 @media (max-width: 500px), (max-height: 700px) {
   .sim-key-bottom { font-size: min(15px, calc(11px / var(--sim-zoom))); }
 }
+/* 非全屏状态下键盘快捷键字母对普通访客意义不大，只在全屏时显示 */
+.site.is-play .sim-stage:not(.is-fullscreen) .sim-key-shortcut { display: none; }
 @media (pointer: coarse) {
   .sim-exit span, .sim-key-shortcut { display: none; }
   .sim-key-details:has([id$="menu-key-hold"][hidden]) { display: none; }
