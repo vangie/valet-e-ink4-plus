@@ -2,7 +2,7 @@
 
 **能和你聊书的墨水屏阅读器。** Valet 随行是 [Metalio E-Ink4 Plus](https://metalio.world/INK_4) 的开源固件：读到不懂的地方，带着书页问 AI，问完接着读；平时它也是随身助手，长按实体 AI 键就能提问。
 
-[在线体验](https://codelife.me/valet-e-ink4-plus/) · [网页刷写](https://codelife.me/valet-e-ink4-plus/#flasher) · [下载固件](https://github.com/vangie/valet-e-ink4-plus/releases) · [English](#english)
+[在线体验](https://codelife.me/valet-e-ink4-plus/) · [网页刷写](https://codelife.me/valet-e-ink4-plus/#flasher) · [下载固件](https://github.com/vangie/valet-e-ink4-plus/releases) · [English](README.en.md)
 
 <p align="center">
   <img src="docs/images/valet-screens.png" alt="Valet 随行：首页、问这一页、助手设置" width="860"/>
@@ -131,15 +131,3 @@ ESP32-S31 双核 RISC-V · 16 MB Flash + 八线 PSRAM · 4.7 英寸 684 × 1216 
 
 Valet 随行是社区项目，与设备厂商无隶属关系。刷入第三方固件的风险由使用者自行承担；需要时可以随时刷回官方固件。
 
----
-
-## English
-
-**Valet 随行** is open-source firmware for the [Metalio E-Ink4 Plus](https://metalio.world/INK_4) e-paper reader. Ask an AI about the page you are reading without leaving the book, talk to your own assistant (OpenClaw, Hermes or Muse) in real time, sync your WeChat Read shelf, browse OPDS libraries, and switch between Wi-Fi and 4G without restarting. Everything in the official firmware stays, and official updates are merged regularly (currently 2.0.85).
-
-- **Try it:** the [online simulator](https://codelife.me/valet-e-ink4-plus/) runs in any browser and can be shown side by side with the official design.
-- **Install:** open the [web flasher](https://codelife.me/valet-e-ink4-plus/#flasher) in desktop Chrome or Edge, connect the device over USB-C, pick a version and flash. Wi-Fi, assistant settings and device identity are kept. Builds are also on [Releases](https://github.com/vangie/valet-e-ink4-plus/releases): tagged versions are device-tested, `latest-build` is built by CI from `main`.
-- **Build:** ESP-IDF v6.1, target `esp32s31`; `idf.py build` produces `build/Metalio-E-Ink4-Plus.bin`. See the commands above.
-- **Docs:** [technical reference](docs/technical-reference.md) (hardware, pins, architecture, partitions; the former upstream README) and the [documentation index](docs/README.md).
-
-MIT licensed, based on [CloudZao/Metalio-E-INK4-Plus](https://github.com/CloudZao/Metalio-E-INK4-Plus). A community project, not affiliated with the device maker.
