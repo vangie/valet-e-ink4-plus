@@ -62,14 +62,21 @@ jobs:
             Metalio-E-Ink4-Plus.bin.sha256
           retention-days: 90
 
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    # ESP-IDF 镜像里没有 gh，发布放在普通 runner 上做
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: firmware
+
       - name: Publish latest-build release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # 容器里以 root 跑，git 会把工作区判成 dubious ownership
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           TAG="latest-build"
-          SHORT_SHA=$(git rev-parse --short HEAD)
+          SHORT_SHA="${GITHUB_SHA::7}"
           TITLE="最新构建 (main @ ${SHORT_SHA})"
           NOTES="由 CI 自动构建，每次推送到 main 时更新。\n\n提交: ${GITHUB_SHA}"
           gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes 2>/dev/null || true
