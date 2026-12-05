@@ -32,6 +32,8 @@ jobs:
         shell: bash
         run: |
           . $IDF_PATH/export.sh
+          # 资源生成脚本（resources.bin）依赖 Pillow 和 qoi-conv，镜像里没有
+          python -m pip install --no-cache-dir Pillow qoi-conv
           idf.py build
 
       - name: Prepare artifacts
