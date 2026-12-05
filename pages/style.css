@@ -208,7 +208,7 @@ a { color: inherit; }
   --sim-zoom: var(--focus-zoom, 1);
   zoom: var(--sim-zoom);
 }
-.sim-stage.is-comparing { padding: 62px 16px 16px; }
+.sim-stage.is-comparing { padding: 62px 16px 72px; }
 .is-comparing .sim-devices {
   display: flex;
   align-items: center;
