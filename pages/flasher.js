@@ -1,8 +1,9 @@
 // WebSerial ESP32-S31 flasher for Valet E-Ink4 Plus using esptool-js.
-// Downloads firmware from a selected GitHub Release, or from local files for developers.
+// 固件来自站点里的 firmware/（部署 Pages 时从 GitHub Releases 拷过来，见
+// tools/pages/fetch_firmware.py）。浏览器不能跨域下载 Release 附件，GitHub API
+// 不登录也有每小时 60 次的限制，所以不在浏览器里直接访问 GitHub。
 
-const REPO = "vangie/valet-e-ink4-plus";
-const RELEASES_API = `https://api.github.com/repos/${REPO}/releases`;
+const MANIFEST = "firmware/releases.json";
 const BIN_NAME = "Metalio-E-Ink4-Plus.bin";
 
 const elConnect = document.getElementById("btn-connect");
@@ -24,7 +25,7 @@ let port = null;
 let transport = null;
 let loader = null;
 let connected = false;
-// Map tag name → download URL for the .bin
+// tag → { path, size, sha256 }
 const releaseAssets = new Map();
 
 function log(msg) {
@@ -53,6 +54,7 @@ function showProgress(show) {
 if (!("serial" in navigator)) {
   elBrowserWarn.hidden = false;
   elConnect.disabled = true;
+  document.getElementById("flasher").classList.add("no-webserial");
 }
 
 elClearLog.addEventListener("click", () => {
@@ -64,26 +66,23 @@ elClearLog.addEventListener("click", () => {
 async function loadReleases() {
   elVersion.innerHTML = '<option value="" disabled selected>正在加载版本列表…</option>';
   try {
-    const resp = await fetch(RELEASES_API, {
-      headers: { Accept: "application/vnd.github+json" },
-    });
-    if (!resp.ok) throw new Error(`GitHub API ${resp.status}`);
+    const resp = await fetch(MANIFEST, { cache: "no-cache" });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const releases = await resp.json();
     const options = [];
     for (const r of releases) {
-      const asset = r.assets?.find((a) => a.name === BIN_NAME);
-      if (!asset) continue;
-      releaseAssets.set(r.tag_name, asset.browser_download_url);
-      const label = r.tag_name === "latest-build"
-        ? (r.name || "最新构建")
-        : `${r.name || r.tag_name}${r.prerelease ? " · 预览版" : ""}`;
-      options.push(`<option value="${r.tag_name}">${label}</option>`);
+      releaseAssets.set(r.tag, r);
+      const label = r.rolling ? r.name : `${r.name}${r.prerelease ? " · 预览版" : ""}`;
+      const option = document.createElement("option");
+      option.value = r.tag;
+      option.textContent = label;
+      options.push(option);
     }
     if (options.length === 0) {
       elVersion.innerHTML = '<option value="" disabled selected>暂无可用版本</option>';
       return;
     }
-    elVersion.innerHTML = options.join("");
+    elVersion.replaceChildren(...options);
     elVersion.value = elVersion.options[0].value;
   } catch (err) {
     elVersion.innerHTML = '<option value="" disabled selected>版本列表加载失败</option>';
@@ -181,13 +180,19 @@ async function gatherImages() {
   // 从 Release 下载
   const tag = elVersion.value;
   if (!tag) throw new Error("请先选择固件版本");
-  const url = releaseAssets.get(tag);
-  if (!url) throw new Error(`找不到版本 ${tag} 对应的固件文件`);
+  const release = releaseAssets.get(tag);
+  if (!release) throw new Error(`找不到版本 ${tag} 对应的固件文件`);
   log(`正在下载 ${BIN_NAME} (${tag})…`);
-  const resp = await fetch(url);
-  if (!resp.ok) throw new Error(`下载失败 (${resp.status}): ${url}`);
+  const resp = await fetch(release.path, { cache: "no-cache" });
+  if (!resp.ok) throw new Error(`下载失败 (${resp.status})`);
   const buf = await resp.arrayBuffer();
   log(`下载完成: ${buf.byteLength} bytes`);
+  if (release.sha256) {
+    const digest = await crypto.subtle.digest("SHA-256", buf);
+    const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    if (hex !== release.sha256) throw new Error("固件校验不通过（下载不完整或文件被改动），请刷新页面重试");
+    log("SHA-256 校验通过。");
+  }
   files.push({ address: 0x80000, data: toBinaryString(buf) });
   return files;
 }

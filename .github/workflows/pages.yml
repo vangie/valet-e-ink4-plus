@@ -7,11 +7,18 @@ on:
       - "pages/**"
       - "sim/**"
       - "tools/assets/build_official_sim.py"
+      - "tools/pages/**"
       - ".github/workflows/pages.yml"
+  # 固件发布后重新部署，网页上的版本列表跟着更新
+  release:
+    types: [published, edited, deleted]
+  workflow_run:
+    workflows: ["Build Firmware"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: read   # 读 Releases
   pages: write
   id-token: write
 
@@ -22,6 +29,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     steps:
       - uses: actions/checkout@v4
       - name: Assemble site
@@ -33,6 +41,12 @@ jobs:
           cp sim/play.html _site/sim/index.html
           python3 tools/assets/build_official_sim.py _site/official-simulator.js
           touch _site/.nojekyll
+
+      - name: Copy firmware from Releases
+        # 浏览器不能跨域下载 Release 附件，固件放进站点同源提供
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/pages/fetch_firmware.py _site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="sim/screen.css?v=20261130-u85" />
   <link rel="stylesheet" href="sim/design.css?v=20261204-photo" />
   <link rel="stylesheet" href="sim/setup.css" />
-  <link rel="stylesheet" href="style.css?v=20261206-nav" />
+  <link rel="stylesheet" href="style.css?v=20261206-flash2" />
 </head>
 <body class="site is-play" data-sim-inline>
   <header class="nav">
@@ -182,14 +182,14 @@
         <article class="hw-card">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
           <b>ESP32-S31 双核 RISC-V</b>
-          <span>16 MB Flash，搭配 200 MHz 八线 PSRAM。</span>
+          <span>16 MB Flash，八线 PSRAM。</span>
         </article>
         <article class="hw-card">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
             <path d="M4.5 20v-4M9.5 20v-8M14.5 20V8M19.5 20V4"/>
           </svg>
           <b>4G 全网通 + Wi-Fi 双网</b>
-          <span>支持内置与外置 SIM 卡，可在 Wi-Fi 和 4G 之间自动切换。</span>
+          <span>内外置 SIM 卡，与 Wi-Fi 自动切换。</span>
         </article>
         <article class="hw-card">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 7 12 10-6 5V2l6 5L6 17"/></svg>
@@ -204,12 +204,12 @@
         <article class="hw-card">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h8M8 14h5"/></svg>
           <b>4.7 英寸并行墨水屏</b>
-          <span>684 × 1216 分辨率，16 级灰阶，支持抗残影局刷。</span>
+          <span>684 × 1216，16 级灰阶。</span>
         </article>
         <article class="hw-card">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
           <b>冷暖双色前光</b>
-          <span>冷光和暖光可单独或同时开启，亮度 10 档可调。</span>
+          <span>冷暖光可单开或同开，亮度 10 档。</span>
         </article>
         <article class="hw-card">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3"/></svg>
@@ -223,7 +223,7 @@
             <path d="M4.75 12h3m8.5 0h3m-1.5-1.5v3"/>
           </svg>
           <b>7 个可自定义按键</b>
-          <span>专用 AI 键，待机时长按即可唤醒并提问。</span>
+          <span>专用 AI 键，待机时长按即可提问。</span>
         </article>
       </div>
     </div>
@@ -233,7 +233,12 @@
     <div class="site-wrap">
       <div class="section-head">
         <h2>固件刷写</h2>
-        <p>用桌面版 Chrome 或 Edge，通过 USB-C 连接设备。仅写入应用分区时，可保留已保存的 Wi-Fi 和助理配置。</p>
+        <p>在电脑上用 Chrome 或 Edge 打开本页，USB-C 数据线连上设备，选好版本就能刷入。已保存的 Wi-Fi 和助理配置不会被清除。</p>
+      </div>
+
+      <div class="flash-unsupported" id="webserial-warn" hidden>
+        <p><b>当前浏览器不能刷写固件。</b>请在电脑上用 Chrome 或 Edge 打开本页。</p>
+        <p>也可以到 <a href="https://github.com/vangie/valet-e-ink4-plus/releases">GitHub Releases</a> 下载固件，用命令行刷入。</p>
       </div>
 
       <div class="flash-grid">
@@ -263,6 +268,7 @@
                 <option value="115200">115200（兼容模式）</option>
               </select>
             </div>
+            <p class="flash-note">网页刷写只更新应用和资源，不改分区表和 Bootloader。如果设备上原来是分区表不同的固件，请先用命令行完整刷一次。</p>
           </details>
 
           <div class="flash-btns">
@@ -278,11 +284,8 @@
           </div>
           <div id="flash-status" class="progress-text">等待连接设备…</div>
 
-          <div id="webserial-warn" class="warn-box" hidden>
-            当前浏览器不支持 WebSerial API。请使用桌面版 <b>Google Chrome</b> 或 <b>Microsoft Edge</b> 打开本页面进行刷机。
-          </div>
           <div class="warn-box flash-hint">
-            提示：ESP32-S31 通过 USB-Serial/JTAG 直连时，点击「连接设备」并在弹窗中选择 <code>USB JTAG/serial debug unit</code>。若首次从其他分区表固件刷入，请先用完整命令行刷一次分区表与 Bootloader。
+            点「连接设备」后，浏览器会弹出设备列表，选名字里带 <b>USB JTAG</b> 的那一项。
           </div>
         </div>
 
@@ -322,6 +325,6 @@
   <script src="sim/sim.js?v=20261205-compare"></script>
   <script src="sim/touch.js?v=20261206-nokeys"></script>
   <script type="module" src="experience.js?v=20261206-nokeys"></script>
-  <script type="module" src="flasher.js?v=20261206"></script>
+  <script type="module" src="flasher.js?v=20261206b"></script>
 </body>
 </html>

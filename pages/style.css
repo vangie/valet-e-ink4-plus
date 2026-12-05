@@ -492,6 +492,24 @@ a { color: inherit; }
   font-family: var(--mono);
 }
 
+.flash-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* 不支持 WebSerial 的浏览器（手机、Safari、Firefox）：不显示用不了的面板，只给去处 */
+.flash-unsupported {
+  padding: 18px 20px;
+  border: 1.5px solid var(--ink);
+  background: var(--card);
+  font-size: 14px;
+}
+.flash-unsupported p { margin: 0; }
+.flash-unsupported p + p { margin-top: 6px; color: var(--muted); font-size: 13px; }
+#flasher.no-webserial .flash-grid { display: none; }
+
 .flash-log-wrap { display: flex; flex-direction: column; }
 .flash-log-head {
   display: flex;
@@ -516,7 +534,7 @@ a { color: inherit; }
 }
 
 .warn-box {
-  margin-top: 14px;
+  margin-top: 16px;
   padding: 10px 12px;
   border: 1px dashed var(--ink);
   background: var(--paper);
