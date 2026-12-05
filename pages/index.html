@@ -4,12 +4,13 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Valet 随行 · Metalio E-Ink4 Plus 开源固件与在线体验</title>
+  <meta name="description" content="Valet 随行是 Metalio E-Ink4 Plus 的开源固件：带着书页问 AI、AI 实时聊天、微信读书进度同步。可在线体验模拟器，并用浏览器直接刷写固件。" />
   <link rel="icon" href="sim/assets/valet_icon.png" />
   <link rel="stylesheet" href="sim/sim.css?v=20261203-menu-label" />
   <link rel="stylesheet" href="sim/screen.css?v=20261130-u85" />
   <link rel="stylesheet" href="sim/design.css?v=20261204-photo" />
   <link rel="stylesheet" href="sim/setup.css" />
-  <link rel="stylesheet" href="style.css?v=20261206-fsbtn" />
+  <link rel="stylesheet" href="style.css?v=20261206-nav" />
 </head>
 <body class="site is-play" data-sim-inline>
   <header class="nav">
@@ -19,9 +20,18 @@
         <span>Valet 随行 <small>for Metalio E-Ink4 Plus</small></span>
       </a>
       <nav class="nav-links">
-        <a href="#features">功能特色</a>
-        <a href="#hardware">硬件规格</a>
-        <a href="#flasher">固件刷写</a>
+        <a href="#features">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M10 3c0 4.5-2.5 7-7 7 4.5 0 7 2.5 7 7 0-4.5 2.5-7 7-7-4.5 0-7-2.5-7-7zM18 13c0 2.7-1.3 4-4 4 2.7 0 4 1.3 4 4 0-2.7 1.3-4 4-4-2.7 0-4-1.3-4-4z"/></svg>
+          功能特色
+        </a>
+        <a href="#hardware">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>
+          硬件规格
+        </a>
+        <a href="#flasher">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 17v3h16v-3"/></svg>
+          固件刷写
+        </a>
         <a class="nav-source" href="https://github.com/vangie/valet-e-ink4-plus">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 .297a12 12 0 0 0-3.797 23.389c.6.111.82-.261.82-.577v-2.234c-3.338.726-4.043-1.416-4.043-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.09-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.071 1.835 2.809 1.305 3.495.998.108-.776.419-1.305.762-1.605-2.665-.303-5.466-1.334-5.466-5.932 0-1.311.469-2.381 1.236-3.221-.124-.303-.536-1.524.117-3.176 0 0 1.008-.322 3.301 1.23a11.52 11.52 0 0 1 6.003 0c2.291-1.552 3.297-1.23 3.297-1.23.655 1.652.243 2.873.119 3.176.769.84 1.234 1.91 1.234 3.221 0 4.609-2.805 5.625-5.476 5.922.43.372.824 1.102.824 2.222v3.293c0 .319.216.694.825.576A12 12 0 0 0 12 .297z"/>
@@ -126,9 +136,9 @@
               <h4>AI 对话与唤醒</h4>
             </div>
             <ul>
-              <li><strong>AI 实时对话</strong><span>接入支持实时语音的助理，边聊边追问。</span></li>
+              <li><strong>AI 实时聊天</strong><span>接入支持实时语音的助理，边聊边追问。</span></li>
               <li><strong>长按 AI 键，唤醒即提问</strong><span>设备从休眠唤醒后，直接进入提问页。</span></li>
-              <li><strong>接上自己的智能助理</strong><span>支持 OpenClaw、Hermes 和 Muse，可与百问切换。</span></li>
+              <li><strong>绑定自己的智能助理</strong><span>支持 OpenClaw、Hermes 和 Muse，可与百问切换。</span></li>
             </ul>
           </section>
           <section>
@@ -266,7 +276,7 @@
             </div>
             <span id="flash-percent" class="progress-percent">0%</span>
           </div>
-          <div id="flash-status" class="progress-text">等待连接设备...</div>
+          <div id="flash-status" class="progress-text">等待连接设备…</div>
 
           <div id="webserial-warn" class="warn-box" hidden>
             当前浏览器不支持 WebSerial API。请使用桌面版 <b>Google Chrome</b> 或 <b>Microsoft Edge</b> 打开本页面进行刷机。
@@ -312,6 +322,6 @@
   <script src="sim/sim.js?v=20261205-compare"></script>
   <script src="sim/touch.js?v=20261206-nokeys"></script>
   <script type="module" src="experience.js?v=20261206-nokeys"></script>
-  <script type="module" src="flasher.js"></script>
+  <script type="module" src="flasher.js?v=20261206"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-// WebSerial ESP32-S3 flasher for Valet E-Ink4 Plus using esptool-js.
+// WebSerial ESP32-S31 flasher for Valet E-Ink4 Plus using esptool-js.
 // Downloads firmware from a selected GitHub Release, or from local files for developers.
 
 const REPO = "vangie/valet-e-ink4-plus";
@@ -140,7 +140,7 @@ elConnect.addEventListener("click", async () => {
       writeLine(data) { log(String(data)); },
       write(data) { const s = String(data).trim(); if (s) log(s); },
     };
-    setStatus("正在连接 ESP32-S3 Bootloader…");
+    setStatus("正在连接设备 Bootloader…");
     loader = new ESPLoader({ transport, baudrate, terminal: term, debugLogging: false });
     const chip = await loader.main();
     connected = true;
