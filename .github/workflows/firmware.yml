@@ -38,6 +38,8 @@ jobs:
           git fetch --depth 1 origin fff9895c82d744c7237be8847347bdd1b07c6643
           git checkout --detach FETCH_HEAD
           git submodule update --init --recursive --depth 1
+          # 换版本后 tools 清单会变，补齐镜像里没有的（openocd、esp-rom-elfs 等）
+          python tools/idf_tools.py install
 
       - name: Build release firmware
         shell: bash
