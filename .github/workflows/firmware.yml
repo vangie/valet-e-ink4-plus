@@ -28,6 +28,17 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Pin ESP-IDF to the device-tested commit
+        shell: bash
+        run: |
+          # 本地开发用的 IDF 冻结在 fff9895c（6.1.0），和公开的 release-v6.1 镜像
+          # 有 API 差异（例如 gdma_get_alignment_constraints）。CI 必须用同一个点，
+          # 否则产出的固件和我们在设备上验证的不是同一份。
+          cd /opt/esp/idf
+          git fetch --depth 1 origin fff9895c82d744c7237be8847347bdd1b07c6643
+          git checkout --detach FETCH_HEAD
+          git submodule update --init --recursive --depth 1
+
       - name: Build release firmware
         shell: bash
         run: |
