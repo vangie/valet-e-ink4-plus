@@ -10,13 +10,16 @@ function asleep() {
   return state.off || state.booting;
 }
 
-// 正文翻页。第一页再往前回书的详情，和固件 vk_prev 一样。
+// 正文翻页。新设计在第一页停住，官方设计在第一页再往前返回。
 function turnPage(delta, repeating = false) {
   const next = state.page + delta;
   if (next < 0) {
     if (!repeating) {
-      log("第一页再往前：返回上一级。");
-      back();
+      if (isV2()) log("已经是第一页。");
+      else {
+        log("第一页再往前：返回上一级。");
+        back();
+      }
     }
     return false;
   }

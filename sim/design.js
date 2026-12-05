@@ -30,9 +30,9 @@ function inBook() {
 function hereProvider() {
   return inBook() ? bookProvider() : state.provider;
 }
-// 通话只属于自己的助理：没选「自建」或还没配对时，哪里都不出现通话入口。
+// 通话只属于支持实时语音的自己的助理：没选「自建」、还没配对或后端不支持通话时，哪里都不出现通话入口。
 function callEntry() {
-  return hereProvider() === "agent" && agentReady();
+  return hereProvider() === "agent" && agentReady() && assistantCaps().live;
 }
 function onBook() {
   return state.sessionType === "book" && (state.float || state.provider === "agent" || bookProvider() === "baiwen");
@@ -88,6 +88,7 @@ const V2_ICONS = {
   quest: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17.2h.01"/>',
   expand: '<path d="M4 9V4h5M4 4l5.5 5.5M20 9V4h-5M20 4l-5.5 5.5M4 15v5h5M4 20l5.5-5.5M20 15v5h-5M20 20l-5.5-5.5"/>',
   shrink: '<path d="M4 4l5.5 5.5M9.5 4.5v5h-5M20 4l-5.5 5.5M14.5 4.5v5h5M4 20l5.5-5.5M9.5 19.5v-5h-5M20 20l-5.5-5.5M14.5 19.5v-5h5"/>',
+  bluetooth: '<path d="M7 7l10 10-5 4.5V2.5L17 7 7 17"/>',
 };
 function ic(name, cls = "") {
   return `<svg class="ic${cls ? " " + cls : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${V2_ICONS[name]}</svg>`;
@@ -101,7 +102,7 @@ function proxyInForce() {
 }
 // 状态栏图标：每个都裁到自己的轮廓（不是 24×24 的整格），再统一画成同样高、同样粗的线。
 // 整格里留白各不相同（Wi-Fi 只占 5–20，盾牌占 3–21），直接放进同样大的框里就会一个高一个矮、一个上一个下。
-const SB_BOX = { wifi: "0 0 21.31 15.07", proxy: "4 2.6 16 18.7", plane: "5 3.5 16.5 17.4", mute: "4 5.5 17.5 13", cell: "0 0 19.59 12" };
+const SB_BOX = { wifi: "0 0 21.31 15.07", proxy: "4 2.6 16 18.7", plane: "5 3.5 16.5 17.4", mute: "4 5.5 17.5 13", cell: "0 0 19.59 12", bluetooth: "5.5 1.5 13 21" };
 // 本机有 sim/local/icons.js（不进 git）就用里面的图标，同一比例画，各自高矮照原样；没有就用上面自己画的
 const LOCAL_ICON = window.LOCAL_ICONS || {};
 for (const [k, v] of Object.entries(LOCAL_ICON)) if (v.svg) { V2_ICONS[k] = v.svg; SB_BOX[k] = v.box; }
@@ -153,8 +154,9 @@ function v2Bar(center) {
   // 网络睡下时盾牌跟扇形一起灰掉，和设备一样
   const asleep = state.link !== "4G" && state.wifiAsleep && !(!state.wifiNearby && state.linkMode === "wifi");
   const proxy = proxyInForce() ? `<i class="sb-proxy${asleep ? " asleep" : ""}" aria-label="${L("在走代理", "Proxy in use")}">${sbIcon("proxy")}</i>` : "";
+  const bt = (state.pagerOn || state.btMode === "2") ? `<i class="sb-bt" aria-label="${L("蓝牙已连接", "Bluetooth connected")}">${sbIcon("bluetooth")}</i>` : "";
   const mute = state.volume === 0 ? `<i class="sb-mute">${sbIcon("mute")}</i>` : "";
-  return `<div class="bar sb" data-quick-open><span class="sb-left">${v2NetGlyph()}${proxy}</span><span class="c">${center}</span><span class="right">${mute}${v2Battery()}</span></div>`;
+  return `<div class="bar sb" data-quick-open><span class="sb-left">${v2NetGlyph()}${proxy}</span><span class="c">${center}</span><span class="right">${bt}${mute}${v2Battery()}</span></div>`;
 }
 
 // ── 快捷面板：从状态栏往下拉。上面四个开关（点一下切换，长按进设置），下面前光和音量。
@@ -240,18 +242,38 @@ function v2Pick(items, current, attr) {
 // flip = 反向斜切（＼）：两排按钮时第二排用，和首页斜切格一样一排正一排反
 function v2Slant(items, primary = -1, tall = false, flip = false) {
   const n = items.length, s = tall ? 20 : 12;
-  const at = (j, top) => `calc(${(100 * j / n).toFixed(3)}% ${top !== flip ? "+" : "-"} ${j === 0 || j === n ? 0 : s / 2}px)`;
+  const at = (j, top, dx = 0) => {
+    const off = (j === 0 || j === n ? 0 : (top !== flip ? s / 2 : -s / 2)) + dx;
+    return `calc(${(100 * j / n).toFixed(3)}% ${off >= 0 ? "+" : "-"} ${Math.abs(off).toFixed(2)}px)`;
+  };
   const dark = [].concat(primary).filter((k) => k >= 0);
   const fill = dark.map((k) => `<i class="v-slant-fill" style="clip-path: polygon(${at(k, true)} 0, ${at(k + 1, true)} 0, ${at(k + 1, false)} 100%, ${at(k, false)} 100%)"></i>`).join("");
-  const cuts = items.slice(1).map((_, k) => `<i class="v-slant-cut" style="left: ${(100 * (k + 1) / n).toFixed(3)}%"></i>`).join("");
+  const cuts = items.slice(1).map((_, k) => {
+    const j = k + 1;
+    return `<i class="v-slant-cut" style="clip-path: polygon(${at(j, true, -0.7)} 0, ${at(j, true, 0.7)} 0, ${at(j, false, 0.7)} 100%, ${at(j, false, -0.7)} 100%)"></i>`;
+  }).join("");
   return `<div class="v-slant${tall ? " tall" : ""}${flip ? " flip" : ""}">${fill}${cuts}${items.map(([attrs, text], i) => `<button ${attrs}${dark.includes(i) ? ' class="on"' : ""}>${text}</button>`).join("")}</div>`;
 }
-// 做事的按钮块：按 perRow 分排拼成一块，不留缝，斜线一正一反，黑白相间（第一排第 2 格黑，下一排第 1、3 格黑……）
+function v2SlantSplit(items, primary = -1, flip = false) {
+  const n = items.length, W = 226, H = 28, s = 12, gap = 4.4;
+  const dark = [].concat(primary).filter((k) => k >= 0);
+  const cut = (j, top) => (W * j / n) + (top !== flip ? s / 2 : -s / 2);
+  const polys = items.map((_, i) => {
+    const xtl = i === 0 ? 0.7 : cut(i, true) + gap / 2;
+    const xtr = i === n - 1 ? W - 0.7 : cut(i + 1, true) - gap / 2;
+    const xbr = i === n - 1 ? W - 0.7 : cut(i + 1, false) - gap / 2;
+    const xbl = i === 0 ? 0.7 : cut(i, false) + gap / 2;
+    const on = dark.includes(i);
+    return `<polygon points="${xtl.toFixed(1)},0.7 ${xtr.toFixed(1)},0.7 ${xbr.toFixed(1)},${H - 0.7} ${xbl.toFixed(1)},${H - 0.7}" fill="${on ? "var(--ink)" : "var(--paper)"}" stroke="var(--ink)" stroke-width="1.4"/>`;
+  }).join("");
+  const btns = items.map(([attrs, text], i) => `<button ${attrs}${dark.includes(i) ? ' class="on"' : ""}>${text}</button>`).join("");
+  return `<div class="v-slant is-split"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${polys}</svg>${btns}</div>`;
+}
 function v2Block(items, perRow = 2) {
   const rows = [];
   for (let i = 0; i < items.length; i += perRow) rows.push(items.slice(i, i + perRow));
   if (rows.length === 1) return v2Slant(rows[0], 0);
-  return `<div class="v-slant-stack">${rows.map((row, r) => v2Slant(row, row.map((_, k) => k).filter((k) => (k + r) % 2 === 1), false, r % 2 === 1)).join("")}</div>`;
+  return `<div class="v-slant-stack">${rows.map((row, r) => v2Slant(row, row.map((_, k) => k).filter((k) => (k + r) % 2 === 1), false, false)).join("")}</div>`;
 }
 // 空页：一句大字，一句灰字说接下来怎么做
 function v2Empty(head, note) {
@@ -329,6 +351,7 @@ function v2EnterAi(from) {
 }
 function v2LeaveAi() {
   nowTalk().p = state.answerPage;
+  state.photo = false;
 }
 // 松手发送前：把这次问的那句和回答放进当前这一场。
 function v2Commit() {
@@ -587,7 +610,7 @@ function v2Back() {
 }
 // 灰键：首页两屏之间翻。
 function settingsPaneEl() {
-  return document.querySelector(".v-pane, .set .pane");
+  return simRoot.querySelector(".v-pane, .set .pane");
 }
 function scrollSettings(dir) {
   const el = settingsPaneEl();
@@ -656,7 +679,7 @@ function v2Home() {
       <div class="v-clock"><span>10</span><i></i><span>48</span></div>
       <div class="v-date"><span>2026.11.17</span><b>${L("十月初八", "November 17")}</b><span>${t("tue")} · ${t("weather")} ${t("temp")}</span></div>
     </section>
-    <button class="v-who" data-setting="talk"><i class="${!agent || liveOk ? "on" : ""}"></i><span>${v2Who()}</span>${ic("go")}</button>
+    <button class="v-who" data-setting="talk"><i class="${!agent || agentReady() ? "on" : ""}"></i><span>${v2Who()}</span>${ic("go")}</button>
     <section class="v-pair">
       <svg viewBox="0 0 222 134" width="222" height="134">
         <pattern id="v-dither" width="3" height="3" patternUnits="userSpaceOnUse"><rect width="1" height="1" fill="#111"/></pattern>
@@ -783,9 +806,12 @@ function v2Ai() {
       ? `<div class="v-pages"><button data-answer="-1" ${state.answerPage > 0 ? "" : "disabled"}>${ic("back")}</button><span>${state.speaking ? L("在说 · 短按 AI 唤醒键停下", "Speaking") : `${state.answerPage + 1} / ${s.a.length}`}</span><button data-answer="1" ${state.answerPage < s.a.length - 1 ? "" : "disabled"}>${ic("go")}</button></div>`
       : "";
     const cam = state.provider === "baiwen" || agent
-      ? `<button class="v-cam${state.photo ? " on" : ""}" data-v2photo aria-label="${L("拍照", "Photo")}">${ic("cam")}</button>` : `<i></i>`;
-    const holdWord = state.listening ? L("松开发送", "Release to send") : state.photo ? L("按住说话，连照片一起发", "Hold to talk, photo attached") : L("按住说话", "Hold to talk");
-    foot = `${pager}<div class="v-talk${state.listening ? " rec" : ""}">${cam}<span data-hold>${holdWord}</span>
+      ? `<button class="v-cam" data-v2photo aria-label="${state.photo ? L("重拍", "Retake photo") : L("拍照", "Take photo")}" ${state.listening ? "disabled" : ""}>${ic("cam")}</button>` : `<i></i>`;
+    const holdWord = state.listening ? L("松开发送", "Release to send") : L("按住说话", "Hold to talk");
+    const attachment = state.photo && !state.listening ? `<div class="v-photo-pending">
+      <span role="status">${ic("wall")}${L("照片待发送", "Photo attached")}</span><button data-v2photo-remove aria-label="${L("移除照片", "Remove photo")}">${ic("x")}</button>
+    </div>` : "";
+    foot = `${pager}${attachment}<div class="v-talk v-askbar${state.listening ? " rec" : ""}">${cam}<span data-hold>${holdWord}</span>
       ${callEntry() ? `<button class="tolive" data-live>${ic("wave")}${L("通话", "Call")}</button>` : ""}</div>`;
   }
   return `${bar()}<main class="v-page v-ai">${v2Head(state.live ? L("通话", "Call") : L("提问", "Ask"), who, fresh + tts, true)}${top}
@@ -892,7 +918,7 @@ function v2Seg(items, current, attr, perRow = 0) {
   if (!perRow || perRow >= items.length) return v2Slant(items.map(cell), idx);
   const rows = [];
   for (let i = 0; i < items.length; i += perRow) rows.push(items.slice(i, i + perRow));
-  return `<div class="v-slant-stack">${rows.map((row, r) => v2Slant(row.map(cell), idx >= r * perRow && idx < (r + 1) * perRow ? idx - r * perRow : -1, false, r % 2 === 1)).join("")}</div>`;
+  return `<div class="v-slant-stack">${rows.map((row, r) => v2SlantSplit(row.map(cell), idx >= r * perRow && idx < (r + 1) * perRow ? idx - r * perRow : -1, r % 2 === 1)).join("")}</div>`;
 }
 function v2Fld(label, body, note = "") {
   return `<div class="v-fld"><label>${label}</label>${body}${note ? `<p>${note}</p>` : ""}</div>`;
@@ -967,11 +993,27 @@ function assistantConnection() {
   const detail = state.assistants.find((item) => item.id === state.assistantDetail);
   if (detail) {
     if (state.assistantUnpair) return `<div class="v-pairing"><h2>${L("移除助理？", "Remove assistant?")}</h2><p class="v-tip">${esc(detail.name)} · ${esc(detail.backend)}</p><p class="v-tip">${L("只删这台设备上存的连接。", "Only the copy on this device is removed.")}</p><button class="v-line" data-remove-assistant="${esc(detail.id)}">${L("确认移除", "Remove")}</button><button class="v-line" data-assistant-action="cancel-remove">${L("取消", "Cancel")}</button></div>`;
-    return `<div class="v-pairing"><button class="v-line" data-assistant-action="list">${L("返回助理列表", "Back to assistants")}</button><h2>${esc(detail.name)}</h2><p class="v-tip">${esc(detail.backend)} · ${detail.id === state.activeAssistant ? L("当前使用", "In use") : L("已保存", "Saved")}</p><p class="v-tip">${detail.caps?.live === false ? L("能提问；通话还没配好。", "Ask works; calls are not set up yet.") : L("能提问、通话，带上正在读的页。", "Ask, call, and share the page you read.")}</p><code class="v-assistant-url">${esc(detail.url)}</code>${detail.id === state.activeAssistant ? `<button class="v-line" data-pair-check>${L("检查连接（模拟）", "Check connection (demo)")}</button><p class="v-tip">${esc(state.pairStatus)}</p>` : `<button class="v-solid" data-use-assistant="${esc(detail.id)}">${L("使用这个助理", "Use this assistant")}</button>`}<button class="v-line" data-assistant-action="rename">${L("改名", "Rename")}</button><button class="v-line" data-assistant-action="confirm-unpair">${L("移除此助理", "Remove assistant")}</button></div>`;
+    return `<div class="v-pairing"><button class="v-line" data-assistant-action="list">${L("返回助理列表", "Back to assistants")}</button><h2>${esc(detail.name)}</h2><p class="v-tip">${esc(detail.backend)} · ${detail.id === state.activeAssistant ? L("当前使用", "In use") : L("已保存", "Saved")}</p><p class="v-tip">${detail.backend === "Muse" ? L("能提问，带上正在读的页（不支持通话）。", "Ask and share the page you read (no Call).") : detail.caps?.live === false ? L("能提问；通话还没配好。", "Ask works; calls are not set up yet.") : L("能提问、通话，带上正在读的页。", "Ask, call, and share the page you read.")}</p><code class="v-assistant-url">${esc(detail.url)}</code>${detail.id === state.activeAssistant ? `<button class="v-line" data-pair-check>${L("检查连接（模拟）", "Check connection (demo)")}</button><p class="v-tip">${esc(state.pairStatus)}</p>` : `<button class="v-solid" data-use-assistant="${esc(detail.id)}">${L("使用这个助理", "Use this assistant")}</button>`}${detail.backend === "Muse" ? `<button class="v-line" data-assistant-action="muse-pair">${L("蓝牙配对 / 重新配对", "Bluetooth pairing")}</button>` : ""}<button class="v-line" data-assistant-action="rename">${L("改名", "Rename")}</button><button class="v-line" data-assistant-action="confirm-unpair">${L("移除此助理", "Remove assistant")}</button></div>`;
   }
   if (state.assistantUnpair) return `<div class="v-setup"><h2>${L("解除配对？", "Unpair assistant?")}</h2><p>${L("此设备将不再连接当前助理，书籍和阅读进度会保留。", "Disconnect this device. Books and reading progress are kept.")}</p><button class="v-line" data-assistant-action="unpair">${L("解除配对", "Unpair")}</button><button class="v-line" data-assistant-action="cancel">${L("取消", "Cancel")}</button></div>`;
   if (state.assistantSetup) return assistantSetupScreen();
-  return `<div class="v-pairing"><div class="v-assistant-heading"><h2>${L("我的助理", "My assistants")} · ${state.assistants.length}</h2><button class="v-line" data-assistant-action="start">＋ ${L("添加助理", "Add assistant")}</button></div><p class="v-tip">${L("点「使用」切换。提问和通话都会使用选中的助理，各自的对话记录分开保存。", "Choose Use to switch both Ask and Call. Conversation histories stay separate.")}</p>${state.assistants.map((item) => `<section class="v-assistant-item ${item.id === state.activeAssistant ? "selected" : ""}"><div><b>${esc(item.name)}</b><span>${esc(item.backend)} · ${item.id === state.activeAssistant ? L("当前使用", "In use") : L("已保存", "Saved")}${item.caps?.live === false ? ` · ${L("通话未配置", "Call not set up")}` : ""}</span></div>${item.id === state.activeAssistant ? v2Slant([["data-noop", `${ic("check")}${L("正在使用", "In use")}`], [`data-detail-assistant="${esc(item.id)}"`, L("管理", "Manage")]], 0) : v2Slant([[`data-use-assistant="${esc(item.id)}"`, L("使用", "Use")], [`data-detail-assistant="${esc(item.id)}"`, L("管理", "Manage")]])}</section>`).join("")}${state.assistants.length ? "" : `<p class="v-tip">${L("还没有助理。点「添加助理」，用手机或电脑连。", "No assistants yet. Add one using your phone or computer.")}</p>`}</div>`;
+  const isOfficial = state.provider !== "agent";
+  const official = officialProvider();
+  const officialCard = `<section class="v-assistant-item is-row ${isOfficial ? "selected" : ""}">
+    <div class="v-assistant-top"><b>${PROVIDERS[official]}</b><div class="v-assistant-ops">${isOfficial ? v2Slant([["data-noop", `${ic("check")}${L("在用", "On")}`]], 0) : v2Slant([[`data-use-assistant="__official__"`, L("使用", "Use")]])}</div></div>
+    <span class="v-assistant-sub">${L("官方订阅 · 仅提问", "Official · Ask only")}</span>
+  </section>`;
+  if (!state.assistants.length) {
+    return `<div class="v-pairing"><div class="v-setup"><h2>${L("添加自建助理", "Add custom assistant")}</h2><p>${L("还没有自建助理。扫码添加 OpenClaw / Hermes，或通过蓝牙配对添加 Muse。", "No custom assistant yet. Scan to add OpenClaw / Hermes, or pair Muse via Bluetooth.")}</p><button class="v-solid" data-assistant-action="start">＋ ${L("扫码添加 OpenClaw / Hermes", "Scan to add OpenClaw / Hermes")}</button><button class="v-line" data-assistant-action="muse-add">${L("通过 Muse 蓝牙配对添加", "Pair Muse via Bluetooth")}</button></div><div class="v-assistant-heading"><h2>${L("可用助理", "Assistants")} · 1</h2></div>${officialCard}</div>`;
+  }
+  return `<div class="v-pairing"><div class="v-assistant-heading"><h2>${L("我的助理", "My assistants")} · ${1 + state.assistants.length}</h2><button class="v-line" data-assistant-action="start">＋ ${L("添加", "Add")}</button></div>${officialCard}${state.assistants.map((item) => {
+    const active = !isOfficial && item.id === state.activeAssistant;
+    const cap = item.backend === "Muse" ? L("仅提问", "Ask") : item.caps?.live === false ? L("通话未配置", "No call") : L("提问 · 通话", "Ask · Call");
+    return `<section class="v-assistant-item is-row ${active ? "selected" : ""}">
+      <div class="v-assistant-top"><b>${esc(item.name)}</b><div class="v-assistant-ops">${active ? v2Slant([["data-noop", `${ic("check")}${L("在用", "On")}`], [`data-detail-assistant="${esc(item.id)}"`, L("配置", "Cfg")]], 0) : v2Slant([[`data-use-assistant="${esc(item.id)}"`, L("使用", "Use")], [`data-detail-assistant="${esc(item.id)}"`, L("配置", "Cfg")]])}</div></div>
+      <span class="v-assistant-sub">${esc(item.backend)} · ${cap}</span>
+    </section>`;
+  }).join("")}</div>`;
 }
 
 // 设备上的「添加助理」。配置页在手机或电脑上做事，设备屏幕只显示地址、三步进度和结果。
@@ -1026,18 +1068,19 @@ function v2BookAskField() {
 
 function v2SettingsPane(id) {
   if (id === "talk") {
-    const agent = state.pendingProvider === "agent";
+    const agent = state.provider === "agent";
     const ok = agentReady();
-    const mine = agent ? assistantConnection()
-      : `<p class="v-tip">${L(`${PROVIDERS[state.pendingProvider]}用的是随机送的订阅。只有按住说话，没有通话。`, "Official plan: hold to talk, no calls.")}</p>`;
-    // 添加助理时整屏只做这一件事，不再同时放「谁来回答」。
-    if (agent && state.assistantSetup) return mine;
-    // 换了马上生效，不重启；正在进行的对话会结束
-    const reboot = `<p class="v-tip">${L("换一个马上生效，不用重启。正在进行的对话会结束。", "Takes effect at once, no restart. A conversation in progress ends.")}</p>`
-      + (state.bookAsk !== "follow" ? `<button class="v-row" data-setting="read"><span><b>${L("书里提问另外设了", "In books you use")}：${PROVIDERS[bookProvider()]}</b><em>${L("选字和问这一页走它 · 去阅读与字库改", "Selection and page questions · change in Reading")}</em></span>${ic("go")}</button>` : "");
-    return `<div class="v-card${agent && !ok ? " bad" : ""}">${ic(agent && !ok ? "x" : "check")}<span><b>${state.provider === "agent" ? v2Who() : PROVIDERS[state.provider]}</b>
-        <em>${state.provider !== "agent" ? L("官方订阅，正在用", "Official plan, in use") : state.assistantSetup ? L("正在配置 · 原有配对保留", "Setup in progress") : ok ? L(`已配对 · 走 ${state.link === "4G" ? "4G" : "Wi-Fi"}`, "Paired") : L("尚未连接", "Not connected")}</em></span></div>
-      ${v2Fld(L("谁来回答", "Who answers"), v2Seg(providerChoices(), state.pendingProvider, "data-provider"))}${mine}${reboot}`;
+    const mine = assistantConnection();
+    // 添加助理或查看单个助理配置时，整屏专注做这一件事。
+    if (state.assistantSetup || state.assistantDetail) return mine;
+    const official = officialProvider();
+    // 一个自建助理都没有时：配置优先，把「可用助理（百问）」放在下方。
+    if (!state.assistants.length) {
+      return mine;
+    }
+    const bookSwitch = v2Fld(L("书里提问（选字 / 问这一页）", "In books"),
+      v2Seg([["follow", L("跟上面一样", "Follow")], ["official", PROVIDERS[official]], ["agent", L("自建", "Custom")]], state.bookAsk, "data-bookask"));
+    return `${mine}${bookSwitch}`;
   }
   if (id === "net") {
     const cell = state.link === "4G";
@@ -1052,8 +1095,8 @@ function v2SettingsPane(id) {
     const status = lost
       ? `<div class="v-card bad">${ic("x")}<span><b>Wi-Fi · ${L("没连上", "not connected")}</b><em>${L("附近没有存过的网络。出门也要用网就选「自动」", "No saved network nearby. Choose Auto to use 4G away from it")}</em></span></div>`
       : `<div class="v-card">${ic("check")}<span><b>${cell ? "4G" : "Wi-Fi"} · ${L("信号好", "good signal")}</b><em>${cell ? L("已连上 · 强度 24 / 31", "Connected · strength 24 / 31") : "Metalio-Home · -42 dBm"}${why}</em></span></div>`;
-    const modeNote = auto ? L("有存过的 Wi-Fi 就用 Wi-Fi，没有就用 4G。通话中不换，换的时候不用重启。", "Saved Wi-Fi when there is one, otherwise 4G. Not during a call; no restart.")
-      : state.linkMode === "4G" ? L("一直用 4G。换上网方式马上生效，不用重启。", "Always 4G. Takes effect at once, no restart.")
+    const modeNote = auto ? L("有存过的 Wi-Fi 就用 Wi-Fi，没有就用 4G。通话中不换。", "Saved Wi-Fi when there is one, otherwise 4G. Not during a call.")
+      : state.linkMode === "4G" ? L("一直用 4G。", "Always 4G.")
       : L("只用 Wi-Fi，离开存过的网络就上不了网。", "Wi-Fi only: no connection away from saved networks.");
     const asleep = state.link === "wifi" && state.wifiNearby ? `<button class="v-line dashed is-full" data-wifi-asleep>${state.wifiAsleep ? L("假的：用一下网（叫醒 Wi-Fi）", "Fake: use the network") : L("假的：30 秒没用网，省电睡下", "Fake: idle, Wi-Fi sleeps")}</button>` : "";
     const near = `<button class="v-line dashed is-full" data-wifi-near>${state.wifiNearby ? L("假的：当作出门了（附近没有存过的 Wi-Fi）", "Fake: leave home") : L("假的：当作回到家（附近有存过的 Wi-Fi）", "Fake: come home")}</button>`;
@@ -1096,8 +1139,12 @@ function v2SettingsPane(id) {
     const srcNames = state.libs.map((k) => LIB_SOURCES[k]?.short).filter(Boolean).join("、") || L("微信读书", "WeRead");
     return `<div class="v-card${state.fontpack ? "" : " bad"}">${ic(state.fontpack ? "check" : "x")}<span><b>${L("扩展字库", "Extended fonts")} · ${state.fontpack ? L("已安装", "installed") : L("未安装", "not installed")}</b>
         <em>${state.fontpack ? L("十万多个汉字，生僻字能显示", "100k+ characters available") : L("机内字库没有的字会画成方框", "Missing characters show as boxes")}</em></span></div>
-      <p class="v-tip">${L("这不是屏的限制，是缺字形。把 extended-fonts.fontpack（约 255 MB）传到 SD 卡，再重新打开书。", "Not a screen limit. Copy extended-fonts.fontpack (about 255 MB) to the SD card.")}</p>
-      ${v2Slant([['data-go="transfer"', L("去传输页上传", "Open Transfer")]], 0)}<div class="v-two"><button class="v-line dashed" data-fontpack>${state.fontpack ? L("假的：当作没装", "Fake: remove") : L("假的：当作已装好", "Fake: installed")}</button></div>
+      <p class="v-tip">${L("这不是屏的限制，是缺字形。连 Wi-Fi 直接下载扩展字库（约 255 MB）到 SD 卡，或通过传输页手动上传。", "Not a screen limit. Download extended-fonts.fontpack (about 255 MB) over Wi-Fi, or upload via Transfer.")}</p>
+      ${state.fontpackBusy
+        ? `<div class="v-card">${ic("refresh")}<span><b>${L(`正在下载扩展字库… ${state.fontpackPct}%`, `Downloading… ${state.fontpackPct}%`)}</b><em>${L("请保持 Wi-Fi 连接", "Keep Wi-Fi connected")}</em></span></div>`
+        : state.fontpack
+          ? ""
+          : v2Slant([['data-fontpack-dl', L("直接下载（Wi-Fi）", "Download (Wi-Fi)")], ['data-go="transfer"', L("去传输页上传", "Open Transfer")]], 0)}<div class="v-two"><button class="v-line dashed" data-fontpack>${state.fontpack ? L("假的：当作没装", "Fake: remove") : L("假的：当作已装好", "Fake: installed")}</button></div>
       ${v2Fld(L("正文字号", "Text size"), `<div class="v-type-row">${v2Slant([['data-size="-"', "A−"], ["data-size-now", `<b>${state.fontSize}</b>`], ['data-size="+"', "A+"]])}</div>`, L("字体、边距、行距在正文里点屏幕中间，选「排版」。", "Font, margins and spacing: tap the middle of the page, then Type."))}
       ${v2BookAskField()}
       ${shakeOptions}
@@ -1178,7 +1225,7 @@ function v2SettingsPane(id) {
           if (sel) fill |= (1 << idx);
           return [`data-v2-keyact="${a}"`, keyActionName(a)];
         });
-        cells.push(v2Slant(spec, fill === 1 ? 0 : fill === 2 ? 1 : -1, false, (i / 2) % 2 === 1));
+        cells.push(v2Slant(spec, fill === 1 ? 0 : fill === 2 ? 1 : -1, false, false));
       }
       return `<div class="v-slant-stack">${cells.join("")}</div>`;
     };
@@ -1563,7 +1610,7 @@ function v2Community() {
       <div class="v-slant-stack">${[0, 1, 2].map((r) => {
         const row = COMM_CATS.slice(r * 3, r * 3 + 3);
         // 选东西的面板：只填选中的那格（不黑白相间，不然看不出选了哪个）；三排斜线一正一反一正
-        return v2Slant(row.map(([id]) => [`data-cm-cat="${id}"`, commCatName(id)]), row.findIndex(([id]) => id === c.cat), false, r === 1);
+        return v2Slant(row.map(([id]) => [`data-cm-cat="${id}"`, commCatName(id)]), row.findIndex(([id]) => id === c.cat), false, false);
       }).join("")}</div></div></div>` : "";
   // 一个斜切框三格：壁纸 / 阅读背景（选中的填黑）/ 分类
   return `<div class="v-comm-bar">${v2Slant([['data-cm-type="wallpaper"', L("壁纸", "Wallpaper")], ['data-cm-type="reading"', L("阅读背景", "Reading")], ["data-cm-pick", `${commCatName(c.cat)} ▾`]], c.type === "reading" ? 1 : 0)}</div>
@@ -1622,8 +1669,8 @@ function v2Wall() {
   const use = (id, name) => item[1] === id ? `${ic("check")}${name}` : name;
   const peek = reading && state.wallPeek ? `<div class="v-wpeek"><b>${L("第一回", "Chapter 1")}</b>${L("滚滚长江东逝水，浪花淘尽英雄。是非成败转头空。", "Wave upon wave the river flows east, washing away the heroes of old.")}</div>` : "";
   const rows = reading
-    ? `${v2Slant([['data-wuse="reading"', use("reading", L("设为阅读背景", "Use for reading"))], ["data-wadjust", L("调整", "Adjust")], ['data-wkind="wallpaper"', L("改成壁纸", "Make wallpaper")]], [1])}${v2Slant([["data-wpeek", state.wallPeek ? L("收起效果", "Hide preview") : L("看看效果", "Preview")], ["data-wredo", `${ic("spark")}${L("改这张", "Rework")}`], ["data-wdel", L("删除", "Delete")]], [0, 2], false, true)}`
-    : `${v2Slant([['data-wuse="shutdown"', use("shutdown", L("设为关机", "Power-off"))], ['data-wuse="standby"', use("standby", L("设为待机", "Standby"))], ["data-wadjust", L("调整", "Adjust")]], [1])}${v2Slant([['data-wkind="reading"', L("改成阅读背景", "Make reading bg")], ["data-wredo", `${ic("spark")}${L("改这张", "Rework")}`], ["data-wdel", L("删除壁纸", "Delete")]], [0, 2], false, true)}`;
+    ? `${v2Slant([['data-wuse="reading"', use("reading", L("设为阅读背景", "Use for reading"))], ["data-wadjust", L("调整", "Adjust")], ['data-wkind="wallpaper"', L("改成壁纸", "Make wallpaper")]], [1])}${v2Slant([["data-wpeek", state.wallPeek ? L("收起效果", "Hide preview") : L("看看效果", "Preview")], ["data-wredo", `${ic("spark")}${L("改这张", "Rework")}`], ["data-wdel", L("删除", "Delete")]], [0, 2], false, false)}`
+    : `${v2Slant([['data-wuse="shutdown"', use("shutdown", L("设为关机", "Power-off"))], ['data-wuse="standby"', use("standby", L("设为待机", "Standby"))], ["data-wadjust", L("调整", "Adjust")]], [1])}${v2Slant([['data-wkind="reading"', L("改成阅读背景", "Make reading bg")], ["data-wredo", `${ic("spark")}${L("改这张", "Rework")}`], ["data-wdel", L("删除壁纸", "Delete")]], [0, 2], false, false)}`;
   return `${bar()}<main class="v-page">${v2Head(item[0], `${reading ? L("阅读背景", "Reading") : L("壁纸", "Wallpaper")} · 47 KB`)}
     <div class="v-pane"><i class="v-wimg big${wallLook(item)}">${tag ? `<em>${tag}</em>` : ""}${peek}</i></div>
     <div class="v-wbtns v-slant-stack">${rows}</div>
@@ -1841,7 +1888,16 @@ panel.addEventListener("click", (e) => {
   }
   if (hit("[data-quick-open]")) { state.quick = true; log("点了状态栏（真机上是从顶上往下拉）：出快捷面板。"); return render(); }
   if ((el = hit("[data-use-assistant]"))) {
-    useAssistant(el.dataset.useAssistant);
+    const id = el.dataset.useAssistant;
+    if (id === "__official__") {
+      state.provider = officialProvider();
+      state.pendingProvider = state.provider;
+      log(`切换到${PROVIDERS[state.provider]}（官方订阅）。`);
+    } else {
+      state.provider = "agent";
+      state.pendingProvider = "agent";
+      useAssistant(id);
+    }
     return render();
   }
   if ((el = hit("[data-detail-assistant]"))) {
@@ -1885,6 +1941,10 @@ panel.addEventListener("click", (e) => {
       state.assistantSetup = false;
       state.assistantUnpair = false;
       state.localService = false;
+    }
+    if (action === "muse-pair" || action === "muse-add") {
+      log(action === "muse-add" ? "打开 Muse 蓝牙配对添加（模拟）。" : "在 Muse 配置中触发蓝牙配对（模拟）。");
+      toast(L("请在 Muse App 中配对", "Pair in the Muse App"));
     }
     if (action === "retry") state.setupPhase = SetupPage.isOpen() ? "opened" : "waiting";
     if (action === "confirm-unpair") state.assistantUnpair = true;
@@ -2005,8 +2065,13 @@ panel.addEventListener("click", (e) => {
   if (hit("[data-interrupt]")) return interruptLive();
   if (hit("[data-quote]")) return state.aiBack === "reader" ? back() : go("reader");
   if (hit("[data-v2photo]")) {
-    state.photo = !state.photo;
-    log(state.photo ? "拍好一张。下一句连照片一起发。" : "照片不要了。");
+    state.photo = true;
+    log("拍好一张。下一句连照片一起发。");
+    return render();
+  }
+  if (hit("[data-v2photo-remove]")) {
+    state.photo = false;
+    log("已移除照片。");
     return render();
   }
   if (hit("[data-fontfix]")) {
@@ -2095,7 +2160,18 @@ panel.addEventListener("click", (e) => {
       : L("通了：经代理连到 GitHub 用了 1.1 秒。", "Works: reached GitHub through the proxy in 1.1 s.");
     return render();
   }
+  if (hit("[data-fontpack-dl]")) {
+    if (state.fontpackBusy || state.fontpack) return;
+    state.fontpackBusy = true;
+    state.fontpackPct = 12;
+    log("开始通过 Wi-Fi 下载扩展字库（模拟）。");
+    render();
+    later("fontpack-dl-1", 700, () => { state.fontpackPct = 58; render(); });
+    later("fontpack-dl-2", 1400, () => { state.fontpackPct = 100; state.fontpackBusy = false; state.fontpack = true; log("扩展字库下载并安装完成（模拟）。"); render(); });
+    return;
+  }
   if (hit("[data-fontpack]")) {
+    state.fontpackBusy = false;
     state.fontpack = !state.fontpack;
     log(state.fontpack ? "假的：当作扩展字库已经在 SD 卡上。正文里的方框换成了字。" : "假的：当作没装扩展字库。");
     return render();

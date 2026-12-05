@@ -230,7 +230,7 @@ panel.addEventListener("click", (e) => {
     // 新设计：马上换，不重启（真机：结束正在进行的对话，拆掉旧通道，换新的云服务）
     if (isV2() && state.pendingProvider !== state.provider) {
       state.provider = state.pendingProvider;
-      toast(L("已切换，不用重启", "Switched, no restart"));
+      toast(L("已切换", "Switched"));
       log(`云服务换成「${PROVIDERS[state.provider]}」，马上生效，不重启。`);
       return render();
     }
@@ -400,8 +400,8 @@ window.addEventListener("blur", dropHold);
 const KEYMAP = { a: "ai", w: "vol-up", s: "vol-down", p: "power", m: "menu", ArrowLeft: "prev", ArrowRight: "next" };
 // 在配置页的输入框里打字，不能当成设备按键。
 const typing = (e) => Boolean(e.target.closest?.("input, select, textarea, [contenteditable]"));
-document.addEventListener("keydown", (e) => {
-  if (typing(e)) return;
+simRoot.addEventListener("keydown", (e) => {
+  if (typing(e) || (IS_INLINE && !shell.contains(e.target))) return;
   const name = KEYMAP[e.key] || KEYMAP[e.key.toLowerCase()];
   if (!name || e.repeat) return;
   e.preventDefault();

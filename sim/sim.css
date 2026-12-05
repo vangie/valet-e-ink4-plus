@@ -21,13 +21,19 @@ h1 { margin: 0; font-size: 32px; font-weight: 650; letter-spacing: -0.03em; }
 /* 机身尺寸按官方正面渲染图量的：屏在图上是 360×643 px，缩到 246 px 宽，比例 0.683。 */
 .device { padding-right: 78px; }
 .shell {
+  --menu-key-left: 27px;
+  --menu-key-size: 25px;
+  --chin-key-width: 51px;
+  --prev-key-left: 159px;
+  --next-key-left: 222px;
   position: relative;
   width: 300px;
   height: 522px;
   background: #f4f2f7;
   border-radius: 20px;
   box-shadow:
-    0 16px 36px rgba(40, 32, 18, 0.16),
+    0 2px 12px rgba(20, 14, 10, 0.12),
+    0 8px 24px rgba(20, 14, 10, 0.08),
     0 0 0 1px #cfccd2,
     inset 0 3px 0 #5d5c60,
     inset -6px 0 0 #b4b2b7,
@@ -63,10 +69,10 @@ h1 { margin: 0; font-size: 32px; font-weight: 650; letter-spacing: -0.03em; }
 .cap { position: absolute; border: 0; padding: 0; color: transparent; }
 /* 实体按键自行处理短按 / 长按，手指轻微移动不能交给浏览器滚屏。 */
 .cap, .key { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.cap.menu { left: 27px; top: 477px; width: 25px; height: 25px; border-radius: 50%; background: #e28a06; }
-.cap.prev, .cap.next { top: 480px; width: 51px; height: 20px; border-radius: 999px; background: #a9a7ab; }
-.cap.prev { left: 159px; }
-.cap.next { left: 222px; }
+.cap.menu { left: var(--menu-key-left); top: 477px; width: var(--menu-key-size); height: var(--menu-key-size); border-radius: 50%; background: #e28a06; }
+.cap.prev, .cap.next { top: 480px; width: var(--chin-key-width); height: 20px; border-radius: 999px; background: #a9a7ab; }
+.cap.prev { left: var(--prev-key-left); }
+.cap.next { left: var(--next-key-left); }
 .cap:hover { filter: brightness(1.06); }
 .cap.down, .cap:active { transform: translateY(1px); filter: brightness(0.9); }
 @media (pointer: coarse) {
@@ -172,3 +178,16 @@ body.ime-open { overflow: hidden; }
 .ime-state-list button.on { background: #161616; border-color: #161616; color: #fbfaf7; }
 .ime-state-list button.on span { color: #d8d5cc; }
 @media (max-width: 980px) { .ime-body { grid-template-columns: 1fr; } }
+
+/* 嵌入宣传页时只保留设备机身与侧键标签 */
+body.is-embed, html:has(body.is-embed) { background: transparent; overflow: hidden; }
+body.is-embed .stage { padding: 8px 6px; max-width: none; }
+body.is-embed .top, body.is-embed .notes { display: none; }
+body.is-embed .layout { grid-template-columns: auto; justify-content: center; }
+body.is-embed .device { padding-right: 72px; }
+body.is-embed .tag { display: none; }
+
+/* 面向用户的入口 play.html：只有新设计，没有对照页签、说明面板和输入法查看器 */
+body.is-play .design-tabs, body.is-play .ime-open, body.is-play .notes { display: none; }
+body.is-play .layout { grid-template-columns: auto; justify-content: center; }
+body.is-play .device { padding-right: 72px; }

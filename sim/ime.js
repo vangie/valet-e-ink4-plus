@@ -638,7 +638,8 @@ function imeActiveHosts() {
   if (!isV2() && state.screen === "shelf" && state.shelfSearch && !state.off && !state.standby) return ["shelf"];
   return [];
 }
-window.addEventListener("keydown", (ev) => {
+const imeKeyTarget = simRoot === document ? window : simRoot;
+imeKeyTarget.addEventListener("keydown", (ev) => {
   const hosts = imeActiveHosts();
   if (!hosts.length || ev.metaKey || ev.ctrlKey && ev.key !== "Backspace") return;
   if (ev.target.closest?.("input, textarea, select")) return;
@@ -657,8 +658,8 @@ window.addEventListener("keydown", (ev) => {
   }
   if (handled) { ev.preventDefault(); ev.stopImmediatePropagation(); }
 }, true);
-window.addEventListener("keyup", (ev) => {
+imeKeyTarget.addEventListener("keyup", (ev) => {
   if (imeActiveHosts().length && (ev.key.length === 1 || ["Backspace", "Enter", "Tab", "ArrowLeft", "ArrowRight", "Escape"].includes(ev.key))) ev.stopImmediatePropagation();
 }, true);
 
-document.querySelector("[data-ime-open]")?.addEventListener("click", () => ImeViewer.open(state.imeDict ? "empty" : "nodict"));
+simRoot.querySelector("[data-ime-open]")?.addEventListener("click", () => ImeViewer.open(state.imeDict ? "empty" : "nodict"));

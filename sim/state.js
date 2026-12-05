@@ -156,11 +156,14 @@ const state = {
   btName: "Metalio-EINK",
   btDevices: false,
   standbyStyle: "classic",
-  fontpack: false,   // SD 上有没有 extended-fonts.fontpack
+  fontpack: false,
+  fontpackBusy: false,
+  fontpackPct: 0,   // SD 上有没有 extended-fonts.fontpack
   paired: true,      // 「自建」配对好了没有
   assistants: [
     { id: "home", name: "家里的助理", backend: "OpenClaw", url: "wss://gateway.home.example.com/valet/v1", code: "device-token", caps: { ask: true, live: true, ctx: true, img: true } },
     { id: "work", name: "工作助理", backend: "Hermes", url: "wss://assistant.work.example.com/valet/v1", code: "device-token", caps: { ask: true, live: true, ctx: true, img: false } },
+    { id: "muse", name: "Muse", backend: "Muse", url: "wss://hatch.metaaivm.com/v1/noise", code: "muse-token", caps: { ask: true, live: false, ctx: true, img: false } },
   ],
   activeAssistant: "home",
   // 屏幕：设备开机时从显示驱动读出来（固件里是面板宽高 + 帧缓冲每像素位数），画壁纸时原样告诉助理，不写死。
@@ -197,17 +200,33 @@ const state = {
   imeDict: true,         // SD 卡 fonts_ime/zh-CN/pinyin-dictionary.bin 在不在（官方设计的拼音候选全靠它）
 };
 
-const panel = document.querySelector("#panel");
-const logEl = document.querySelector("#log");
+const simRoot = typeof mountRoot === "undefined" ? document : mountRoot;
+const panel = simRoot.querySelector(".shell .panel");
+const logEl = simRoot.querySelector("#log");
 
 function log(text) {
+  if (!logEl) return;
   const li = document.createElement("li");
   li.textContent = text;
   logEl.prepend(li);
   while (logEl.children.length > 10) logEl.lastChild.remove();
 }
 
+let screenFlashSuppressed = false;
+
+function withoutScreenFlash(navigate) {
+  const wasSuppressed = screenFlashSuppressed;
+  screenFlashSuppressed = true;
+  panel.classList.remove("flash");
+  try {
+    return navigate();
+  } finally {
+    screenFlashSuppressed = wasSuppressed;
+  }
+}
+
 function flash() {
+  if (screenFlashSuppressed) return;
   panel.classList.remove("flash");
   void panel.offsetWidth;
   panel.classList.add("flash");

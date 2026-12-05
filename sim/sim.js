@@ -1,7 +1,13 @@
+const IS_OFFICIAL_COMPARISON = simRoot !== document;
+const IS_PLAY = !IS_OFFICIAL_COMPARISON && document.body.classList.contains("is-play");
+const IS_INLINE = document.body.hasAttribute("data-sim-inline");
 // 把按键、屏幕和页面右侧的说明接起来。
-const nowEl = document.querySelector("#now");
-const aboutEl = document.querySelector("#about");
-const jumpEl = document.querySelector("#jump");
+const nowEl = simRoot.querySelector("#now");
+const aboutEl = simRoot.querySelector("#about");
+const jumpEl = simRoot.querySelector("#jump");
+const keyLabels = simRoot.querySelectorAll("[data-key-label]");
+const menuHoldLabel = simRoot.querySelector("[id$='menu-key-hold']");
+const keyButtons = new Map(Array.from(simRoot.querySelectorAll(".shell [data-key]"), (el) => [el.dataset.key, el]));
 
 function keyHelp() {
   const v = isV2();
@@ -33,6 +39,88 @@ function keyHelp() {
   return [["AI 唤醒", ai], ["加 / 减音量", vol], ["电源", "短按待机；长按 3 秒关机"], ["菜单（橙点）", menu], ["两颗灰键", gray]];
 }
 
+function menuLabel() {
+  if (state.screen === "home") return state.homePage ? (isV2() ? "回到今天" : "回到首页") : "";
+  if (state.screen === "reader") {
+    if (state.float) return "收起悬窗";
+    if (!state.sheet) return "退出阅读";
+    if (isV2()) return state.sheetTab === "home" ? "收起工具" : "回到阅读工具";
+    if (state.sheetTab === 3 && state.readerSettingsPage && state.readerSettingsPage !== "home") return "回到阅读设置";
+    return "收起阅读卡片";
+  }
+  if (state.screen === "ai" && stack[stack.length - 1] === "reader") return "回到正文";
+  return "返回";
+}
+
+function chinLabels() {
+  if (state.screen === "home") return state.homePage ? ["回到今天", ""] : ["", "打开全部应用"];
+  if (state.screen === "reader") {
+    if (state.float && state.floatExpanded && !state.live) {
+      return [state.answerPage > 0 ? "上页回答" : "收起悬窗", state.answerPage + 1 < nowTalk().a.length ? "下页回答" : ""];
+    }
+    if (state.sheet) return ["收起工具", ""];
+    return [isV2() || state.page > 0 ? "上一页" : "返回", state.page + 1 < pages.length ? "下一页" : ""];
+  }
+  if (state.screen === "ai" && state.answered && !state.live) {
+    return [state.answerPage > 0 ? "上页回答" : "返回", state.answerPage + 1 < answerFor().length ? "下页回答" : ""];
+  }
+  if (state.screen === "settings") {
+    const pane = settingsPaneEl();
+    if (pane && pane.scrollHeight > pane.clientHeight + 8) {
+      const previous = state.diagnostic || state.wifiTest ? "返回" : pane.scrollTop > 0 ? "向上翻" : "";
+      const next = pane.scrollHeight - pane.clientHeight - pane.scrollTop > 1 ? "向下翻" : "";
+      return [previous, next];
+    }
+  }
+  return ["返回", ""];
+}
+
+function currentKeyLabels() {
+  if (state.booting) return {};
+  if (state.off) return { power: "开机" };
+  if (state.standby) return { ai: "长按唤醒", power: "退出待机" };
+
+  let ai = "长按提问";
+  if (state.screen === "reader") {
+    if (state.float && state.speaking) ai = "打断播报";
+    else if (state.float) ai = state.live ? "收起悬窗" : "按住说话";
+    else ai = state.sheet ? "收起工具" : "阅读工具";
+  }
+  if (state.screen === "ai") ai = state.live ? "打断播报" : "按住说话";
+  if (state.screen === "wallpaper") ai = "长按画壁纸";
+  if (state.screen === "wall") ai = "长按改壁纸";
+  if (state.screen === "wgen") ai = state.wgen.phase === "drawing" ? "" : "按住说话";
+
+  const [prev, next] = chinLabels();
+  return {
+    ai, power: "待机", menu: menuLabel(), prev, next,
+    "vol-up": readingActive() ? (isV2() || state.page > 0 ? "上一页" : "返回") : "加音量",
+    "vol-down": readingActive() ? (state.page + 1 < pages.length ? "下一页" : "") : "减音量",
+  };
+}
+
+function renderKeyLabels() {
+  if (!keyLabels.length) return;
+  const labels = currentKeyLabels();
+  if (menuHoldLabel) {
+    const canHoldMenu = Boolean(labels.menu) && state.screen !== "home";
+    menuHoldLabel.hidden = !canHoldMenu;
+    const button = keyButtons.get("menu");
+    if (canHoldMenu) button.setAttribute("aria-describedby", menuHoldLabel.id);
+    else button.removeAttribute("aria-describedby");
+  }
+  for (const el of keyLabels) {
+    const label = labels[el.dataset.keyLabel];
+    const text = label || "无操作";
+    if (el.textContent !== text) el.textContent = text;
+    el.parentElement.classList.toggle("is-unavailable", !label);
+    const button = keyButtons.get(el.dataset.keyLabel);
+    if (button && button.title !== text) button.title = text;
+  }
+}
+
+if (IS_INLINE) panel.addEventListener("scroll", renderKeyLabels, { capture: true });
+
 function screenHtml() {
   if (state.off) return `<img class="full" src="${SIM_IMAGES["bg_shutdown_zh.png"]}" alt="关机画面：按键说明" />`;
   if (state.booting) return `<div class="boot">Metalio</div>`;
@@ -41,7 +129,49 @@ function screenHtml() {
   return { home, detail, reader, ai, settings, keyedit, wallpaper, wall, tasks, transfer, store, shelf, book, buddy, wifi, pager }[state.screen]();
 }
 
+let _applyingHash = false;
+function syncRouteHash() {
+  if (IS_INLINE || _applyingHash) return;
+  const p = new URLSearchParams();
+  if (state.design !== "v2") p.set("design", state.design);
+  if (state.standby) p.set("standby", "1");
+  else if (state.screen && state.screen !== "home") p.set("screen", state.screen);
+  if (state.screen === "home" && state.homePage > 0) p.set("homePage", String(state.homePage));
+  if (state.screen === "settings" && state.settingsScreen && state.settingsScreen !== "list") p.set("sub", state.settingsScreen);
+  if (state.settingsScreen === "talk" && state.assistantDetail) p.set("detail", state.assistantDetail);
+  if (state.settingsScreen === "talk" && state.assistantSetup) p.set("setup", "1");
+  if (state.provider && state.provider !== "agent") p.set("provider", state.provider);
+  if (state.provider === "agent" && state.activeAssistant) p.set("active", state.activeAssistant);
+  if (state.screen === "ai" && state.live) p.set("live", "1");
+  const next = p.toString() ? `#${p.toString()}` : "";
+  if (location.hash !== next) history.replaceState(null, "", next || location.pathname + location.search);
+}
+
+function applyRouteHash() {
+  if (!location.hash || location.hash.length < 2) return;
+  _applyingHash = true;
+  try {
+    const p = new URLSearchParams(location.hash.slice(1));
+    if (p.get("design") && !IS_PLAY) state.design = p.get("design") === "classic" ? "classic" : "v2";
+    state.standby = p.get("standby") === "1";
+    state.screen = p.get("screen") || "home";
+    state.homePage = Number(p.get("homePage") || 0);
+    if (p.get("sub")) state.settingsScreen = p.get("sub");
+    state.assistantDetail = p.get("detail") || null;
+    state.assistantSetup = p.get("setup") === "1";
+    if (p.get("provider")) {
+      state.provider = p.get("provider");
+      state.pendingProvider = state.provider;
+    }
+    if (p.get("active")) state.activeAssistant = p.get("active");
+    if (p.get("live") === "1") state.live = true;
+  } finally {
+    _applyingHash = false;
+  }
+}
+
 function render() {
+  syncRouteHash();
   let html = screenHtml();
   if (state.toast && !state.off && !state.booting) html += `<div class="toast">${esc(state.toast)}</div>`;
   panel.classList.toggle("v2", isV2());
@@ -52,9 +182,12 @@ function render() {
   if (isV2() && state.float) v2SnapFloatSoon();
   if (isV2() && v2.sel && !v2.drag) v2PlaceSelPop();
   if (isV2() && state.screen === "wallpaper" && state.wallTab === "community") v2CommAfterRender();
-  const where = state.off ? "关机" : state.booting ? "开机中" : state.standby ? "待机" : names()[state.screen];
-  nowEl.innerHTML = `<p>现在在「${where}」，按键是：</p><dl>${keyHelp()
-    .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+  if (IS_INLINE) renderKeyLabels();
+  if (nowEl) {
+    const where = state.off ? "关机" : state.booting ? "开机中" : state.standby ? "待机" : names()[state.screen];
+    nowEl.innerHTML = `<p>现在在「${where}」，按键是：</p><dl>${keyHelp()
+      .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+  }
 }
 
 // 页头的页签：同一台假机器，两套界面。状态（读到哪一页、设置）是共用的。
@@ -75,13 +208,14 @@ const ABOUT = {
     "书架顶上的搜索框搜全部书，弹出官方的拼音键盘。页头「输入法」可以单独看键盘的每个状态。",
   ]],
 };
-const JUMPS = [["home", "首页"], ["shelf", "书架"], ["reader", "正文"], ["ask", "提问"], ["call", "通话"], ["settings", "设置"], ["standby", "待机"], ["setup", "配置页"]];
+const JUMPS = [["home", "首页"], ["home-call", "有通话首页"], ["home-nocall", "无通话首页"], ["shelf", "书架"], ["reader", "正文"], ["ask", "提问"], ["call", "通话"], ["settings", "设置"], ["standby", "待机"], ["setup", "配置页"]];
 
 function renderAbout() {
+  if (IS_INLINE) return;
   document.querySelector("#upstream-status").textContent = `公开源码 ${UPSTREAM.sourceVersion} · 官方固件 ${UPSTREAM.releaseVersion} · 原型 ${UPSTREAM.prototypeVersion}（界面已按源码复核，底层硬件行为仍需实机验证）`;
   const [title, lede, points] = ABOUT[state.design];
   aboutEl.innerHTML = `<h2>${title}</h2><p class="lede">${lede}</p><ul class="points">${points.map((p) => `<li>${p}</li>`).join("")}</ul>`;
-  jumpEl.innerHTML = JUMPS.filter(([id]) => (id !== "setup" && id !== "call") || isV2()).map(([id, name]) => `<button data-jump="${id}">${id === "ask" && !isV2() ? "百问" : name}</button>`).join("");
+  jumpEl.innerHTML = JUMPS.filter(([id]) => (id !== "setup" && id !== "call" && id !== "home-call" && id !== "home-nocall") || isV2()).map(([id, name]) => `<button data-jump="${id}">${id === "ask" && !isV2() ? "百问" : name}</button>`).join("");
   document.querySelectorAll("[data-design]").forEach((b) => {
     const on = b.dataset.design === state.design;
     b.classList.toggle("on", on);
@@ -111,7 +245,27 @@ function jumpTo(id) {
   state.booting = false;
   state.standby = false;
   cancel("boot");
+  if (IS_INLINE) {
+    if (state.assistantSetup || SetupPage.isOpen()) SetupPage.reset();
+    state.assistantDetail = null;
+    state.assistantSetup = false;
+    state.assistantUnpair = false;
+    state.assistantAdvanced = false;
+    state.assistantRename = false;
+  }
   goHome();
+  if (id === "home-call" && isV2()) {
+    state.provider = "agent";
+    state.pendingProvider = "agent";
+    log("切到有通话首页（自建助理）。");
+    return render();
+  }
+  if (id === "home-nocall" && isV2()) {
+    state.provider = "baiwen";
+    state.pendingProvider = "baiwen";
+    log("切到无通话首页（百问 / 无通话能力）。");
+    return render();
+  }
   if (id === "standby") {
     state.standby = true;
     return render();
@@ -126,6 +280,12 @@ function jumpTo(id) {
     go("detail");
     return go("reader");
   }
+  if (id === "reader-ask" && isV2()) {
+    go("reader");
+    return v2OpenFloat(false);
+  }
+  if (id === "wallpaper" && isV2()) return go("wallpaper");
+  if (id.startsWith("settings/") && isV2()) return openSetting(id.slice("settings/".length));
   if (id === "ask") return go("ai");
   if (id === "call") {
     if (isV2()) return v2GoLive();
@@ -145,15 +305,15 @@ function jumpTo(id) {
   }
 }
 
-document.querySelector(".design-tabs").addEventListener("click", (e) => {
+simRoot.querySelector(".design-tabs")?.addEventListener("click", (e) => {
   const b = e.target.closest("[data-design]");
   if (b) setDesign(b.dataset.design);
 });
-jumpEl.addEventListener("click", (e) => {
+jumpEl?.addEventListener("click", (e) => {
   const b = e.target.closest("[data-jump]");
   if (b) jumpTo(b.dataset.jump);
 });
-nowEl.addEventListener("click", (e) => {
+nowEl?.addEventListener("click", (e) => {
   const s = e.target.closest("[data-side-shelf]");
   if (s) {
     state.shelfStyle = s.dataset.sideShelf;
@@ -174,13 +334,22 @@ nowEl.addEventListener("click", (e) => {
     return render();
   }
 });
-document.querySelector("[data-reset]").addEventListener("click", () => {
+simRoot.querySelector("[data-reset]")?.addEventListener("click", () => {
   sessionStorage.setItem("design", state.design);
+  history.replaceState(null, "", location.pathname + location.search);
   location.reload();
 });
-if (sessionStorage.getItem("design") === "classic") state.design = "classic";
-sessionStorage.removeItem("design");
-const urlParams = new URLSearchParams(location.search);
+if (!IS_INLINE) {
+  if (sessionStorage.getItem("design") === "classic" && !IS_PLAY) state.design = "classic";
+  sessionStorage.removeItem("design");
+}
+if (IS_PLAY) state.design = "v2";
+if (IS_OFFICIAL_COMPARISON) {
+  state.design = "classic";
+  state.provider = state.pendingProvider = "baiwen";
+}
+const urlParams = new URLSearchParams(IS_OFFICIAL_COMPARISON ? "" : location.search);
+if (!IS_INLINE && urlParams.get("embed") === "1") document.body.classList.add("is-embed");
 if (urlParams.get("screen")) state.screen = urlParams.get("screen");
 if (urlParams.get("view")) state.shelfView = urlParams.get("view");
 if (urlParams.get("list")) state.shelfListStyle = urlParams.get("list");
@@ -195,9 +364,26 @@ if (urlParams.get("demo") === "pdf") {
   state.libOpdsBrowse = "search";
   state.libOpdsQuery = "pdf";
 }
-if (urlParams.get("demo") === "ime") {
+if (urlParams.get("demo") === "ime" && !IS_PLAY) {
   state.design = urlParams.get("design") === "v2" ? "v2" : "classic";
   later("ime-demo", 0, () => ImeViewer.open(urlParams.get("state") || "empty"));
+}
+if (!IS_INLINE) {
+  applyRouteHash();
+  window.addEventListener("hashchange", () => { applyRouteHash(); renderAbout(); render(); });
+  window.addEventListener("message", (e) => {
+    const msg = e.data;
+    if (!msg || typeof msg !== "object") return;
+    if (msg.type === "valet-sim-jump" && msg.jump) {
+      jumpTo(msg.jump);
+      renderAbout();
+    } else if (msg.type === "valet-sim-hash" && typeof msg.hash === "string") {
+      location.hash = msg.hash;
+      applyRouteHash();
+      renderAbout();
+      render();
+    }
+  });
 }
 renderAbout();
 render();
@@ -224,7 +410,7 @@ function held(name) {
   return Boolean(pressed[name]);
 }
 function keyEl(name) {
-  return document.querySelector(`[data-key="${name}"]`);
+  return keyButtons.get(name);
 }
 function press(name) {
   const k = KEYS[name];
@@ -248,7 +434,7 @@ function release(name, cancelled = false) {
   k.up?.();
 }
 
-const shell = document.querySelector(".shell");
+const shell = simRoot.querySelector(".shell");
 let keyPointer = null;
 let lastKeyRelease = null;
 function finishKeyInput(e, cancelled = false) {
@@ -281,6 +467,7 @@ shell.addEventListener("pointerdown", (e) => {
   if (!el || (e.pointerType === "mouse" && e.button !== 0) || keyPointer) return;
   if (e.pointerType === "touch" && "TouchEvent" in window) return;
   e.preventDefault();
+  if (IS_INLINE) el.focus({ preventScroll: true });
   lastKeyRelease = null;
   keyPointer = { id: e.pointerId, name: el.dataset.key };
   press(el.dataset.key);
@@ -307,3 +494,12 @@ window.addEventListener("blur", () => {
   keyPointer = null;
   Object.keys(pressed).forEach((name) => release(name, true));
 });
+
+if (!IS_OFFICIAL_COMPARISON) {
+  window.ValetSimulator = {
+    jumpTo(id, { flash: showFlash = true } = {}) {
+      if (showFlash) return jumpTo(id);
+      return withoutScreenFlash(() => jumpTo(id));
+    },
+  };
+}

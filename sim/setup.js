@@ -2,7 +2,7 @@
 // 模拟器里画一个浏览器小窗，里面嵌的就是设备上那一个页面（sim/valet_setup.html；
 // main/valet_setup/valet_setup.html 是指过来的链接），不另画一份。页面通过 window.ValetSetupApi 读写这里的助理列表，
 // 字段和设备的 /api/assistants（main/valet_setup/server.cc）一样，所以两边的进度同步。
-const SetupPage = (() => {
+const SetupPage = ((setupUrl) => {
   const S = { open: false, view: "desktop" };
   const T = (zh, en) => (state.lang === "en" ? en : zh);
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -62,7 +62,7 @@ const SetupPage = (() => {
       .map(([v, name]) => `<button data-sw-view="${v}" class="${S.view === v ? "is-on" : ""}">${name}</button>`).join("");
     el.classList.toggle("phone", S.view === "phone");
     const frame = el.querySelector(".sw-frame");
-    if (!frame.getAttribute("src")) frame.src = S.hash ? `valet_setup.html?to=${S.hash}#sim` : "valet_setup.html#sim";
+    if (!frame.getAttribute("src")) frame.src = S.hash ? `${setupUrl}?to=${S.hash}#sim` : `${setupUrl}#sim`;
   }
   function open(hash = "") {
     S.hash = hash;
@@ -135,7 +135,7 @@ const SetupPage = (() => {
     if (page && typeof page.libLoad === "function") page.libLoad().catch(() => {});
   }
 
-  window.ValetSetupApi = async (url, opts = {}) => {
+  async function setupApi(url, opts = {}) {
     if (url === "/api/libraries") return libraries(opts);
     await wait(120);
     if (!opts.method || opts.method === "GET") {
@@ -171,7 +171,10 @@ const SetupPage = (() => {
     } else return reply({ error: "设备不认识这个操作" }, 400);
     render();
     return reply({ ok: true });
-  };
+  }
+  if (simRoot === document) window.ValetSetupApi = setupApi;
 
   return { open, close, reset, isOpen: () => S.open, repaintList, repaintLibraries, qr, deviceUrl };
-})();
+})(simRoot === document
+  ? new URL("valet_setup.html", document.currentScript.src).href
+  : new URL("sim/valet_setup.html", document.baseURI).href);
