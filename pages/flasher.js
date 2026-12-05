@@ -1,15 +1,17 @@
-// WebSerial ESP32-S31 flasher for Valet E-Ink4 Plus using esptool-js.
-// Supports local .bin files (App @ 0x80000 + optional resources @ 0xa80000) or Release manifest URLs.
+// WebSerial ESP32-S3 flasher for Valet E-Ink4 Plus using esptool-js.
+// Downloads firmware from a selected GitHub Release, or from local files for developers.
+
+const REPO = "vangie/valet-e-ink4-plus";
+const RELEASES_API = `https://api.github.com/repos/${REPO}/releases`;
+const BIN_NAME = "Metalio-E-Ink4-Plus.bin";
 
 const elConnect = document.getElementById("btn-connect");
 const elFlash = document.getElementById("btn-flash");
 const elBaud = document.getElementById("flash-baud");
-const elSource = document.getElementById("flash-source");
-const elLocalBox = document.getElementById("local-files-box");
-const elReleaseBox = document.getElementById("release-url-box");
+const elVersion = document.getElementById("flash-version");
+const elLocalDetails = document.getElementById("local-files-details");
 const elAppFile = document.getElementById("file-app");
 const elResFile = document.getElementById("file-res");
-const elReleaseUrl = document.getElementById("release-url");
 const elProgress = document.getElementById("flash-progress");
 const elStatus = document.getElementById("flash-status");
 const elLog = document.getElementById("flash-log");
@@ -20,6 +22,8 @@ let port = null;
 let transport = null;
 let loader = null;
 let connected = false;
+// Map tag name → download URL for the .bin
+const releaseAssets = new Map();
 
 function log(msg) {
   const ts = new Date().toLocaleTimeString();
@@ -39,18 +43,48 @@ if (!("serial" in navigator)) {
   elConnect.disabled = true;
 }
 
-elSource.addEventListener("change", () => {
-  const local = elSource.value === "local";
-  elLocalBox.hidden = !local;
-  elReleaseBox.hidden = local;
-});
-
 elClearLog.addEventListener("click", () => {
   elLog.textContent = "";
 });
 
+// ── Release list ──────────────────────────────────────────────────────────────
+
+async function loadReleases() {
+  elVersion.innerHTML = '<option value="" disabled selected>正在加载版本列表…</option>';
+  try {
+    const resp = await fetch(RELEASES_API, {
+      headers: { Accept: "application/vnd.github+json" },
+    });
+    if (!resp.ok) throw new Error(`GitHub API ${resp.status}`);
+    const releases = await resp.json();
+    const options = [];
+    for (const r of releases) {
+      const asset = r.assets?.find((a) => a.name === BIN_NAME);
+      if (!asset) continue;
+      releaseAssets.set(r.tag_name, asset.browser_download_url);
+      const label = r.tag_name === "latest-build"
+        ? `最新构建 (${r.name || r.tag_name})`
+        : `${r.name || r.tag_name}${r.prerelease ? " · 预览版" : ""}`;
+      options.push(`<option value="${r.tag_name}">${label}</option>`);
+    }
+    if (options.length === 0) {
+      elVersion.innerHTML = '<option value="" disabled selected>暂无可用版本</option>';
+      return;
+    }
+    elVersion.innerHTML = options.join("");
+    elVersion.value = elVersion.options[0].value;
+  } catch (err) {
+    elVersion.innerHTML = '<option value="" disabled selected>版本列表加载失败</option>';
+    log(`版本列表加载失败: ${err.message}`);
+  }
+}
+
+loadReleases();
+
+// ── esptool ───────────────────────────────────────────────────────────────────
+
 async function loadEsptool() {
-  log("正在加载 esptool-js (支持 ESP32-S31)...");
+  log("正在加载 esptool-js…");
   const mod = await import("https://esm.sh/esptool-js@0.5.4");
   return mod;
 }
@@ -65,11 +99,11 @@ function toBinaryString(arrayBuffer) {
   return result;
 }
 
+// ── Connect / Disconnect ──────────────────────────────────────────────────────
+
 elConnect.addEventListener("click", async () => {
   if (connected && transport) {
-    try {
-      await transport.disconnect();
-    } catch {}
+    try { await transport.disconnect(); } catch {}
     connected = false;
     loader = null;
     transport = null;
@@ -91,18 +125,10 @@ elConnect.addEventListener("click", async () => {
     const term = {
       clean() {},
       writeLine(data) { log(String(data)); },
-      write(data) {
-        const s = String(data).trim();
-        if (s) log(s);
-      },
+      write(data) { const s = String(data).trim(); if (s) log(s); },
     };
-    setStatus("正在连接 ESP32-S31 Bootloader...", 0);
-    loader = new ESPLoader({
-      transport,
-      baudrate,
-      terminal: term,
-      debugLogging: false,
-    });
+    setStatus("正在连接 ESP32-S3 Bootloader…", 0);
+    loader = new ESPLoader({ transport, baudrate, terminal: term, debugLogging: false });
     const chip = await loader.main();
     connected = true;
     elConnect.textContent = "断开设备";
@@ -119,11 +145,14 @@ elConnect.addEventListener("click", async () => {
   }
 });
 
+// ── Gather images ─────────────────────────────────────────────────────────────
+
 async function gatherImages() {
   const files = [];
-  if (elSource.value === "local") {
-    const app = elAppFile.files?.[0];
-    if (!app) throw new Error("请先选择 Metalio-E-Ink4-Plus.bin 固件文件");
+
+  // 本地文件优先（开发者展开了 details 且选了文件）
+  if (elLocalDetails.open && elAppFile.files?.length) {
+    const app = elAppFile.files[0];
     log(`读取本地应用固件: ${app.name} (${app.size} bytes)`);
     files.push({ address: 0x80000, data: toBinaryString(await app.arrayBuffer()) });
     const res = elResFile.files?.[0];
@@ -134,40 +163,33 @@ async function gatherImages() {
     return files;
   }
 
-  const base = elReleaseUrl.value.trim().replace(/\/+$/, "");
-  if (!base) throw new Error("请填写固件下载地址前缀");
-  const appUrl = `${base}/Metalio-E-Ink4-Plus.bin`;
-  log(`正在下载应用固件: ${appUrl}`);
-  const appResp = await fetch(appUrl);
-  if (!appResp.ok) throw new Error(`下载失败 (${appResp.status}): ${appUrl}`);
-  const appBuf = await appResp.arrayBuffer();
-  log(`下载完成: ${appBuf.byteLength} bytes`);
-  files.push({ address: 0x80000, data: toBinaryString(appBuf) });
-
-  const withRes = document.getElementById("chk-with-res")?.checked;
-  if (withRes) {
-    const resUrl = `${base}/resources.bin`;
-    log(`正在下载资源镜像: ${resUrl}`);
-    const resResp = await fetch(resUrl);
-    if (!resResp.ok) throw new Error(`资源下载失败 (${resResp.status}): ${resUrl}`);
-    const resBuf = await resResp.arrayBuffer();
-    log(`资源下载完成: ${resBuf.byteLength} bytes`);
-    files.push({ address: 0xa80000, data: toBinaryString(resBuf) });
-  }
+  // 从 Release 下载
+  const tag = elVersion.value;
+  if (!tag) throw new Error("请先选择固件版本");
+  const url = releaseAssets.get(tag);
+  if (!url) throw new Error(`找不到版本 ${tag} 对应的固件文件`);
+  log(`正在下载 ${BIN_NAME} (${tag})…`);
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`下载失败 (${resp.status}): ${url}`);
+  const buf = await resp.arrayBuffer();
+  log(`下载完成: ${buf.byteLength} bytes`);
+  files.push({ address: 0x80000, data: toBinaryString(buf) });
   return files;
 }
+
+// ── Flash ─────────────────────────────────────────────────────────────────────
 
 elFlash.addEventListener("click", async () => {
   if (!connected || !loader) return;
   elFlash.disabled = true;
   elConnect.disabled = true;
   try {
-    setStatus("正在准备固件镜像...", 2);
+    setStatus("正在准备固件镜像…", 2);
     const fileArray = await gatherImages();
     const totalBytes = fileArray.reduce((acc, f) => acc + f.data.length, 0);
     let doneBefore = 0;
 
-    setStatus("开始擦除并写入 Flash（保留 NVS 配置）...", 5);
+    setStatus("开始擦除并写入 Flash（保留 NVS 配置）…", 5);
     await loader.writeFlash({
       fileArray,
       flashSize: "16MB",
@@ -181,8 +203,8 @@ elFlash.addEventListener("click", async () => {
         setStatus(`正在烧录第 ${fileIndex + 1}/${fileArray.length} 段: ${Math.round((written / total) * 100)}%`, overall);
       },
     });
-    setStatus("烧录完成，正在复位重启...", 100);
-    log("全部写入并校验完成，正在重启设备...");
+    setStatus("烧录完成，正在复位重启…", 100);
+    log("全部写入并校验完成，正在重启设备…");
     await loader.after("hard_reset");
     setStatus("升级成功！设备已重启", 100);
     log("设备已重启。");

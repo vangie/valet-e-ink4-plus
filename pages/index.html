@@ -223,33 +223,23 @@
       <div class="flash-grid">
         <div class="flash-panel">
           <div class="flash-row">
-            <label for="flash-source">固件来源</label>
-            <select id="flash-source">
-              <option value="local">本地构建文件（选择 build/Metalio-E-Ink4-Plus.bin）</option>
-              <option value="release">在线 Release 镜像（输入 Release 下载目录 URL）</option>
+            <label for="flash-version">固件版本</label>
+            <select id="flash-version">
+              <option value="" disabled selected>正在加载版本列表…</option>
             </select>
           </div>
 
-          <div id="local-files-box">
+          <details id="local-files-details">
+            <summary>本地文件（开发者用）</summary>
             <div class="flash-row">
-              <label for="file-app">应用固件 (写入 0x80000，必选)</label>
+              <label for="file-app">应用固件 (写入 0x80000)</label>
               <input id="file-app" type="file" accept=".bin" />
             </div>
             <div class="flash-row">
               <label for="file-res">资源镜像 resources.bin (写入 0xa80000，可选)</label>
               <input id="file-res" type="file" accept=".bin" />
             </div>
-          </div>
-
-          <div id="release-url-box" hidden>
-            <div class="flash-row">
-              <label for="release-url">Release 资源基地址</label>
-              <input id="release-url" type="text" value="https://github.com/vangie/valet-e-ink4-plus/releases/latest/download" />
-            </div>
-            <div class="flash-checks">
-              <label><input id="chk-with-res" type="checkbox" /> 同时更新资源镜像 (resources.bin @ 0xa80000)</label>
-            </div>
-          </div>
+          </details>
 
           <div class="flash-row">
             <label for="flash-baud">串口波特率</label>
