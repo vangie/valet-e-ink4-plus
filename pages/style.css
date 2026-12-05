@@ -299,14 +299,16 @@ a { color: inherit; }
 }
 .sim-fullscreen-controls .btn {
   height: 34px;
-  padding-inline: 12px;
+  padding-inline: 12px 14px;
+  gap: 6px;
+  line-height: 1;
   background: var(--paper);
   border-color: var(--line);
   font-size: 13px;
   white-space: nowrap;
 }
 .sim-compare[aria-pressed="true"] { background: var(--ink); color: var(--card); border-color: var(--ink); }
-.sim-exit span { color: var(--muted); font: 10px var(--mono); }
+.sim-fullscreen-controls .btn svg { flex: none; width: 16px; height: 16px; }
 @media (max-width: 600px) {
   .is-comparing .sim-devices { flex-direction: column; justify-content: flex-start; }
 }
@@ -316,9 +318,6 @@ a { color: inherit; }
 }
 @media (max-width: 500px), (max-height: 700px) {
   .sim-key-bottom { font-size: min(15px, calc(11px / var(--sim-zoom))); }
-}
-@media (pointer: coarse) {
-  .sim-exit span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sim-backdrop { transition: none; }

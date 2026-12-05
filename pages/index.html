@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="sim/screen.css?v=20261130-u85" />
   <link rel="stylesheet" href="sim/design.css?v=20261204-photo" />
   <link rel="stylesheet" href="sim/setup.css" />
-  <link rel="stylesheet" href="style.css?v=20261206-expand" />
+  <link rel="stylesheet" href="style.css?v=20261206-fsbtn" />
 </head>
 <body class="site is-play" data-sim-inline>
   <header class="nav">
@@ -59,8 +59,14 @@
         <div class="sim-backdrop" aria-hidden="true"></div>
         <div class="sim-stage" id="sim-stage" aria-label="Valet 设备模拟器">
           <div class="sim-fullscreen-controls">
-            <button class="btn sim-compare" type="button" aria-pressed="false" aria-controls="official-simulator">对比官方设计</button>
-            <button class="btn sim-exit" type="button">退出全屏 <span aria-hidden="true">Esc</span></button>
+            <button class="btn sim-compare" type="button" aria-pressed="false" aria-controls="official-simulator">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="7.5" height="16" rx="1.5"/><rect x="13.5" y="4" width="7.5" height="16" rx="1.5"/></svg>
+              对比官方设计
+            </button>
+            <button class="btn sim-exit" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4M9 9 3.5 3.5M15 4v5h5M15 9l5.5-5.5M9 20v-5H4M9 15l-5.5 5.5M15 20v-5h5M15 15l5.5 5.5"/></svg>
+              退出全屏
+            </button>
           </div>
           <div class="sim-devices">
           <section class="device" aria-label="随行设计模拟器">
