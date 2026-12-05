@@ -394,26 +394,60 @@ a { color: inherit; }
 .flash-panel, .flash-log-wrap {
   background: var(--card);
   border: 1.5px solid var(--ink);
-  padding: 20px;
+  padding: 26px 24px 24px;
 }
-.flash-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
-.flash-row label { font-size: 13px; font-weight: 700; }
+.flash-panel { display: flex; flex-direction: column; }
+.flash-row { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+.flash-row label { font-size: 12.5px; font-weight: 700; letter-spacing: .02em; }
 .flash-row input[type="text"], .flash-row select, .flash-row input[type="file"] {
   width: 100%;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border: 1.5px solid var(--ink);
   background: var(--paper);
   font: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
 }
+.flash-row select { cursor: pointer; }
 .flash-checks { display: flex; flex-wrap: wrap; gap: 16px; margin: 12px 0 16px; font-size: 13px; }
 .flash-checks label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-.flash-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* 高级选项：可展开，默认收起，和上面的版本选择用一条细线分开 */
+#local-files-details {
+  margin: 2px 0 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+#local-files-details summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+#local-files-details summary::-webkit-details-marker { display: none; }
+#local-files-details summary::before {
+  content: "▸";
+  font-size: 11px;
+  line-height: 1;
+  color: var(--muted);
+  transition: transform 160ms ease;
+}
+#local-files-details[open] summary::before { content: "▾"; }
+#local-files-details summary:hover { color: var(--ink); }
+#local-files-details[open] summary { margin-bottom: 18px; }
+#local-files-details .flash-row:last-child { margin-bottom: 0; }
+
+/* 连接 / 刷入按钮沉到面板底部，和上面的设置拉开距离 */
+.flash-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; padding-top: 4px; }
 
 .progress-wrap {
-  margin-top: 16px;
+  margin-top: 20px;
   border: 1.5px solid var(--ink);
-  height: 22px;
+  height: 18px;
   background: var(--paper);
   position: relative;
 }
@@ -424,7 +458,7 @@ a { color: inherit; }
   transition: width 150ms linear;
 }
 .progress-text {
-  margin-top: 6px;
+  margin-top: 8px;
   font-size: 12.5px;
   color: var(--muted);
   font-family: var(--mono);
