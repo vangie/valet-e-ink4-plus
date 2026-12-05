@@ -63,7 +63,7 @@ async function loadReleases() {
       if (!asset) continue;
       releaseAssets.set(r.tag_name, asset.browser_download_url);
       const label = r.tag_name === "latest-build"
-        ? `最新构建 (${r.name || r.tag_name})`
+        ? (r.name || "最新构建")
         : `${r.name || r.tag_name}${r.prerelease ? " · 预览版" : ""}`;
       options.push(`<option value="${r.tag_name}">${label}</option>`);
     }
