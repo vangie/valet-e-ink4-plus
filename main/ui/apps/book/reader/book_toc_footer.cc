@@ -287,6 +287,7 @@ void UpdateReadFooter() {
             }
             const lv_coord_t line_h = std::max<lv_coord_t>(1, Book_ItemFont()->line_height);
             const lv_coord_t top = status_h + UiSy(4);
+            const lv_coord_t title_width = std::max<lv_coord_t>(40, LV_HOR_RES - UiSx(32));
             // 一行放得下就整条放一行；只有超宽才拆成章号 + 回目两行
             if (ReaderHeaderLineCount() <= 1) {
                 if (st.reader.title_num && lv_obj_is_valid(st.reader.title_num)) {
@@ -294,7 +295,7 @@ void UpdateReadFooter() {
                     lv_obj_add_flag(st.reader.title_num, LV_OBJ_FLAG_HIDDEN);
                 }
                 lv_label_set_text(st.reader.title_label, title.c_str());
-                lv_obj_set_width(st.reader.title_label, std::max<lv_coord_t>(40, footer_w - UiSx(8)));
+                lv_obj_set_width(st.reader.title_label, title_width);
                 lv_obj_align(st.reader.title_label, LV_ALIGN_TOP_LEFT, UiSx(16), top);
                 lv_obj_clear_flag(st.reader.title_label, LV_OBJ_FLAG_HIDDEN);
                 if (st.reader.status_bar && lv_obj_is_valid(st.reader.status_bar)) {
@@ -310,7 +311,7 @@ void UpdateReadFooter() {
                 else lv_obj_clear_flag(st.reader.title_num, LV_OBJ_FLAG_HIDDEN);
             }
             lv_label_set_text(st.reader.title_label, body.empty() ? head.c_str() : body.c_str());
-            lv_obj_set_width(st.reader.title_label, std::max<lv_coord_t>(40, footer_w - UiSx(8)));
+            lv_obj_set_width(st.reader.title_label, title_width);
             lv_obj_align(st.reader.title_label, LV_ALIGN_TOP_LEFT, UiSx(16), body.empty() ? top : top + line_h);
             lv_obj_clear_flag(st.reader.title_label, LV_OBJ_FLAG_HIDDEN);
             if (st.reader.status_bar && lv_obj_is_valid(st.reader.status_bar)) {

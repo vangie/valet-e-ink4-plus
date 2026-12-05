@@ -8,6 +8,7 @@ struct EpdStatusBar {
     lv_obj_t* bar = nullptr;
     lv_obj_t* overlay = nullptr;
     lv_obj_t* network_label = nullptr;
+    lv_obj_t* bt_label = nullptr;
     lv_obj_t* mute_label = nullptr;
     lv_obj_t* battery_pct_label = nullptr;
     lv_obj_t* battery_label = nullptr;

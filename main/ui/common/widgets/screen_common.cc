@@ -185,6 +185,12 @@ EpdStatusBar ScreenCreateStatusBar(lv_obj_t* scr, bool show_rule) {
     lv_obj_clear_flag(right_icons, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(right_icons, LV_OBJ_FLAG_SCROLLABLE);
 
+    out.bt_label = lv_label_create(right_icons);
+    lv_label_set_text(out.bt_label, FONT_AWESOME_BLUETOOTH);
+    lv_obj_set_style_text_font(out.bt_label, &font_awesome_30_1, 0);
+    lv_obj_set_style_text_color(out.bt_label, UiColorForeground(), 0);
+    lv_obj_clear_flag(out.bt_label, LV_OBJ_FLAG_CLICKABLE);
+
     out.mute_label = lv_label_create(right_icons);
     lv_label_set_text(out.mute_label, "");
     lv_obj_set_style_text_font(out.mute_label, &font_awesome_30_1, 0);
@@ -263,7 +269,7 @@ EpdStatusBar ScreenCreateStatusBar(lv_obj_t* scr, bool show_rule) {
     StatusBarIconsAttach(out);
     if (auto* disp = LVAdapterDisplay::Instance()) {
         disp->BindStatusBar(out.status_label, out.notification_label, out.network_label, out.battery_label,
-                            out.battery_pct_label, out.mute_label);
+                            out.battery_pct_label, out.mute_label, out.bt_label);
     }
     lv_obj_add_event_cb(
         out.status_label,

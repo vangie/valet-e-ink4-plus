@@ -2940,7 +2940,7 @@ void LvAdapterSsd1677::RequestFullOnNextCommit() {
 }
 
 void LvAdapterSsd1677::BindStatusBar(lv_obj_t* status, lv_obj_t* notification, lv_obj_t* network, lv_obj_t* battery,
-                                     lv_obj_t* battery_pct, lv_obj_t* mute) {
+                                     lv_obj_t* battery_pct, lv_obj_t* mute, lv_obj_t* /*bt*/) {
     BindStatusWidgets(network, mute, battery, status, notification, nullptr, battery_pct);
 }
 

@@ -14,10 +14,11 @@ enum class State : uint8_t {
     kDownloading,  // percent() is meaningful
     kVerifying,    // download complete, checking the file
     kFailed,       // message() says why; the partial file is kept for resuming
+    kChecking,     // card not read yet (before the first Refresh() finishes): show no verdict
 };
 
 struct Status {
-    State state = State::kMissing;
+    State state = State::kChecking;
     int percent = 0;          // 0..100 while downloading
     uint64_t done_bytes = 0;
     char message[96] = {};    // failure reason, in the UI language

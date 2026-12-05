@@ -269,9 +269,7 @@ bool BookScreen::OnVkKey(const char* key_name) {
             return true;
         }
         if (std::strcmp(key_name, "vk_prev") == 0) {
-            if (!QueueReaderPageTurn(-1)) {
-                BookLvAsync(BackToDetailAsync);
-            }
+            QueueReaderPageTurn(-1);
             return true;
         }
         if (std::strcmp(key_name, "vk_next") == 0) {

@@ -83,7 +83,7 @@ public:
 
     /** @brief 绑定状态栏，供共用页面使用 */
     void BindStatusBar(lv_obj_t* status, lv_obj_t* notification, lv_obj_t* network, lv_obj_t* battery,
-                       lv_obj_t* battery_pct, lv_obj_t* mute);
+                       lv_obj_t* battery_pct, lv_obj_t* mute, lv_obj_t* bt = nullptr);
 
     /** @brief 获取当前状态栏绑定 */
     EpdStatusBar GetBoundStatusBar() const;

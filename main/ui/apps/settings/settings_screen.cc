@@ -478,16 +478,18 @@ static void BuildFontPackCard() {
     const auto status = valet::fonts::GetStatus();
     const bool busy = status.state == State::kDownloading || status.state == State::kVerifying;
     const unsigned total_mb = static_cast<unsigned>(valet::fonts::PackBytes() >> 20);
+    const bool checking = status.state == State::kChecking;
     char detail[128];
-    if (status.state == State::kInstalled) std::snprintf(detail, sizeof(detail), "%s", Text("十万多个汉字，生僻字能显示", "100k+ characters, rare ones included"));
+    if (checking) std::snprintf(detail, sizeof(detail), "%s", Text("正在检查 SD 卡…", "Checking the SD card…"));
+    else if (status.state == State::kInstalled) std::snprintf(detail, sizeof(detail), "%s", Text("十万多个汉字，生僻字能显示", "100k+ characters, rare ones included"));
     else if (status.state == State::kDownloading) std::snprintf(detail, sizeof(detail), Text("正在下载 %d%% · %u / %u MB", "Downloading %d%% · %u / %u MB"),
                                                                status.percent, static_cast<unsigned>(status.done_bytes >> 20), total_mb);
     else if (status.state == State::kVerifying) std::snprintf(detail, sizeof(detail), Text("下载好了，正在校验 %d%%", "Downloaded; checking %d%%"), status.percent);
     else std::snprintf(detail, sizeof(detail), "%s", Text("机内字库没有的字会画成方框", "Missing characters show as boxes"));
     std::string title = std::string(Text("扩展字库", "Extended fonts")) + " · " +
-        (status.state == State::kInstalled ? Text("已安装", "installed") : busy ? Text("安装中", "installing") : Text("未安装", "not installed"));
+        (checking ? Text("检查中", "checking") : status.state == State::kInstalled ? Text("已安装", "installed") : busy ? Text("安装中", "installing") : Text("未安装", "not installed"));
     SettingsValetCard(s_ui.content_page, title.c_str(), detail, status.state == State::kInstalled);
-    if (status.state != State::kInstalled) {
+    if (status.state != State::kInstalled && !checking) {
         if (status.state == State::kFailed && status.message[0]) SettingsValetNote(s_ui.content_page, status.message);
         SettingsValetGap(s_ui.content_page, 16);
         char button[96];

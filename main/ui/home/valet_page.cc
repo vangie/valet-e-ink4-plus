@@ -163,10 +163,13 @@ const char* ValetBackName() {
 namespace {
 constexpr int kSlantMax = 8;
 constexpr int kSlantBorder = kValetSlantBorder;
+constexpr int kSplitGap = 11;
+constexpr int kCutGap = 12;
 struct SlantState {
     int count = 0;
     uint32_t fill = 0;
     bool flip = false;
+    bool split = false;
 };
 
 // 第 j 条竖向分界（0..count）在顶边 / 底边的 x：内部的分界斜着，两头是外框
@@ -190,6 +193,31 @@ void DrawSlant(lv_event_t* e) {
     lv_draw_triangle_dsc_init(&tri);
     tri.color = lv_color_black();
     tri.opa = LV_OPA_COVER;
+    if (st->split && st->count > 1) {
+        lv_draw_line_dsc_t border;
+        lv_draw_line_dsc_init(&border);
+        border.color = lv_color_black();
+        border.width = kSlantBorder;
+        for (int i = 0; i < st->count; ++i) {
+            const int xtl = i == 0 ? a.x1 : SlantEdgeX(a, *st, i, true) + kCutGap / 2;
+            const int xtr = i == st->count - 1 ? a.x2 : SlantEdgeX(a, *st, i + 1, true) - kCutGap / 2;
+            const int xbr = i == st->count - 1 ? a.x2 : SlantEdgeX(a, *st, i + 1, false) - kCutGap / 2;
+            const int xbl = i == 0 ? a.x1 : SlantEdgeX(a, *st, i, false) + kCutGap / 2;
+            const lv_point_precise_t q[4] = {P(xtl, a.y1), P(xtr, a.y1), P(xbr, a.y2), P(xbl, a.y2)};
+            if (st->fill & (1u << i)) {
+                tri.p[0] = q[0]; tri.p[1] = q[1]; tri.p[2] = q[2];
+                lv_draw_triangle(layer, &tri);
+                tri.p[1] = q[2]; tri.p[2] = q[3];
+                lv_draw_triangle(layer, &tri);
+            }
+            for (int k = 0; k < 4; ++k) {
+                border.p1 = q[k];
+                border.p2 = q[(k + 1) & 3];
+                lv_draw_line(layer, &border);
+            }
+        }
+        return;
+    }
     for (int i = 0; i < st->count; ++i) {
         if (!(st->fill & (1u << i))) continue;
         const lv_point_precise_t q[4] = {P(SlantEdgeX(a, *st, i, true), a.y1), P(SlantEdgeX(a, *st, i + 1, true), a.y1),
@@ -297,10 +325,16 @@ int ValetSlantIndex(lv_event_t* e) {
 
 lv_coord_t ValetSlantStack(lv_obj_t* const* rows, int count, lv_coord_t x, lv_coord_t y) {
     lv_coord_t top = y;
+    int placed = 0;
     for (int i = 0; i < count; ++i) {
         if (!rows[i]) continue;
+        if (auto* st = static_cast<SlantState*>(lv_obj_get_user_data(rows[i]))) {
+            st->split = true;
+            lv_obj_invalidate(rows[i]);
+        }
         lv_obj_set_pos(rows[i], x, top);
-        top += lv_obj_get_style_height(rows[i], LV_PART_MAIN) - kSlantBorder;
+        top += lv_obj_get_style_height(rows[i], LV_PART_MAIN) + kSplitGap;
+        ++placed;
     }
-    return top + kSlantBorder - y;
+    return placed > 0 ? top - kSplitGap - y : 0;
 }

@@ -540,7 +540,6 @@ lv_obj_t* SettingsValetSegments(lv_obj_t* parent, const char* const* names, int 
     const int rows = (count + columns - 1) / columns;
     auto* stack = lv_obj_create(parent);
     lv_obj_remove_style_all(stack);
-    lv_obj_set_size(stack, w, rows * (kSegH - kValetSlantBorder) + kValetSlantBorder);
     lv_obj_clear_flag(stack, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_clear_flag(stack, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_t* made[8] = {};
@@ -549,7 +548,8 @@ lv_obj_t* SettingsValetSegments(lv_obj_t* parent, const char* const* names, int 
         made[r] = ValetSlantCreate(stack, w, kSegH, names + first, std::min(columns, count - first), 0, r % 2 == 1, cb,
                                    nullptr, user + first);
     }
-    ValetSlantStack(made, std::min(rows, 8), 0, 0);
+    const lv_coord_t stack_h = ValetSlantStack(made, std::min(rows, 8), 0, 0);
+    lv_obj_set_size(stack, w, stack_h);
     return stack;
 }
 

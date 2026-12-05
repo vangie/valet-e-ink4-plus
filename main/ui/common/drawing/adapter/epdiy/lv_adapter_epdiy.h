@@ -82,7 +82,8 @@ public:
 
     /** @brief 绑定当前页状态栏控件 */
     void BindStatusBar(lv_obj_t* status_label, lv_obj_t* notification_label, lv_obj_t* network_label,
-                       lv_obj_t* battery_label, lv_obj_t* battery_pct_label, lv_obj_t* mute_label);
+                       lv_obj_t* battery_label, lv_obj_t* battery_pct_label, lv_obj_t* mute_label,
+                       lv_obj_t* bt_label = nullptr);
 
     /** @brief 获取当前绑定的状态栏标签，供临时面板关闭时恢复绑定 */
     EpdStatusBar GetBoundStatusBar() const;
@@ -168,6 +169,7 @@ private:
     lv_obj_t* battery_label_ = nullptr;
     lv_obj_t* battery_pct_label_ = nullptr;
     lv_obj_t* mute_label_ = nullptr;
+    lv_obj_t* bt_label_ = nullptr;
     char status_title_prefix_[32] = {};
     char status_body_cache_[64] = {};
     char battery_pct_cache_[8] = {};  // 电池标签文字：「57」或充电时「57+」；跨页保留
@@ -179,6 +181,7 @@ private:
     bool network_busy_status_ = false;
     char status_before_network_[64] = {};
     bool muted_ = false;
+    bool bt_connected_ = false;
     esp_timer_handle_t notification_timer_ = nullptr;
     std::chrono::system_clock::time_point last_status_update_time_{};
 };

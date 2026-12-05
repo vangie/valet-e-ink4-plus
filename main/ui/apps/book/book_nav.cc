@@ -697,7 +697,7 @@ bool RequestReaderNavigation(BookNavKind kind, int value) {
                      BookFontReloadBusy() || st.reader.layout_again ||
                      st.reader.prefs_reopen_pending ||
                      s_reader_paint.seq.load() != s_reader_paint.done.load())) {
-        // 忙碌时消费输入，不能返回边界失败，否则上一页按键会退出阅读。
+        // 忙碌时消费相对导航请求，避免误报已经到达边界。
         return true;
     }
     if (kind == BookNavKind::kDelta &&

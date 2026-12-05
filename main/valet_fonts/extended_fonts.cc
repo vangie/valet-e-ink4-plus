@@ -293,10 +293,16 @@ void RefreshTask(void*) {
             if (installed) { s_status = Status{}; s_status.state = State::kInstalled; s_status.percent = 100; s_status.done_bytes = kBytes; }
             else if (s_status.state != State::kFailed) {
                 s_status = Status{};
+                s_status.state = State::kMissing;
                 s_status.percent = static_cast<int>(part * 100 / kBytes);
                 s_status.done_bytes = part;
             }
         }
+    }
+    {
+        // The card could not be read (busy or missing): do not stay on "checking" forever.
+        std::lock_guard<std::mutex> lock(s_mutex);
+        if (s_status.state == State::kChecking) s_status.state = State::kMissing;
     }
     s_refreshing.store(false);
     vTaskDelete(nullptr);

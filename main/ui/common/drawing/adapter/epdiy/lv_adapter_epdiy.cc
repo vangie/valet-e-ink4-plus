@@ -36,7 +36,10 @@
 #include "assets/lang_config.h"
 #include "assets/lang_screen.h"
 #include "boards/common/audio/audio_codec.h"
+#include "boards/common/bluetooth/ble_page_turner.h"
 #include "boards/common/board/board.h"
+#include "business/bluetooth/bluetooth_control.h"
+#include "business/muse/muse_ble.h"
 #include "boards/common/display/frontlight.h"
 #include "boards/common/input/buttons/io_expander/expander_button_input.h"
 #include "boards/common/input/touch/ft6336u/touch_input.h"
@@ -1066,16 +1069,28 @@ void LvAdapterEpdiy::UpdateStatusBar(bool update_all) {
             StatusBarSetMuted(mute_label_, muted_);
         }
     }
+    if (bt_label_ != nullptr) {
+        const bool bt_connected =
+            BluetoothConnectionState() == ConnState::kConnected ||
+            BlePageTurnerGetSnapshot().state == BlePageTurnerState::kConnected ||
+            valet::muse::IsPairingConnected();
+        if (bt_connected != bt_connected_) {
+            bt_connected_ = bt_connected;
+            StatusBarSetBluetooth(bt_label_, bt_connected_);
+        }
+    }
 }
 
 void LvAdapterEpdiy::BindStatusBar(lv_obj_t* status_label, lv_obj_t* notification_label, lv_obj_t* network_label,
-                                   lv_obj_t* battery_label, lv_obj_t* battery_pct_label, lv_obj_t* mute_label) {
+                                   lv_obj_t* battery_label, lv_obj_t* battery_pct_label, lv_obj_t* mute_label,
+                                   lv_obj_t* bt_label) {
     status_label_ = status_label;
     notification_label_ = notification_label;
     network_label_ = network_label;
     battery_label_ = battery_label;
     battery_pct_label_ = battery_pct_label;
     mute_label_ = mute_label;
+    bt_label_ = bt_label;
     RestoreStatusWidgetsLocked();
 }
 
@@ -1087,6 +1102,7 @@ EpdStatusBar LvAdapterEpdiy::GetBoundStatusBar() const {
     status.battery_label = battery_label_;
     status.battery_pct_label = battery_pct_label_;
     status.mute_label = mute_label_;
+    status.bt_label = bt_label_;
     return status;
 }
 
@@ -1328,6 +1344,7 @@ void LvAdapterEpdiy::RestoreStatusWidgetsLocked() {
         lv_label_set_text(battery_label_, battery_pct_cache_);
     }
     StatusBarSetMuted(mute_label_, muted_);
+    StatusBarSetBluetooth(bt_label_, bt_connected_);
     if (notification_label_ != nullptr && !lv_obj_has_flag(notification_label_, LV_OBJ_FLAG_HIDDEN)) {
         if (status_label_ != nullptr) {
             lv_obj_add_flag(status_label_, LV_OBJ_FLAG_HIDDEN);

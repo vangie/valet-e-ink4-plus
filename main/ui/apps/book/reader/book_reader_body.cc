@@ -420,6 +420,10 @@ lv_obj_t* CreateReaderScreen(const BookInfo& info) {
     lv_obj_t* chapter = lv_label_create(scr);
     lv_obj_set_style_text_font(chapter, Book_ItemFont(), 0);
     lv_obj_set_style_text_color(chapter, UiColorForeground(), 0);  // 跟随深色界面
+    lv_obj_set_style_border_color(chapter, UiColorForeground(), 0);
+    lv_obj_set_style_border_side(chapter, LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_border_width(chapter, UiSy(1), 0);
+    lv_obj_set_style_pad_bottom(chapter, UiSy(3), 0);
     lv_label_set_long_mode(chapter, LV_LABEL_LONG_DOT);
     lv_label_set_text(chapter, "");
     lv_obj_add_flag(chapter, LV_OBJ_FLAG_HIDDEN);

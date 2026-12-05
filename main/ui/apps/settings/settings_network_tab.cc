@@ -499,8 +499,8 @@ static void BuildValet(lv_obj_t* page) {
     s_ui.link_seg = SettingsValetSegments(page, links, 3, OnValetLinkMode, kLinkValues);
     const auto mode = CurrentNetworkMode();
     std::string note = mode == NetworkMode::AUTO
-        ? ValetText("有存过的 Wi-Fi 就用 Wi-Fi，没有就用 4G。通话中不换，换的时候不用重启。", "Saved Wi-Fi when there is one, otherwise 4G. Not during a call; no restart.")
-        : mode == NetworkMode::CELLULAR ? ValetText("一直用 4G。换上网方式马上生效，不用重启。", "Always 4G. Takes effect at once, no restart.")
+        ? ValetText("有存过的 Wi-Fi 就用 Wi-Fi，没有就用 4G。通话中不换。", "Saved Wi-Fi when there is one, otherwise 4G. Not during a call.")
+        : mode == NetworkMode::CELLULAR ? ValetText("一直用 4G。", "Always 4G.")
         : ValetText("只用 Wi-Fi，离开存过的网络就上不了网。", "Wi-Fi only: no connection away from saved networks.");
     SettingsValetNote(page, note.c_str());
     if (IsCellNetwork()) {
