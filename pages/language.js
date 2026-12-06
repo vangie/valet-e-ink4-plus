@@ -1,4 +1,5 @@
-const button = document.querySelector("#site-language");
+const languageSwitch = document.querySelector("#site-language");
+const languageButtons = languageSwitch.querySelectorAll("[data-language]");
 const preferenceKey = "valet-site-language";
 const url = new URL(location.href);
 const listeners = new Set();
@@ -35,21 +36,25 @@ export function onLanguageChange(listener) {
 function applyLanguage() {
   document.documentElement.lang = translate("zh-CN", "en");
   for (const translation of translations) translation.apply(translation[language]);
-  button.textContent = translate("EN", "中文");
-  button.lang = translate("en", "zh-CN");
-  button.setAttribute("aria-label", translate("Switch to English", "切换到中文"));
+  for (const button of languageButtons) {
+    button.setAttribute("aria-pressed", String(button.dataset.language === language));
+  }
   for (const listener of listeners) listener(language);
 }
 
-button.addEventListener("click", () => {
-  language = translate("en", "zh");
-  try { localStorage.setItem(preferenceKey, language); } catch {}
-  // Use the current URL so switching languages preserves the active section anchor.
-  const current = new URL(location.href);
-  current.searchParams.set("lang", language);
-  history.replaceState(history.state, "", current);
-  applyLanguage();
-});
+for (const button of languageButtons) {
+  button.addEventListener("click", () => {
+    const selectedLanguage = button.dataset.language;
+    if (selectedLanguage === language) return;
+    language = selectedLanguage;
+    try { localStorage.setItem(preferenceKey, language); } catch {}
+    // Use the current URL so switching languages preserves the active section anchor.
+    const current = new URL(location.href);
+    current.searchParams.set("lang", language);
+    history.replaceState(history.state, "", current);
+    applyLanguage();
+  });
+}
 
 applyLanguage();
-button.hidden = false;
+languageSwitch.hidden = false;

@@ -1,4 +1,4 @@
-import { onLanguageChange, translate } from "./language.js?v=20261206-language";
+import { onLanguageChange, translate } from "./language.js?v=20261206-language-switch";
 
 const stage = document.querySelector("#sim-stage");
 const shell = stage.querySelector(".shell");

@@ -54,14 +54,14 @@ a { color: inherit; }
 }
 .site-brand img { width: 28px; height: 28px; border-radius: 6px; }
 .site-brand small { font-weight: 500; font-size: 12px; color: var(--muted); margin-left: 4px; }
-.nav-links { display: flex; align-items: center; gap: 22px; margin-left: auto; font-size: 14px; }
+.nav-links { display: flex; align-items: center; gap: 24px; margin-left: auto; font-size: 14px; }
 .nav-links a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   text-decoration: none;
   color: var(--muted);
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
 }
 .nav-links a:hover { color: var(--ink); }
@@ -69,15 +69,37 @@ a { color: inherit; }
 /* 外链和页内导航分开：一条竖线 + 额外留白 */
 .nav-source { margin-left: 6px; padding-left: 28px; border-left: 1px solid var(--line); }
 .nav-language {
-  padding: 4px 8px;
-  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin-left: 4px;
+}
+.nav-language[hidden] { display: none; }
+.nav-language > svg { flex: none; width: 20px; height: 20px; }
+.nav-language-options {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid #b6b1a6;
+  border-radius: 999px;
+  background: var(--card);
+}
+.nav-language button {
+  min-width: 36px;
+  min-height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
   background: transparent;
-  color: var(--muted);
-  font: 600 12px/1.5 var(--sans);
+  color: var(--ink);
+  font: 600 14px/1 var(--sans);
   white-space: nowrap;
   cursor: pointer;
 }
-.nav-language:hover { border-color: var(--ink); color: var(--ink); }
+.nav-language button:hover { background: #eae6db; }
+.nav-language button[aria-pressed="true"] { background: var(--ink); color: var(--card); }
+.nav-language button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 .btn {
   display: inline-flex;
@@ -635,19 +657,19 @@ html[lang="en"] .sim-key-bottom { width: calc(74px / var(--sim-zoom)); white-spa
   .nav-links { gap: 16px; }
   .nav-source { margin-left: 0; padding-left: 16px; }
 }
-@media (max-width: 760px) {
+@media (max-width: 880px) {
   .site-brand small { display: none; }
 }
-@media (max-width: 700px) {
-  .site-wrap { padding-inline: 18px; }
-  .nav-inner { gap: 12px; }
-  .improvement-grid { grid-template-columns: 1fr; gap: 20px; }
-}
-@media (max-width: 620px) {
+@media (max-width: 760px) {
+  /* 语言切换和四个导航挤在一行时，右侧会贴边。换成品牌一行、链接一行。 */
   :root { --nav-height: 80px; }
   .nav-inner { display: grid; grid-template: 44px 1fr / 1fr auto; gap: 0; }
   .nav-links { grid-area: 2 / 1 / 3 / 3; margin-left: 0; }
-  .nav-language { grid-area: 1 / 2; }
+  .nav-language { grid-area: 1 / 2; margin-left: 12px; }
+}
+@media (max-width: 700px) {
+  .site-wrap { padding-inline: 18px; }
+  .improvement-grid { grid-template-columns: 1fr; gap: 20px; }
 }
 @media (max-width: 460px) {
   .site-brand { gap: 6px; font-size: 15px; }

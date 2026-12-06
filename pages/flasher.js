@@ -3,7 +3,7 @@
 // tools/pages/fetch_firmware.py）。浏览器不能跨域下载 Release 附件，GitHub API
 // 不登录也有每小时 60 次的限制，所以不在浏览器里直接访问 GitHub。
 
-import { onLanguageChange, translate } from "./language.js?v=20261206-language";
+import { onLanguageChange, translate } from "./language.js?v=20261206-language-switch";
 
 const MANIFEST = "firmware/releases.json";
 const BIN_NAME = "Metalio-E-Ink4-Plus.bin";
