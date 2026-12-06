@@ -172,9 +172,12 @@ elConnect.addEventListener("click", async () => {
       return;
     }
 
-    port = await navigator.serial.requestPort({
-      filters: [{ usbVendorId: 0x303a }],
+    const filters = [{ usbVendorId: 0x303a, usbProductId: 0x1001 }];
+    const allowed = (await navigator.serial.getPorts()).filter((device) => {
+      const { usbVendorId, usbProductId } = device.getInfo();
+      return usbVendorId === filters[0].usbVendorId && usbProductId === filters[0].usbProductId;
     });
+    port = allowed.length === 1 ? allowed[0] : await navigator.serial.requestPort({ filters });
     const { ESPLoader, Transport } = await loadEsptool();
     transport = new Transport(port, true);
     const baudrate = Number(elBaud.value || 460800);
@@ -184,7 +187,8 @@ elConnect.addEventListener("click", async () => {
       write(data) { const s = String(data).trim(); if (s) log(s); },
     };
     setStatus("正在连接设备 Bootloader…", "Connecting to the device bootloader…");
-    loader = new ESPLoader({ transport, baudrate, terminal: term, debugLogging: false });
+    // One erased partition-table sector can exceed Chrome's default serial buffer.
+    loader = new ESPLoader({ transport, baudrate, serialOptions: { bufferSize: 65536 }, terminal: term, debugLogging: false });
     const chip = await loader.main();
     await verifyDevice(loader, chip);
     connected = true;
@@ -229,8 +233,9 @@ async function verifyDevice(device, chip) {
   let table;
   try {
     if (await device.detectFlashSize() !== "16MB") throw new Error("Unexpected flash size");
-    table = await device.readFlash(PARTITION_TABLE_ADDR, 0xc00);
-  } catch {
+    table = await readPartitionTable(device);
+  } catch (error) {
+    log(`读取闪存失败：${error.message}`, `Could not read flash: ${error.message}`);
     throw new FirmwareError("无法确认设备的闪存或分区布局，刷写已禁用。", "Could not verify the device flash or partition layout. Flashing is disabled.");
   }
   // Validate every destination before allowing a write, and reject a layout
@@ -256,6 +261,34 @@ async function verifyDevice(device, chip) {
     }
   }
   if (matched.size !== expected.length) throw partitionMismatch();
+}
+
+async function readPartitionTable(device) {
+  // Match the esptool stub protocol: sector-sized packets and a bounded window.
+  const words = (...values) => {
+    const view = new DataView(new ArrayBuffer(values.length * 4));
+    values.forEach((value, i) => view.setUint32(i * 4, value, true));
+    return new Uint8Array(view.buffer);
+  };
+  const size = 0xc00;
+  await device.checkCommand("read partition table", device.ESP_READ_FLASH, words(PARTITION_TABLE_ADDR, size, 0x1000, 64));
+  // A SLIP frame made up mostly of erased flash can arrive in multiple USB
+  // chunks. Ignore empty delimiters while keeping a deadline for the read.
+  const nextFrame = async () => {
+    const deadline = Date.now() + 5000;
+    while (Date.now() < deadline) {
+      const frame = await device.transport.read(deadline - Date.now());
+      if (frame.length) return frame;
+    }
+    throw new Error("No flash data received");
+  };
+  const table = await nextFrame();
+  if (table.length !== size) throw new Error("Unexpected partition table size");
+  await device.transport.write(words(size));
+  const digest = await nextFrame();
+  const { md5 } = await import("https://esm.sh/@noble/hashes@2.0.1/legacy.js");
+  if (digest.length !== 16 || toHex(digest) !== toHex(md5(table))) throw new Error("Partition table digest mismatch");
+  return table;
 }
 
 function partitionMismatch() {
