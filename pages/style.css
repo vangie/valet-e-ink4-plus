@@ -261,9 +261,10 @@ a { color: inherit; }
   scroll-margin-top: calc(var(--nav-height) + 16px);
 }
 .site.is-play .sim-stage:not(.is-fullscreen) .device {
-  --zoom: 1.06;
+  --zoom: 1;
   position: relative;
-  padding: 0 104px 54px 0;
+  /* 上面留给「全屏体验」，下面不占位：三颗键的说明画在机身下沿之外，落进后文的空隙。 */
+  padding: 36px 104px 0 0;
 }
 .sim-stage .shell {
   --sim-zoom: var(--zoom);
@@ -284,7 +285,7 @@ a { color: inherit; }
 .sim-expand {
   position: absolute;
   top: 0;
-  right: 0;
+  right: 104px;
   z-index: 2;
   height: auto;
   padding: 2px 0;
@@ -472,7 +473,7 @@ html[lang="en"] .sim-key-bottom { width: calc(74px / var(--sim-zoom)); white-spa
 .hw-card b { font-size: 17px; line-height: 1.35; }
 .hw-card span { grid-column: 1 / -1; font-size: 14px; color: var(--muted); line-height: 1.5; }
 
-.site-improvements { margin-top: 24px; }
+.site-improvements { margin-top: 88px; }
 .site-improvements h3 { margin: 0 0 16px; font-size: 20px; scroll-margin-top: calc(var(--nav-height) + 16px); }
 .improvement-grid {
   display: grid;
@@ -653,15 +654,9 @@ html[lang="en"] .sim-key-bottom { width: calc(74px / var(--sim-zoom)); white-spa
   gap: 12px;
 }
 
-/* 桌面两栏时，右栏跟左栏一样高，设备在下沿截断，不再把按键说明切一半。 */
 @media (min-width: 981px) {
-  .hero-grid { align-items: stretch; }
-  .sim-slot { min-height: 0; }
-  .site.is-play .sim-stage:not(.is-fullscreen) {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-  }
+  /* 机身下沿和左边卡片下沿对齐。上面的空隙留给「全屏体验」。 */
+  .hero-grid { align-items: end; }
 }
 @media (max-width: 1120px) {
   .hw-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
