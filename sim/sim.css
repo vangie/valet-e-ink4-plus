@@ -69,6 +69,10 @@ h1 { margin: 0; font-size: 32px; font-weight: 650; letter-spacing: -0.03em; }
 .cap { position: absolute; border: 0; padding: 0; color: transparent; }
 /* 实体按键自行处理短按 / 长按，手指轻微移动不能交给浏览器滚屏。 */
 .cap, .key { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* 点击机身和实体键不留浏览器默认蓝圈；Tab 操作仍保留灰阶焦点提示。 */
+.shell, .cap, .key { -webkit-tap-highlight-color: transparent; }
+.shell:focus, .cap:focus, .key:focus { outline: none; }
+.shell:focus-visible, .cap:focus-visible, .key:focus-visible { outline: 2px solid var(--muted); outline-offset: 3px; }
 .cap.menu { left: var(--menu-key-left); top: 477px; width: var(--menu-key-size); height: var(--menu-key-size); border-radius: 50%; background: #e28a06; }
 .cap.prev, .cap.next { top: 480px; width: var(--chin-key-width); height: 20px; border-radius: 999px; background: #a9a7ab; }
 .cap.prev { left: var(--prev-key-left); }
