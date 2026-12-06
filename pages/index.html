@@ -10,7 +10,7 @@
   <link rel="stylesheet" href="sim/screen.css?v=20261206-wallpapers" />
   <link rel="stylesheet" href="sim/design.css?v=20261206-wallpapers" />
   <link rel="stylesheet" href="sim/setup.css" />
-  <link rel="stylesheet" href="style.css?v=20261206-hero-copy" />
+  <link rel="stylesheet" href="style.css?v=20261206-feature-cards" />
 </head>
 <body class="site is-play" data-sim-inline>
   <header class="nav">
@@ -59,14 +59,32 @@
             <button id="scene-playback" class="scene-playback" type="button" aria-controls="scene-pills">暂停轮播</button>
           </div>
           <div class="scene-pills" id="scene-pills">
-            <button class="site-pill" type="button" data-sim-jump="home-call" data-description="接入支持实时语音的 OpenClaw 或 Hermes，点「通话」就能和 AI 聊，也能插话。" data-en-description="Connect OpenClaw or Hermes with real-time voice support. Tap Call to talk to AI and jump in whenever you have a question." aria-pressed="true" data-en="Live AI chat">AI 实时聊天</button>
-            <button class="site-pill" type="button" data-sim-jump="reader-ask" data-description="生僻字、难懂的段落，选中就能问。AI 结合当前书页解释。" data-en-description="Select an unfamiliar character or a tricky passage. AI explains it in the context of the page." aria-pressed="false" data-en="AI reading companion">AI 伴读</button>
-            <button class="site-pill" type="button" data-sim-jump="settings/talk" data-description="接入 OpenClaw、Hermes 或 Muse，和百问随时切换。" data-en-description="Connect OpenClaw, Hermes or Muse and switch to Baiwen anytime." aria-pressed="false" data-en="Connect an assistant">绑定智能助理</button>
-            <button class="site-pill" type="button" data-sim-jump="shelf" data-description="登录微信读书，手机读到哪，墨水屏上就从哪接着读。也能添加自己的书源，支持在设备上搜索和下载 OPDS 书库中的图书。" data-en-description="Sign in to WeChat Read to pick up where you left off on your phone. Add your own OPDS catalogs to search and download books on the device." aria-pressed="false" data-en="WeChat Read sync">微信读书，进度同步</button>
-            <button class="site-pill" type="button" data-sim-jump="wallpaper" data-description="说一句让 AI 画壁纸，选张图请它改，也能从社区直接下载。" data-en-description="Describe a wallpaper, ask AI to edit an image, or download one from the community." aria-pressed="false" data-en="AI wallpapers">AI 生成壁纸</button>
-            <button class="site-pill" type="button" data-sim-jump="settings/net" data-description="可直接在设备上配置代理，Wi-Fi 和 4G 可分别启用代理，也能自动切换网络。" data-en-description="Set up a proxy on the device, enable it separately for Wi-Fi and 4G, and switch networks automatically." aria-pressed="false" data-en="Network proxy">网络代理</button>
+            <button class="site-pill scene-card scene-card-primary" type="button" data-sim-jump="home-call" data-description="一键进入 AI 对话，支持连续聊天与自由追问；接入支持实时语音的 OpenClaw 或 Hermes，点击「通话」即可与 AI 实时交流，也支持随时插话。" data-en-description="Start a conversation with one press and ask follow-up questions as you go. Connect OpenClaw or Hermes with real-time voice support, then tap Call to talk with AI. You can jump in at any time." aria-pressed="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.3a8.9 8.9 0 0 1-9 8.7 9.2 9.2 0 0 1-3.9-.9L3 21l1.5-4.6A8.5 8.5 0 0 1 3 11.3a9 9 0 0 1 18 0Z"/><path d="M8 11.5h.01M12 11.5h.01M16 11.5h.01" stroke-width="2.5"/></svg>
+              <span class="scene-card-copy"><strong data-en="Live AI chat">AI 实时聊天</strong><small data-en="Start talking with one press">一键进入对话，随时提问，自由交流</small></span>
+            </button>
+            <button class="site-pill scene-card scene-card-primary" type="button" data-sim-jump="reader-ask" data-description="遇到生僻字、难懂的段落，选中就能问。AI 自动结合当前书页上下文进行解释，省去反复描述和复制粘贴的麻烦。" data-en-description="Select an unfamiliar character or a difficult passage and ask about it. AI uses the current page for context, so you can skip retyping or copying the passage." aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.5C10 4.6 6.5 4 3 4.5v14c3.5-.5 7 .1 9 2 2-1.9 5.5-2.5 9-2v-14c-3.5-.5-7 .1-9 2zM12 6.5v14"/></svg>
+              <span class="scene-card-copy"><strong data-en="AI reading">AI 伴读</strong><small data-en="Select text to ask about the page">选中文字提问，自动结合阅读上下文</small></span>
+            </button>
+            <button class="site-pill scene-card" type="button" data-sim-jump="settings/talk" data-description="接入 OpenClaw、Hermes 或 Muse，在不同个人助理之间随时切换，让设备上的 AI 成为真正属于自己的助手。" data-en-description="Connect OpenClaw, Hermes or Muse and switch between your own assistants whenever you like." aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="8.5" width="15" height="11" rx="3"/><circle cx="12" cy="3.5" r="1.25"/><path d="M12 4.75v3.75M4.5 12H2v4h2.5m15-4H22v4h-2.5M9 14h.01m6 0h.01"/></svg>
+              <span data-en="Connect an assistant">绑定智能助理</span>
+            </button>
+            <button class="site-pill scene-card" type="button" data-sim-jump="shelf" data-description="登录微信读书后，手机读到哪里，墨水屏就能从哪里继续；也支持添加书源，在设备上搜索和下载 OPDS 书库中的图书。" data-en-description="Sign in to WeChat Read to pick up on your e-ink device where you left off on your phone. You can also add OPDS catalogs to search for and download books on the device." aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 6c-2-2-5.5-2.5-9-1.5v13c3.5-1 7-.5 9 1.5M11 6c2-2 5.5-2.5 9-1.5v5M11 6v6m2 4a5 5 0 0 1 8-1l1 1m0-3v3h-3m3 2a5 5 0 0 1-8 1l-1-1m0 3v-3h3"/></svg>
+              <span data-en="WeChat Read">集成微信读书</span>
+            </button>
+            <button class="site-pill scene-card" type="button" data-sim-jump="wallpaper" data-description="说一句话就能让 AI 生成壁纸，选中已有图片也能继续修改，还可以从社区直接下载喜欢的作品。" data-en-description="Describe a wallpaper for AI to make, choose an existing image to edit, or download a favorite from the community." aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="16" cy="9" r="1.5"/><path d="m3 17 5-4 3 2 4-3 6 5"/></svg>
+              <span data-en="AI wallpapers">AI 生成壁纸</span>
+            </button>
+            <button class="site-pill scene-card" type="button" data-sim-jump="settings/net" data-description="可直接在设备上配置代理，Wi-Fi 和 4G 分别支持独立设置，也能根据网络环境自动切换。" data-en-description="Configure proxies on the device, with separate settings for Wi-Fi and 4G. The device can switch networks automatically based on availability." aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 7.5h14M5 16.5h14"/></svg>
+              <span data-en="Network proxy">网络代理</span>
+            </button>
           </div>
-          <p class="scene-description" id="scene-description">接入支持实时语音的 OpenClaw 或 Hermes，点「通话」就能和 AI 聊，也能插话。</p>
+          <p class="scene-description" id="scene-description">一键进入 AI 对话，支持连续聊天与自由追问；接入支持实时语音的 OpenClaw 或 Hermes，点击「通话」即可与 AI 实时交流，也支持随时插话。</p>
         </div>
       </div>
 
