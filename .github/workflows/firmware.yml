@@ -10,9 +10,16 @@ on:
       - "tools/tests/**"
       - "tools/assets/**"
       - ".github/workflows/pages.yml"
+      - ".github/workflows/firmware.yml"
       - ".github/workflows/upstream-watch.yml"
+      - "tools/pages/**"
       - "**.md"
   workflow_dispatch:
+    inputs:
+      artifact_only:
+        description: Build a candidate without updating latest-build
+        type: boolean
+        default: false
 
 permissions:
   contents: write   # for creating/updating releases and uploading assets
@@ -52,7 +59,10 @@ jobs:
       - name: Prepare artifacts
         run: |
           cp build/Metalio-E-Ink4-Plus.bin Metalio-E-Ink4-Plus.bin
-          sha256sum Metalio-E-Ink4-Plus.bin > Metalio-E-Ink4-Plus.bin.sha256
+          cp build/mmap_build/device/resources/resources.bin resources.bin
+          for file in Metalio-E-Ink4-Plus.bin resources.bin; do
+            sha256sum "$file" > "$file.sha256"
+          done
 
       - uses: actions/upload-artifact@v4
         with:
@@ -60,10 +70,13 @@ jobs:
           path: |
             Metalio-E-Ink4-Plus.bin
             Metalio-E-Ink4-Plus.bin.sha256
+            resources.bin
+            resources.bin.sha256
           retention-days: 90
 
   publish:
     needs: build
+    if: github.event_name != 'workflow_dispatch' || !inputs.artifact_only
     runs-on: ubuntu-latest
     # ESP-IDF 镜像里没有 gh，发布放在普通 runner 上做
     steps:
@@ -86,4 +99,6 @@ jobs:
             --notes "$(printf "$NOTES")" \
             --prerelease \
             Metalio-E-Ink4-Plus.bin \
-            Metalio-E-Ink4-Plus.bin.sha256
+            Metalio-E-Ink4-Plus.bin.sha256 \
+            resources.bin \
+            resources.bin.sha256

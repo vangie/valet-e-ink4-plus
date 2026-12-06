@@ -45,20 +45,21 @@
 
 ### 网页刷写（推荐）
 
-1. 用电脑上的 **Chrome 或 Edge** 打开 [网页刷写](https://codelife.me/valet-e-ink4-plus/#flasher)。
+1. 用电脑上的 **Chrome 或 Edge** 打开 [网页刷写](https://valet.codelife.me/metalio-e-ink4-plus/?lang=zh#flasher)。
 2. 用 USB-C 数据线连上设备，选好版本，点「连接设备」，在弹出的列表里选名字带 **USB JTAG** 的那一项。
 3. 点「开始刷入」，完成后设备自动重启。
 
-网页刷写只写应用分区，**已保存的 Wi-Fi、助理配置和设备身份都会保留**；也不改分区表和 Bootloader。手机、Safari、Firefox 不支持 WebSerial，不能用网页刷写。
+网页刷写会验证芯片、闪存和分区布局，自动下载并校验同一版本的应用固件和资源。写入后才更新启动槽，**保留已保存的 Wi-Fi、助理配置和设备身份**，也不改分区表或 Bootloader。手机、Safari、Firefox 不支持 WebSerial，不能用网页刷写。
 
 ### 版本
 
 | 版本 | 说明 |
 | --- | --- |
-| `v1.0.0-preview` 等正式标签 | 在设备上验证过的版本，推荐使用 |
+| 正式版本 | 默认选中，推荐日常使用 |
+| `v1.0.0-preview` 等预览版本 | 用于试用 |
 | `latest-build` | `main` 分支每次提交后由 CI 自动构建，功能最新，未必经过实机验证 |
 
-固件文件是 `Metalio-E-Ink4-Plus.bin`，附带 SHA-256 校验文件。
+正式版本包含 `Metalio-E-Ink4-Plus.bin`、`resources.bin` 和两份 SHA-256 校验文件。网页上只需要选一次版本。
 
 ### 命令行刷写
 

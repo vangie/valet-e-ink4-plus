@@ -47,20 +47,21 @@ The official visual language is unchanged: slanted blocks, pure black and white,
 
 ### Web flasher (recommended)
 
-1. Open the [web flasher](https://codelife.me/valet-e-ink4-plus/?lang=en#flasher) in **Chrome or Edge on a computer**.
+1. Open the [web flasher](https://valet.codelife.me/metalio-e-ink4-plus/?lang=en#flasher) in **Chrome or Edge on a computer**.
 2. Connect the device with a USB-C data cable, pick a version and click **Connect device (USB)**. In the browser's device list, choose the entry with **USB JTAG** in its name.
 3. Click **Flash firmware**. The device restarts when it is done.
 
-The web flasher writes the app partition and updates the boot selection. **Saved Wi-Fi, assistant settings and device identity are kept**, and the partition table and bootloader are preserved. Phones, Safari and Firefox lack WebSerial and cannot use the web flasher.
+The web flasher checks the chip, flash and partition layout, then downloads and verifies the matching app and resources. It updates the boot selection after writing. **Saved Wi-Fi, assistant settings and device identity are kept**, along with the partition table and bootloader. Phones, Safari and Firefox lack WebSerial and cannot use the web flasher.
 
 ### Versions
 
 | Version | What it is |
 | --- | --- |
-| Tagged releases such as `v1.0.0-preview` | Tested on the device. Recommended. |
+| Stable releases | Selected by default and recommended for everyday use. |
+| Preview releases such as `v1.0.0-preview` | Available for early testing. |
 | `latest-build` | Built by CI from every commit to `main`. Newest features, not necessarily tested on hardware. |
 
-The firmware file is `Metalio-E-Ink4-Plus.bin`, published with a SHA-256 checksum.
+Stable releases include `Metalio-E-Ink4-Plus.bin`, `resources.bin`, and a SHA-256 checksum for each. On the website, choose the version once to get both.
 
 ### Command line
 

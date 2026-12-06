@@ -301,7 +301,7 @@
                 <option value="115200" data-en="115200 (compatibility mode)">115200（兼容模式）</option>
               </select>
             </div>
-            <p class="flash-note" data-en="The web flasher writes to the ota_0 app partition and sets it as the boot partition. It preserves the partition table and bootloader. If your current firmware uses a different partition layout, perform a full flash from the command line first.">网页刷写写入应用分区 ota_0，并让设备从它启动；不改分区表和 Bootloader。如果设备上原来是分区表不同的固件，请先用命令行完整刷一次。</p>
+            <p class="flash-note" data-en="Choose a version to use its matching app and resources. The flasher verifies the chip and partition layout before writing. It keeps the partition table and bootloader.">选择版本后，网页会自动匹配应用固件和资源。刷写前会验证芯片和分区布局，并保留分区表和 Bootloader。</p>
           </details>
 
           <div class="flash-btns">
@@ -358,6 +358,6 @@
   <script src="sim/sim.js?v=20261206-language"></script>
   <script src="sim/touch.js?v=20261206-nokeys"></script>
   <script type="module" src="experience.js?v=20261206-language-switch"></script>
-  <script type="module" src="flasher.js?v=20261206-language-switch"></script>
+  <script type="module" src="flasher.js?v=20261207-verified-release"></script>
 </body>
 </html>

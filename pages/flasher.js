@@ -7,6 +7,14 @@ import { onLanguageChange, translate } from "./language.js?v=20261206-language-s
 
 const MANIFEST = "firmware/releases.json";
 const BIN_NAME = "Metalio-E-Ink4-Plus.bin";
+const PROJECT_NAME = "Metalio-E-Ink4-Plus";
+const PARTITION_TABLE_ADDR = 0x8000;
+const OTADATA_ADDR = 0xd000;
+const OTADATA_SIZE = 0x2000;
+const APP_ADDR = 0x80000;
+const APP_SIZE = 5 * 1024 * 1024;
+const RESOURCES_ADDR = 0xa80000;
+const RESOURCES_SIZE = 400 * 1024;
 
 const elConnect = document.getElementById("btn-connect");
 const elFlash = document.getElementById("btn-flash");
@@ -149,24 +157,25 @@ async function loadEsptool() {
 // ── Connect / Disconnect ──────────────────────────────────────────────────────
 
 elConnect.addEventListener("click", async () => {
-  if (connected && transport) {
-    try { await transport.disconnect(); } catch {}
-    connected = false;
-    loader = null;
-    transport = null;
-    port = null;
-    elFlash.disabled = true;
-    setStatus("已断开连接", "Device disconnected");
-    showProgress(false);
-    log("串口已断开。", "Serial port disconnected.");
-    return;
-  }
-
+  elConnect.disabled = true;
   try {
-    const { ESPLoader, Transport } = await loadEsptool();
+    if (connected && transport) {
+      try { await transport.disconnect(); } catch {}
+      connected = false;
+      loader = null;
+      transport = null;
+      port = null;
+      elFlash.disabled = true;
+      setStatus("已断开连接", "Device disconnected");
+      showProgress(false);
+      log("串口已断开。", "Serial port disconnected.");
+      return;
+    }
+
     port = await navigator.serial.requestPort({
       filters: [{ usbVendorId: 0x303a }],
     });
+    const { ESPLoader, Transport } = await loadEsptool();
     transport = new Transport(port, true);
     const baudrate = Number(elBaud.value || 460800);
     const term = {
@@ -177,20 +186,26 @@ elConnect.addEventListener("click", async () => {
     setStatus("正在连接设备 Bootloader…", "Connecting to the device bootloader…");
     loader = new ESPLoader({ transport, baudrate, terminal: term, debugLogging: false });
     const chip = await loader.main();
+    await verifyDevice(loader, chip);
     connected = true;
     elFlash.disabled = false;
     setStatus(`已连接：${chip}`, `Connected: ${chip}`, 0);
     showProgress(true);
-    log(`芯片识别成功：${chip}`, `Chip detected: ${chip}`);
+    log("ESP32-S31、16 MB 闪存和刷写分区布局均已验证。", "Verified the ESP32-S31, 16 MB of flash, and the partition layout.");
   } catch (err) {
     const detail = err?.message || err;
     log(`连接失败：${detail}`, `Connection failed: ${detail}`);
-    setStatus("连接失败，请确认使用 USB 数据线直连并处于可下载状态", "Connection failed. Connect directly with a USB data cable and check that the device is in download mode.");
+    if (err instanceof FirmwareError) setStatus(err.zh, err.en);
+    else setStatus("连接失败，请确认使用 USB 数据线直连并处于可下载状态", "Connection failed. Connect directly with a USB data cable and check that the device is in download mode.");
     showProgress(false);
     try { await transport?.disconnect(); } catch {}
     connected = false;
     loader = null;
     transport = null;
+    port = null;
+    elFlash.disabled = true;
+  } finally {
+    elConnect.disabled = false;
   }
 });
 
@@ -199,9 +214,6 @@ elConnect.addEventListener("click", async () => {
 // otadata 记录下次从哪个应用槽启动。官方固件 OTA 升级后可能在 ota_1 上运行，
 // 只写 ota_0 设备仍会回到 ota_1，看上去像没刷进去。把 otadata 擦成全 0xFF，
 // bootloader 就从 ota_0 启动。只影响启动选择，不动 NVS 里的配置。
-const OTADATA_ADDR = 0xd000;
-const OTADATA_SIZE = 0x2000;
-
 class FirmwareError extends Error {
   constructor(zh, en) {
     super(translate(zh, en));
@@ -210,18 +222,90 @@ class FirmwareError extends Error {
   }
 }
 
+async function verifyDevice(device, chip) {
+  if (device.chip?.CHIP_NAME !== "ESP32-S31") {
+    throw new FirmwareError(`检测到 ${chip}，此固件仅支持 ESP32-S31，不能刷入。`, `Detected ${chip}. This firmware requires an ESP32-S31.`);
+  }
+  let table;
+  try {
+    if (await device.detectFlashSize() !== "16MB") throw new Error("Unexpected flash size");
+    table = await device.readFlash(PARTITION_TABLE_ADDR, 0xc00);
+  } catch {
+    throw new FirmwareError("无法确认设备的闪存或分区布局，刷写已禁用。", "Could not verify the device flash or partition layout. Flashing is disabled.");
+  }
+  // Validate every destination before allowing a write, and reject a layout
+  // where another partition overlaps any of those destinations.
+  const expected = [
+    [1, 0, OTADATA_ADDR, OTADATA_SIZE],
+    [0, 0x10, APP_ADDR, APP_SIZE],
+    [1, 0x82, RESOURCES_ADDR, RESOURCES_SIZE],
+  ];
+  const view = new DataView(table.buffer, table.byteOffset, table.byteLength);
+  const matched = new Set();
+  for (let i = 0; i + 32 <= view.byteLength && view.getUint16(i, true) === 0x50aa; i += 32) {
+    const start = view.getUint32(i + 4, true);
+    const size = view.getUint32(i + 8, true);
+    for (const entry of expected) {
+      const [type, subtype, address, length] = entry;
+      if (start >= address + length || start + size <= address) continue;
+      if (matched.has(entry) || view.getUint8(i + 2) !== type || view.getUint8(i + 3) !== subtype ||
+          start !== address || size !== length || view.getUint32(i + 28, true) !== 0) {
+        throw partitionMismatch();
+      }
+      matched.add(entry);
+    }
+  }
+  if (matched.size !== expected.length) throw partitionMismatch();
+}
+
+function partitionMismatch() {
+  return new FirmwareError("设备的分区布局不匹配，刷写已禁用。", "The device partition layout does not match. Flashing is disabled.");
+}
+
+function checkedApp(buffer) {
+  const data = new Uint8Array(buffer);
+  const descriptor = new DataView(buffer);
+  const project = new TextDecoder().decode(data.subarray(0x50, 0x70)).split("\0", 1)[0];
+  if (data.length < 0x70 || data.length > APP_SIZE || data[0] !== 0xe9 ||
+      descriptor.getUint16(12, true) !== 32 || descriptor.getUint32(0x20, true) !== 0xabcd5432 || project !== PROJECT_NAME) {
+    throw new FirmwareError("这不是可写入 Metalio E-Ink4 Plus 的应用固件。", "This is not a compatible Metalio E-Ink4 Plus application image.");
+  }
+  return { address: APP_ADDR, data };
+}
+
+function checkedResources(buffer) {
+  const data = new Uint8Array(buffer);
+  if (data.length < 32 || data.length > RESOURCES_SIZE || new TextDecoder().decode(data.subarray(0, 4)) !== "MMAP") {
+    throw new FirmwareError("这不是有效的 Metalio 资源镜像。", "This is not a valid Metalio resource image.");
+  }
+  return { address: RESOURCES_ADDR, data };
+}
+
+async function downloadImage(name, asset) {
+  log(`正在下载 ${name}…`, `Downloading ${name}…`);
+  const resp = await fetch(asset.path, { cache: "no-cache" });
+  if (!resp.ok) throw new FirmwareError(`下载失败 (${resp.status})`, `Download failed (${resp.status})`);
+  const buf = await resp.arrayBuffer();
+  const digest = await crypto.subtle.digest("SHA-256", buf);
+  if (buf.byteLength !== asset.size || toHex(new Uint8Array(digest)) !== asset.sha256) {
+    throw new FirmwareError(`${name} 校验不通过，请刷新页面重试。`, `${name} checksum mismatch. Refresh the page and try again.`);
+  }
+  log(`${name}：SHA-256 校验通过。`, `${name}: SHA-256 verification passed.`);
+  return buf;
+}
+
 async function gatherImages() {
-  const files = [{ address: OTADATA_ADDR, data: new Uint8Array(OTADATA_SIZE).fill(0xff) }];
+  const files = [];
 
   // 本地文件优先（开发者展开了 details 且选了文件）
   if (elLocalDetails.open && elAppFile.files?.length) {
     const app = elAppFile.files[0];
     log(`读取本地应用固件：${app.name}（${app.size} 字节）`, `Reading local application firmware: ${app.name} (${app.size} bytes)`);
-    files.push({ address: 0x80000, data: new Uint8Array(await app.arrayBuffer()) });
+    files.push(checkedApp(await app.arrayBuffer()));
     const res = elResFile.files?.[0];
     if (res) {
       log(`读取本地资源镜像：${res.name}（${res.size} 字节）`, `Reading local resource image: ${res.name} (${res.size} bytes)`);
-      files.push({ address: 0xa80000, data: new Uint8Array(await res.arrayBuffer()) });
+      files.push(checkedResources(await res.arrayBuffer()));
     }
     return files;
   }
@@ -231,22 +315,16 @@ async function gatherImages() {
   if (!tag) throw new FirmwareError("请先选择固件版本", "Select a firmware version first");
   const release = releaseAssets.get(tag);
   if (!release) throw new FirmwareError(`找不到版本 ${tag} 对应的固件文件`, `No firmware file found for ${tag}`);
-  log(`正在下载 ${BIN_NAME} (${tag})…`, `Downloading ${BIN_NAME} (${tag})…`);
-  const resp = await fetch(release.path, { cache: "no-cache" });
-  if (!resp.ok) throw new FirmwareError(`下载失败 (${resp.status})`, `Download failed (${resp.status})`);
-  const buf = await resp.arrayBuffer();
-  log(`下载完成：${buf.byteLength} 字节`, `Download complete: ${buf.byteLength} bytes`);
-  if (release.sha256) {
-    const digest = await crypto.subtle.digest("SHA-256", buf);
-    const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-    if (hex !== release.sha256) {
-      throw new FirmwareError("固件校验不通过（下载不完整或文件被改动），请刷新页面重试", "Firmware checksum mismatch. The download may be incomplete or the file may have changed. Refresh the page and try again");
-    }
-    log("SHA-256 校验通过。", "SHA-256 verification passed.");
-  }
-  files.push({ address: 0x80000, data: new Uint8Array(buf) });
+  const [app, resources] = await Promise.all([
+    downloadImage(`${BIN_NAME} (${tag})`, release),
+    release.resources && downloadImage(`resources.bin (${tag})`, release.resources),
+  ]);
+  files.push(checkedApp(app));
+  if (resources) files.push(checkedResources(resources));
   return files;
 }
+
+const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 
 // ── Flash ─────────────────────────────────────────────────────────────────────
 
@@ -257,8 +335,12 @@ elFlash.addEventListener("click", async () => {
   try {
     setStatus("正在准备固件镜像…", "Preparing firmware images…", 2);
     const fileArray = await gatherImages();
+    const { md5 } = await import("https://esm.sh/@noble/hashes@2.0.1/legacy.js");
+    // Write and verify all firmware images before changing the startup slot.
+    fileArray.push({ address: OTADATA_ADDR, data: new Uint8Array(OTADATA_SIZE).fill(0xff) });
     const totalBytes = fileArray.reduce((acc, f) => acc + f.data.length, 0);
-    let doneBefore = 0;
+    let fileOffset = 0;
+    let currentFile = 0;
 
     log("同时重置启动槽选择（otadata），刷完从新固件启动。", "Resetting the boot partition selection (otadata) so the device starts the new firmware.");
     setStatus("开始擦除并写入 Flash（保留 NVS 配置）…", "Erasing and writing flash. Device settings are preserved…", 5);
@@ -270,11 +352,13 @@ elFlash.addEventListener("click", async () => {
       flashFreq: "keep",
       eraseAll: false,
       compress: true,
+      calculateMD5Hash: (data) => toHex(md5(data)),
       reportProgress(fileIndex, written, total) {
-        if (written === total) doneBefore += total;
-        const overall = Math.round(((doneBefore + (written === total ? 0 : written)) / totalBytes) * 100);
+        while (currentFile < fileIndex) fileOffset += fileArray[currentFile++].data.length;
+        const fraction = written / total;
+        const overall = 5 + ((fileOffset + fraction * fileArray[fileIndex].data.length) / totalBytes) * 94;
         const part = `${fileIndex + 1}/${fileArray.length}`;
-        const percent = Math.round((written / total) * 100);
+        const percent = Math.round(fraction * 100);
         setStatus(`正在烧录第 ${part} 段：${percent}%`, `Flashing part ${part}: ${percent}%`, overall);
       },
     });
