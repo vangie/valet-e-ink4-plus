@@ -1,0 +1,42 @@
+.valet-language {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: #141414;
+}
+.valet-language[hidden] { display: none; }
+.valet-language::before {
+  content: "";
+  flex: none;
+  width: 20px;
+  height: 20px;
+  background: currentColor;
+  mask: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5h12M9 2v3M13 5c-1 6-5 10-10 13M5 8c1.4 3 3.7 5.5 6.4 7.1M12.5 21l4.8-11 4.7 11m-8-3.5h6.5'/%3E%3C/svg%3E");
+}
+.valet-language-options {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid #b6b1a6;
+  border-radius: 999px;
+  background: #fff;
+}
+.valet-language-options button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 28px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: 600 14px/1 "Avenir Next", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.valet-language-options button[aria-pressed="false"]:hover { background: #eae6db; }
+.valet-language-options button[aria-pressed="true"] { background: #141414; color: #fff; }
+.valet-language-options button:focus-visible { outline: 2px solid #141414; outline-offset: 2px; }

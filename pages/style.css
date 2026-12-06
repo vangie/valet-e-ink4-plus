@@ -68,38 +68,7 @@ a { color: inherit; }
 .nav-links svg { flex: none; width: 1.1em; height: 1.1em; }
 /* 外链和页内导航分开：一条竖线 + 额外留白 */
 .nav-source { margin-left: 6px; padding-left: 28px; border-left: 1px solid var(--line); }
-.nav-language {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  margin-left: 4px;
-}
-.nav-language[hidden] { display: none; }
-.nav-language > svg { flex: none; width: 20px; height: 20px; }
-.nav-language-options {
-  display: flex;
-  align-items: center;
-  padding: 3px;
-  border: 1px solid #b6b1a6;
-  border-radius: 999px;
-  background: var(--card);
-}
-.nav-language button {
-  min-width: 36px;
-  min-height: 28px;
-  padding: 0 11px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink);
-  font: 600 14px/1 var(--sans);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.nav-language button:hover { background: #eae6db; }
-.nav-language button[aria-pressed="true"] { background: var(--ink); color: var(--card); }
-.nav-language button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.nav-language { margin-left: 4px; }
 
 .btn {
   display: inline-flex;
