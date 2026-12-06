@@ -2,13 +2,13 @@
 
 **An e-paper reader you can talk to about your book.** Valet 随行 ("Valet") is open-source firmware for the [Metalio E-Ink4 Plus](https://metalio.world/INK_4). When a passage stops you, ask an AI about the page without leaving the book, then keep reading. The rest of the time it is a pocket assistant: hold the AI key on any screen and ask.
 
-[Try it online](https://codelife.me/valet-e-ink4-plus/) · [Web flasher](https://codelife.me/valet-e-ink4-plus/#flasher) · [Download firmware](https://github.com/vangie/valet-e-ink4-plus/releases) · [中文](README.md)
+[Try it online](https://codelife.me/valet-e-ink4-plus/?lang=en) · [Web flasher](https://codelife.me/valet-e-ink4-plus/?lang=en#flasher) · [Download firmware](https://github.com/vangie/valet-e-ink4-plus/releases) · [中文](README.md)
 
 <p align="center">
   <img src="docs/images/valet-screens-en.png" alt="Valet: home screen, Ask this page, assistant settings" width="860"/>
 </p>
 
-> Screens from the web simulator, which matches the device UI. Book titles and assistant names are sample data. On the [project page](https://codelife.me/valet-e-ink4-plus/) you can click through the simulator, go full screen and compare it side by side with the official design.
+> Screens from the web simulator, which matches the device UI. Book titles and assistant names are sample data. On the [project page](https://codelife.me/valet-e-ink4-plus/?lang=en) you can click through the simulator, go full screen and compare it side by side with the official design.
 
 The device UI is available in Chinese and English. Valet's own screens and settings are bilingual. A few features are built around services in mainland China (WeChat Read, 百问 / Baiwen), as noted below.
 
@@ -47,13 +47,11 @@ The official visual language is unchanged: slanted blocks, pure black and white,
 
 ### Web flasher (recommended)
 
-1. Open the [web flasher](https://codelife.me/valet-e-ink4-plus/#flasher) in **Chrome or Edge on a computer**.
-2. Connect the device with a USB-C data cable, pick a version and click *连接设备* (Connect). In the browser's device list, choose the entry with **USB JTAG** in its name.
-3. Click *开始刷入* (Flash). The device restarts when it is done.
+1. Open the [web flasher](https://codelife.me/valet-e-ink4-plus/?lang=en#flasher) in **Chrome or Edge on a computer**.
+2. Connect the device with a USB-C data cable, pick a version and click **Connect device (USB)**. In the browser's device list, choose the entry with **USB JTAG** in its name.
+3. Click **Flash firmware**. The device restarts when it is done.
 
-The flasher page itself is in Chinese; the three steps above are all you need.
-
-Only the app partition is written. **Saved Wi-Fi, assistant settings and device identity are kept**, and the partition table and bootloader are left alone. Phones, Safari and Firefox lack WebSerial and cannot use the web flasher.
+The web flasher writes the app partition and updates the boot selection. **Saved Wi-Fi, assistant settings and device identity are kept**, and the partition table and bootloader are preserved. Phones, Safari and Firefox lack WebSerial and cannot use the web flasher.
 
 ### Versions
 

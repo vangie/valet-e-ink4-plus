@@ -1,3 +1,5 @@
+import { onLanguageChange, translate } from "./language.js?v=20261206-language";
+
 const stage = document.querySelector("#sim-stage");
 const shell = stage.querySelector(".shell");
 const screen = shell.querySelector("#panel");
@@ -19,7 +21,8 @@ const sceneDuration = 5000;
 
 let fullscreen = false;
 let comparing = false;
-let officialMounted = false;
+let officialSimulator;
+let officialLoadState = "idle";
 let movement = null;
 let sceneFade = null;
 let activeScene = 0;
@@ -27,11 +30,16 @@ let sceneTimer;
 let simulatorVisible = false;
 let autoplay = !reducedMotion.matches;
 
+function renderSceneDescription() {
+  const { description, enDescription } = scenes[activeScene].dataset;
+  sceneDescription.textContent = translate(description, enDescription);
+}
+
 function showScene(index) {
   activeScene = index;
   const scene = scenes[index];
   for (const button of scenes) button.setAttribute("aria-pressed", String(button === scene));
-  sceneDescription.textContent = scene.dataset.description;
+  renderSceneDescription();
   window.ValetSimulator.jumpTo(scene.dataset.simJump, { flash: false });
 }
 
@@ -72,9 +80,13 @@ function scheduleScene() {
   }, sceneDuration);
 }
 
+function renderPlayback() {
+  playback.textContent = autoplay ? translate("暂停轮播", "Pause demo") : translate("继续轮播", "Resume demo");
+}
+
 function setAutoplay(on) {
   autoplay = on;
-  playback.textContent = on ? "暂停轮播" : "继续轮播";
+  renderPlayback();
   scheduleScene();
 }
 
@@ -86,24 +98,25 @@ function fitDevice() {
     stage.style.setProperty("--focus-zoom", Math.min(width / shell.offsetWidth, height / shell.offsetHeight, 1.5));
     return;
   }
-  // 两台并排：给每台留出右侧按键标注（86px）、底部标注（48px）和上方设计名（32px）。
+  // Reserve space for the button labels and design name in either language.
   const devices = stage.querySelector(".sim-devices");
+  const keyLabelSpace = parseFloat(getComputedStyle(designLabel.parentElement).paddingRight);
   const stacked = getComputedStyle(devices).flexDirection === "column";
   const gap = parseFloat(getComputedStyle(devices).columnGap) || 0;
   const zoom = stacked
-    ? Math.min((width - 86) / shell.offsetWidth, (height - gap - 160) / (2 * shell.offsetHeight))
-    : Math.min(((width - gap) / 2 - 86) / shell.offsetWidth, (height - 80) / shell.offsetHeight);
+    ? Math.min((width - keyLabelSpace) / shell.offsetWidth, (height - gap - 160) / (2 * shell.offsetHeight))
+    : Math.min(((width - gap) / 2 - keyLabelSpace) / shell.offsetWidth, (height - 80) / shell.offsetHeight);
   stage.style.setProperty("--focus-zoom", Math.max(Math.min(zoom, 1.5), 0.4));
 }
 
 const OFFICIAL_KEYS = `
-  <button class="cap menu" data-key="menu" title="菜单"></button>
-  <button class="cap prev" data-key="prev" title="返回 / 上一页"></button>
-  <button class="cap next" data-key="next" title="前进 / 下一页"></button>
-  <button class="key ai" data-key="ai" title="AI 唤醒"></button>
-  <button class="key up" data-key="vol-up" title="加音量"></button>
-  <button class="key vdown" data-key="vol-down" title="减音量"></button>
-  <button class="key power" data-key="power" title="电源"></button>
+  <button class="cap menu" data-key="menu"></button>
+  <button class="cap prev" data-key="prev"></button>
+  <button class="cap next" data-key="next"></button>
+  <button class="key ai" data-key="ai"></button>
+  <button class="key up" data-key="vol-up"></button>
+  <button class="key vdown" data-key="vol-down"></button>
+  <button class="key power" data-key="power"></button>
   <span class="sim-key-tag sim-key-side sim-key-ai"><span data-key-label="ai"></span></span>
   <span class="sim-key-tag sim-key-side sim-key-up"><span data-key-label="vol-up"></span></span>
   <span class="sim-key-tag sim-key-side sim-key-down"><span data-key-label="vol-down"></span></span>
@@ -115,8 +128,24 @@ const OFFICIAL_KEYS = `
 
 // 官方设计是同一个模拟器的另一份实例：单独的 state、单独的事件作用域，只在对比时创建一次。
 let officialModule;
-function mountOfficial() {
-  if (officialMounted) return;
+function loadOfficialModule() {
+  return officialModule ??= import("./official-simulator.js?v=20261206-language").catch((error) => {
+    officialModule = undefined;
+    throw error;
+  });
+}
+
+function renderOfficialStatus() {
+  officialStatus.hidden = officialLoadState === "ready";
+  officialStatus.textContent = officialLoadState === "error"
+    ? translate("模拟器没有加载出来，刷新试试。", "Could not load the simulator. Try refreshing the page.")
+    : translate("正在加载模拟器…", "Loading simulator…");
+}
+
+async function mountOfficial() {
+  if (officialSimulator || officialLoadState === "loading") return;
+  officialLoadState = "loading";
+  renderOfficialStatus();
   const holder = document.createElement("div");
   holder.className = "official-mount";
   holder.innerHTML = `
@@ -127,22 +156,18 @@ function mountOfficial() {
     </div>
     <div hidden id="about"></div><div hidden id="jump"></div><div hidden id="now"></div><ol hidden id="log"></ol>
   `;
-  officialSection.insertBefore(holder, officialStatus);
-  officialStatus.textContent = "正在加载模拟器…";
-  officialStatus.hidden = false;
-  // 592 KB 的打包脚本，只有真正要对比时才下载。
-  officialModule ??= import("./official-simulator.js");
-  officialModule
-    .then(({ mountOfficialSimulator }) => {
-      mountOfficialSimulator(holder);
-      officialStatus.hidden = true;
-      officialMounted = true;
-      if (fullscreen) fitDevice();
-    })
-    .catch((error) => {
-      console.error(error);
-      officialStatus.textContent = "模拟器没有加载出来，刷新试试。";
-    });
+  try {
+    const { mountOfficialSimulator } = await loadOfficialModule();
+    officialSection.insertBefore(holder, officialStatus);
+    officialSimulator = mountOfficialSimulator(holder, translate("zh", "en"));
+    officialLoadState = "ready";
+    if (fullscreen) fitDevice();
+  } catch (error) {
+    console.error(error);
+    holder.remove();
+    officialLoadState = "error";
+  }
+  renderOfficialStatus();
 }
 
 function setComparing(on) {
@@ -158,7 +183,7 @@ function setComparing(on) {
 function setFullscreen(open) {
   if (!open) setComparing(false);
   // 进全屏时就预取对比模块，这样等到点「对比官方设计」时脚本已经在缓存里。
-  if (open && !officialModule) officialModule = import("./official-simulator.js");
+  if (open && !officialModule) loadOfficialModule().catch(() => {});
   cancelSceneFade();
   const from = shell.getBoundingClientRect();
   movement?.cancel();
@@ -230,6 +255,14 @@ const visibilityObserver = new IntersectionObserver(([entry]) => {
 }, { threshold: 0.25 });
 visibilityObserver.observe(slot);
 setAutoplay(autoplay);
+onLanguageChange((language) => {
+  renderSceneDescription();
+  renderPlayback();
+  renderOfficialStatus();
+  window.ValetSimulator.setLanguage(language);
+  officialSimulator?.setLanguage(language);
+  if (fullscreen) fitDevice();
+});
 
 expandButton.addEventListener("click", () => setFullscreen(true));
 exitButton.addEventListener("click", () => setFullscreen(false));

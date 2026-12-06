@@ -40,62 +40,62 @@ function keyHelp() {
 }
 
 function menuLabel() {
-  if (state.screen === "home") return state.homePage ? (isV2() ? "回到今天" : "回到首页") : "";
+  if (state.screen === "home") return state.homePage ? (isV2() ? L("回到今天", "Today") : L("回到首页", "Home")) : "";
   if (state.screen === "reader") {
-    if (state.float) return "收起悬窗";
-    if (!state.sheet) return "退出阅读";
-    if (isV2()) return state.sheetTab === "home" ? "收起工具" : "回到阅读工具";
-    if (state.sheetTab === 3 && state.readerSettingsPage && state.readerSettingsPage !== "home") return "回到阅读设置";
-    return "收起阅读卡片";
+    if (state.float) return L("收起悬窗", "Close pop-up");
+    if (!state.sheet) return L("退出阅读", "Exit book");
+    if (isV2()) return state.sheetTab === "home" ? L("收起工具", "Close tools") : L("回到阅读工具", "Reading tools");
+    if (state.sheetTab === 3 && state.readerSettingsPage && state.readerSettingsPage !== "home") return L("回到阅读设置", "Reading settings");
+    return L("收起阅读卡片", "Close reading card");
   }
-  if (state.screen === "ai" && stack[stack.length - 1] === "reader") return "回到正文";
-  return "返回";
+  if (state.screen === "ai" && stack[stack.length - 1] === "reader") return L("回到正文", "Back to book");
+  return L("返回", "Back");
 }
 
 function chinLabels() {
-  if (state.screen === "home") return state.homePage ? ["回到今天", ""] : ["", "打开全部应用"];
+  if (state.screen === "home") return state.homePage ? [L("回到今天", "Today"), ""] : ["", L("打开全部应用", "All apps")];
   if (state.screen === "reader") {
     if (state.float && state.floatExpanded && !state.live) {
-      return [state.answerPage > 0 ? "上页回答" : "收起悬窗", state.answerPage + 1 < nowTalk().a.length ? "下页回答" : ""];
+      return [state.answerPage > 0 ? L("上页回答", "Prev. answer") : L("收起悬窗", "Close pop-up"), state.answerPage + 1 < nowTalk().a.length ? L("下页回答", "Next answer") : ""];
     }
-    if (state.sheet) return ["收起工具", ""];
-    return [isV2() || state.page > 0 ? "上一页" : "返回", state.page + 1 < pages.length ? "下一页" : ""];
+    if (state.sheet) return [L("收起工具", "Close tools"), ""];
+    return [isV2() || state.page > 0 ? L("上一页", "Prev. page") : L("返回", "Back"), state.page + 1 < pages.length ? L("下一页", "Next page") : ""];
   }
   if (state.screen === "ai" && state.answered && !state.live) {
-    return [state.answerPage > 0 ? "上页回答" : "返回", state.answerPage + 1 < answerFor().length ? "下页回答" : ""];
+    return [state.answerPage > 0 ? L("上页回答", "Prev. answer") : L("返回", "Back"), state.answerPage + 1 < answerFor().length ? L("下页回答", "Next answer") : ""];
   }
   if (state.screen === "settings") {
     const pane = settingsPaneEl();
     if (pane && pane.scrollHeight > pane.clientHeight + 8) {
-      const previous = state.diagnostic || state.wifiTest ? "返回" : pane.scrollTop > 0 ? "向上翻" : "";
-      const next = pane.scrollHeight - pane.clientHeight - pane.scrollTop > 1 ? "向下翻" : "";
+      const previous = state.diagnostic || state.wifiTest ? L("返回", "Back") : pane.scrollTop > 0 ? L("向上翻", "Scroll up") : "";
+      const next = pane.scrollHeight - pane.clientHeight - pane.scrollTop > 1 ? L("向下翻", "Scroll down") : "";
       return [previous, next];
     }
   }
-  return ["返回", ""];
+  return [L("返回", "Back"), ""];
 }
 
 function currentKeyLabels() {
   if (state.booting) return {};
-  if (state.off) return { power: "开机" };
-  if (state.standby) return { ai: "长按唤醒", power: "退出待机" };
+  if (state.off) return { power: L("开机", "Power on") };
+  if (state.standby) return { ai: L("长按唤醒", "Hold to wake"), power: L("退出待机", "Wake") };
 
-  let ai = "长按提问";
+  let ai = L("长按提问", "Hold to ask");
   if (state.screen === "reader") {
-    if (state.float && state.speaking) ai = "打断播报";
-    else if (state.float) ai = state.live ? "收起悬窗" : "按住说话";
-    else ai = state.sheet ? "收起工具" : "阅读工具";
+    if (state.float && state.speaking) ai = L("打断播报", "Interrupt");
+    else if (state.float) ai = state.live ? L("收起悬窗", "Close pop-up") : L("按住说话", "Hold to talk");
+    else ai = state.sheet ? L("收起工具", "Close tools") : L("阅读工具", "Reading tools");
   }
-  if (state.screen === "ai") ai = state.live ? "打断播报" : "按住说话";
-  if (state.screen === "wallpaper") ai = "长按画壁纸";
-  if (state.screen === "wall") ai = "长按改壁纸";
-  if (state.screen === "wgen") ai = state.wgen.phase === "drawing" ? "" : "按住说话";
+  if (state.screen === "ai") ai = state.live ? L("打断播报", "Interrupt") : L("按住说话", "Hold to talk");
+  if (state.screen === "wallpaper") ai = L("长按画壁纸", "Hold to draw");
+  if (state.screen === "wall") ai = L("长按改壁纸", "Hold to edit");
+  if (state.screen === "wgen") ai = state.wgen.phase === "drawing" ? "" : L("按住说话", "Hold to talk");
 
   const [prev, next] = chinLabels();
   return {
-    ai, power: "待机", menu: menuLabel(), prev, next,
-    "vol-up": readingActive() ? (isV2() || state.page > 0 ? "上一页" : "返回") : "加音量",
-    "vol-down": readingActive() ? (state.page + 1 < pages.length ? "下一页" : "") : "减音量",
+    ai, power: L("待机", "Standby"), menu: menuLabel(), prev, next,
+    "vol-up": readingActive() ? (isV2() || state.page > 0 ? L("上一页", "Prev. page") : L("返回", "Back")) : L("加音量", "Volume up"),
+    "vol-down": readingActive() ? (state.page + 1 < pages.length ? L("下一页", "Next page") : "") : L("减音量", "Volume down"),
   };
 }
 
@@ -105,13 +105,14 @@ function renderKeyLabels() {
   if (menuHoldLabel) {
     const canHoldMenu = Boolean(labels.menu) && state.screen !== "home";
     menuHoldLabel.hidden = !canHoldMenu;
+    menuHoldLabel.textContent = L("长按回首页", "Hold for home");
     const button = keyButtons.get("menu");
     if (canHoldMenu) button.setAttribute("aria-describedby", menuHoldLabel.id);
     else button.removeAttribute("aria-describedby");
   }
   for (const el of keyLabels) {
     const label = labels[el.dataset.keyLabel];
-    const text = label || "无操作";
+    const text = label || L("无操作", "No action");
     if (el.textContent !== text) el.textContent = text;
     el.parentElement.classList.toggle("is-unavailable", !label);
     const button = keyButtons.get(el.dataset.keyLabel);
@@ -174,6 +175,7 @@ function render() {
   syncRouteHash();
   let html = screenHtml();
   if (state.toast && !state.off && !state.booting) html += `<div class="toast">${esc(state.toast)}</div>`;
+  panel.lang = L("zh-CN", "en");
   panel.classList.toggle("v2", isV2());
   panel.innerHTML = html;
   // 官方设计：设置里换了系统字体，整个界面跟着换（正文用阅读字体，不受影响）。
@@ -347,6 +349,7 @@ if (IS_PLAY) state.design = "v2";
 if (IS_OFFICIAL_COMPARISON) {
   state.design = "classic";
   state.provider = state.pendingProvider = "baiwen";
+  state.lang = initialLanguage === "en" ? "en" : "zh";
 }
 const urlParams = new URLSearchParams(IS_OFFICIAL_COMPARISON ? "" : location.search);
 if (!IS_INLINE && urlParams.get("embed") === "1") document.body.classList.add("is-embed");
@@ -495,8 +498,15 @@ window.addEventListener("blur", () => {
   Object.keys(pressed).forEach((name) => release(name, true));
 });
 
+function setSimulatorLanguage(language) {
+  if (state.lang === language) return;
+  state.lang = language;
+  withoutScreenFlash(render);
+}
+
 if (!IS_OFFICIAL_COMPARISON) {
   window.ValetSimulator = {
+    setLanguage: setSimulatorLanguage,
     jumpTo(id, { flash: showFlash = true } = {}) {
       if (showFlash) return jumpTo(id);
       return withoutScreenFlash(() => jumpTo(id));
