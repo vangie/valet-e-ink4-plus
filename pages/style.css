@@ -137,7 +137,14 @@ a { color: inherit; }
   gap: 8px;
   margin-bottom: 10px;
 }
+.site-heading {
+  display: flex;
+  align-items: center;
+  gap: .4em;
+}
+.site-heading svg { flex: none; width: .8em; height: .8em; }
 .scene-box-head h2 { margin: 0; font-size: 17px; }
+.scene-box-head .site-heading svg { width: 1.1em; height: 1.1em; }
 .scene-playback {
   padding: 3px 0 3px 6px;
   border: 0;
@@ -352,17 +359,17 @@ html[lang="en"] .sim-key-bottom { width: calc(74px / var(--sim-zoom)); white-spa
 .section { padding: 56px 0; border-bottom: 1.5px solid var(--ink); }
 .section-head { margin-bottom: 28px; }
 .section-head h2 {
-  margin: 0 0 8px;
+  margin: 0;
   font-family: var(--serif);
-  font-size: 28px;
+  font-size: 34px;
+  line-height: 1.25;
   letter-spacing: -0.02em;
 }
-.section-head p { margin: 0; color: var(--muted); font-size: 15px; max-width: 660px; }
+.section-head p { margin: 8px 0 0; color: var(--muted); font-size: 15px; max-width: 660px; }
 
 /* Hardware grid */
 #hardware { padding-block: 42px; }
 #hardware .section-head { margin-bottom: 20px; }
-#hardware h2 { margin: 0; font-size: 34px; line-height: 1.25; }
 .hw-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
