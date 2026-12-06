@@ -1576,9 +1576,6 @@ function v2Buddy() {
 function wallKind(w) {
   return w && w[4] === "reading" ? "reading" : "wallpaper";
 }
-function wallLook(w) {
-  return w[3] ? ` comm k${w[3] % 5}` : w[2] ? ` gen g${w[2] % 3}` : wallKind(w) === "reading" ? " rbg" : "";
-}
 function wallTag(use) {
   return use === "standby" ? L("待机", "Standby") : use === "shutdown" ? L("关机", "Off") : use === "reading" ? L("在用", "In use") : "";
 }
@@ -1595,7 +1592,7 @@ function commItems() {
   return Array.from({ length: total }, (_, i) => {
     const id = 1308 - i * 3 - c.cat * 7 - (c.type === "reading" ? 500 : 0);
     const cat = c.cat || (id % 8) + 1;
-    return { id, title: COMM_TITLES[id % COMM_TITLES.length], user: COMM_USERS[id % COMM_USERS.length], cat, likes: id % 13, look: id % 5 };
+    return { id, title: COMM_TITLES[id % COMM_TITLES.length], user: COMM_USERS[id % COMM_USERS.length], cat, likes: id % 13, image: COMMUNITY_WALL_IMAGES[id % COMMUNITY_WALL_IMAGES.length] };
   });
 }
 function commCatName(id) {
@@ -1604,7 +1601,7 @@ function commCatName(id) {
 }
 function v2Community() {
   const c = state.comm, all = commItems(), list = all.slice(0, c.shown);
-  const cells = list.map((x) => `<button class="v-wcell" data-cw="${x.id}"><i class="v-wimg comm k${x.look}">${c.got.includes(x.id) ? `<em>${L("已下载", "Saved")}</em>` : ""}</i><span>${esc(x.title)}</span></button>`).join("");
+  const cells = list.map((x) => `<button class="v-wcell" data-cw="${x.id}"><i class="v-wimg" data-wall-image="${x.image}">${c.got.includes(x.id) ? `<em>${L("已下载", "Saved")}</em>` : ""}</i><span>${esc(x.title)}</span></button>`).join("");
   const more = c.shown < all.length ? `<p class="v-comm-more">${L("往下翻，接着加载", "Keep scrolling for more")}</p>` : `<p class="v-comm-more">${L("到底了", "That's all")}</p>`;
   const picker = c.picking ? `<div class="v-mask" data-cm-close><div class="v-sheet"><p><b>${L("分类", "Category")}</b></p>
       <div class="v-slant-stack">${[0, 1, 2].map((r) => {
@@ -1626,7 +1623,7 @@ function v2CommWall() {
     ? `<div class="v-wbtns">${wallKind(mine) === "reading" ? v2Slant([['data-cw-use="reading"', use("reading", L("设为阅读背景", "Use for reading"))]]) : v2Slant([['data-cw-use="standby"', use("standby", L("设为待机", "Standby"))], ['data-cw-use="shutdown"', use("shutdown", L("设为关机", "Power-off"))]])}</div>`
     : `<div class="v-acts"><button class="v-block" data-cw-get>${L("下载到我的壁纸", "Save to my wallpapers")}</button></div>`;
   return `${bar()}<main class="v-page">${v2Head(esc(x.title), `${commCatName(x.cat)} · ${esc(x.user)}`)}
-    <div class="v-pane"><i class="v-wimg big comm k${x.look}">${got ? `<em>${L("已在我的壁纸里", "In my wallpapers")}</em>` : ""}</i></div>
+    <div class="v-pane"><i class="v-wimg big" data-wall-image="${x.image}">${got ? `<em>${L("已在我的壁纸里", "In my wallpapers")}</em>` : ""}</i></div>
     ${acts}${v2Foot()}</main>`;
 }
 function v2CommAfterRender() {
@@ -1651,7 +1648,8 @@ function v2Walls() {
   const count = (k) => used.filter(([, , i]) => wallKind(WALLS[i]) === k).length;
   const cells = ofKind.map(([name, use, i]) => {
     const tag = wallTag(use);
-    return `<button class="v-wcell" data-wall="${i}"><i class="v-wimg${wallLook(WALLS[i])}">${tag ? `<em>${tag}</em>` : ""}</i><span>${name}</span></button>`;
+    const item = WALLS[i];
+    return `<button class="v-wcell" data-wall="${i}"><i class="v-wimg"${wallImage(item)}>${tag ? `<em>${tag}</em>` : ""}</i><span>${esc(name)}</span></button>`;
   }).join("");
   // 斜切切换：选中的那格填黑
   const mineBar = `<div class="v-comm-bar">${v2Slant([['data-mk="wallpaper"', L(`壁纸 ${count("wallpaper")}`, `Wallpapers ${count("wallpaper")}`)], ['data-mk="reading"', L(`阅读背景 ${count("reading")}`, `Reading ${count("reading")}`)]], kind === "reading" ? 1 : 0)}</div>`;
@@ -1671,8 +1669,8 @@ function v2Wall() {
   const rows = reading
     ? `${v2Slant([['data-wuse="reading"', use("reading", L("设为阅读背景", "Use for reading"))], ["data-wadjust", L("调整", "Adjust")], ['data-wkind="wallpaper"', L("改成壁纸", "Make wallpaper")]], [1])}${v2Slant([["data-wpeek", state.wallPeek ? L("收起效果", "Hide preview") : L("看看效果", "Preview")], ["data-wredo", `${ic("spark")}${L("改这张", "Rework")}`], ["data-wdel", L("删除", "Delete")]], [0, 2], false, false)}`
     : `${v2Slant([['data-wuse="shutdown"', use("shutdown", L("设为关机", "Power-off"))], ['data-wuse="standby"', use("standby", L("设为待机", "Standby"))], ["data-wadjust", L("调整", "Adjust")]], [1])}${v2Slant([['data-wkind="reading"', L("改成阅读背景", "Make reading bg")], ["data-wredo", `${ic("spark")}${L("改这张", "Rework")}`], ["data-wdel", L("删除壁纸", "Delete")]], [0, 2], false, false)}`;
-  return `${bar()}<main class="v-page">${v2Head(item[0], `${reading ? L("阅读背景", "Reading") : L("壁纸", "Wallpaper")} · 47 KB`)}
-    <div class="v-pane"><i class="v-wimg big${wallLook(item)}">${tag ? `<em>${tag}</em>` : ""}${peek}</i></div>
+  return `${bar()}<main class="v-page">${v2Head(esc(item[0]), `${reading ? L("阅读背景", "Reading") : L("壁纸", "Wallpaper")} · 47 KB`)}
+    <div class="v-pane"><i class="v-wimg big"${wallImage(item)}>${tag ? `<em>${tag}</em>` : ""}${peek}</i></div>
     <div class="v-wbtns v-slant-stack">${rows}</div>
     ${v2Foot()}</main>`;
 }
@@ -1723,7 +1721,7 @@ function v2WallGen() {
   }
   if (g.phase === "done") {
     return `${bar()}<main class="v-page">${head(L("画好了", "Done"), `<span class="v-wgen-spec">${wgenSpec()}</span>`)}
-      <div class="v-pane"><i class="v-wimg big gen g${g.made % 3}"><em>${L("还没存", "Not saved")}</em></i><p class="v-tip v-wgen-said">${esc(wgenSaid())} · ${wgenStyleName()}</p></div>
+      <div class="v-pane"><i class="v-wimg big" data-wall-image="${generatedWallImage(g.made)}"><em>${L("还没存", "Not saved")}</em></i><p class="v-tip v-wgen-said">${esc(wgenSaid())} · ${wgenStyleName()}</p></div>
       <div class="v-wbtns">${v2Slant([["data-wg-save", L("存下来", "Save")], ["data-wg-again", L("再画一张", "Again")], ["data-wg-more", `${ic("spark")}${L("接着改", "Refine")}`]], 0)}</div>
       ${v2Foot()}</main>`;
   }
@@ -1735,16 +1733,17 @@ function v2WallGen() {
   // 从哪画起：只凭描述 / 拍一张（有摄像头才有）/ 选一张已有的图。选了图，下面一条写着照哪张、能换能去掉。
   const from = g.src === "photo" ? "photo" : g.src === -1 ? "" : "pick";
   const fromItems = [...(state.hasCamera ? [["photo", L("拍一张", "Take photo")]] : []), ["pick", L("选一张", "Pick one")]];
-  const thumb = g.src === "photo" ? " photo" : g.src === "last" ? ` gen g${g.made % 3}` : (WALLS[g.src] && WALLS[g.src][2] ? ` gen g${WALLS[g.src][2] % 3}` : "");
+  const thumbClass = g.src === "photo" ? " photo" : "";
+  const thumbImage = g.src === "last" ? ` data-wall-image="${generatedWallImage(g.made)}"` : wallImage(WALLS[g.src]);
   const again = g.src === "photo" ? `<button class="v-line sm" data-wg-from="photo">${L("重拍", "Retake")}</button>` : g.src !== "last" ? `<button class="v-line sm" data-wg-from="pick">${L("换一张", "Change")}</button>` : "";
-  const srcRow = src ? `<div class="v-wgen-src"><i class="v-wimg${thumb}"></i><span>${L(`照「${esc(src)}」画`, `From “${esc(src)}”`)}<em>${L("保留构图，按描述改", "Keeps the layout, changes what you say")}</em></span>${again}<button data-wg-src-drop aria-label="${L("不照这张", "Drop")}">${ic("x")}</button></div>` : "";
+  const srcRow = src ? `<div class="v-wgen-src"><i class="v-wimg${thumbClass}"${thumbImage}></i><span>${L(`照「${esc(src)}」画`, `From “${esc(src)}”`)}<em>${L("保留构图，按描述改", "Keeps the layout, changes what you say")}</em></span>${again}<button data-wg-src-drop aria-label="${L("不照这张", "Drop")}">${ic("x")}</button></div>` : "";
   // 以图改图：先有一张图。还没有时只给两个大按钮，别的都不出现
   // 没有摄像头：拍一张的位置换成「从手机传」（去传输页，传进来的图就在壁纸里，回来能选）
   const phoneTip = state.hasCamera ? "" : `<p class="v-tip">${L("手机里的照片用「传输」传进来，回到这里就能选。", "Send photos from your phone with Transfer, then pick them here.")}</p>`;
   const fromRow = g.mode !== "picture" ? "" : src ? "" : `<div class="v-wgen-pick0">${v2Slant([...fromItems.map(([id, name]) => [`data-wg-from="${id}"`, `${ic(id === "photo" ? "cam" : "wall")}${name}`]), ...(state.hasCamera ? [] : [['data-go="transfer"', `${ic("upload")}${L("从手机传", "From phone")}`]])], -1, true)}</div>
       <p class="v-tip">${L("照它的构图改：换季节、换画法、把照片变成画。", "Keeps its layout: change the season, the style, or turn a photo into a painting.")}</p>${phoneTip}`;
   const picker = g.picking ? `<div class="v-mask" data-wg-pick-close><div class="v-sheet"><p><b>${L("照哪一张画", "Start from which")}</b></p>
-      <div class="v-wgrid v-wgen-pick">${WALLS.map((w, i) => [w, i]).filter(([w]) => w[0] !== "空").map(([w, i]) => `<button class="v-wcell" data-wg-pick="${i}"><i class="v-wimg${w[2] ? ` gen g${w[2] % 3}` : ""}"></i><span>${esc(w[0])}</span></button>`).join("")}</div>
+      <div class="v-wgrid v-wgen-pick">${WALLS.map((w, i) => [w, i]).filter(([w]) => w[0] !== "空").map(([w, i]) => `<button class="v-wcell" data-wg-pick="${i}"><i class="v-wimg"${wallImage(w)}></i><span>${esc(w[0])}</span></button>`).join("")}</div>
       <button class="v-line wide" data-wg-pick-close>${L("算了", "Cancel")}</button></div></div>` : "";
   // 刚拍完：墨水屏没有取景，拍完先放大给人看一眼，不对就重拍。照片只在这一页用，不存进壁纸。
   if (g.checking) {

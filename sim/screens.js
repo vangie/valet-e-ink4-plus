@@ -455,17 +455,35 @@ function simple(title, lines) {
   return `${bar()}<div class="simple"><h3>${title}</h3>${lines.map((l) => `<p>${l}</p>`).join("")}</div>`;
 }
 
-// 一项 = [名字, 用在哪, 画出来的第几张, 社区 id, 类型]。类型 "reading" = 阅读背景，空 = 壁纸
+// 一项 = [名字, 用在哪, 画出来的第几张, 社区 id, 类型, 内置示例图片]。类型 "reading" = 阅读背景，空 = 壁纸
 // （设备上图都在同一个壁纸文件夹，类型记在同名 .meta.json 小文件里；没有的算壁纸）
 const WALLS = [
-  ["山雾", "standby"], ["素纸", ""], ["松", "shutdown"], ["远舟", ""],
-  ["素笺", "reading", 0, 0, "reading"], ["花边", "", 0, 0, "reading"], ["空", ""], ["空", ""], ["空", ""],
+  ["山雾", "standby", 0, 0, "", "mist"], ["素纸", "", 0, 0, "", "paper"],
+  ["松", "shutdown", 0, 0, "", "pine"], ["远舟", "", 0, 0, "", "boat"],
+  ["素笺", "reading", 0, 0, "reading", "letter"], ["花边", "", 0, 0, "reading", "border"],
+  ["空", ""], ["空", ""], ["空", ""],
 ];
+
+const COMMUNITY_WALL_IMAGES = ["river", "moon", "wave", "mist", "boat"];
+const GENERATED_WALL_IMAGES = ["mist", "moon", "wave"];
+
+function generatedWallImage(number) {
+  return GENERATED_WALL_IMAGES[number % GENERATED_WALL_IMAGES.length];
+}
+
+function wallImage(item) {
+  if (!item) return "";
+  const [, , generated, community, , sample] = item;
+  let image = sample;
+  if (community) image = COMMUNITY_WALL_IMAGES[community % COMMUNITY_WALL_IMAGES.length];
+  if (generated) image = generatedWallImage(generated);
+  return image ? ` data-wall-image="${image}"` : "";
+}
 
 function wallpaper() {
   const cells = WALLS.map(([name, use], i) => {
     const tag = use === "standby" ? t("standby") : use === "shutdown" ? t("shutdown") : "";
-    return `<button class="wall" data-wall="${i}" ${name === "空" ? "disabled" : ""}><i></i>${tag ? `<em>${tag}</em>` : ""}<span>${name === "空" ? t("empty") : name}</span></button>`;
+    return `<button class="wall" data-wall="${i}" ${name === "空" ? "disabled" : ""}><i${wallImage(WALLS[i])}></i>${tag ? `<em>${tag}</em>` : ""}<span>${name === "空" ? t("empty") : esc(name)}</span></button>`;
   }).join("");
   return `${bar()}<div class="walls"><div class="grid3">${cells}</div><p class="pager">1 / 1</p></div>`;
 }
@@ -476,8 +494,8 @@ function wall() {
   const buttons = uses.map(([id, name]) =>
     `<button class="choice${state.wallUse === id ? " on" : ""}" data-wuse="${id}">${name}</button>`).join("");
   return `${bar()}<div class="wallview">
-    <div class="preview"></div>
-    <p>${item[0]}.png</p>
+    <div class="preview"${wallImage(item)}></div>
+    <p>${esc(item[0])}.png</p>
     <p class="note">壁纸 · 1.2 MB</p>
     <div class="choices">${buttons}</div>
     <button class="choice" data-wclear>${t("clearSet")}</button>
@@ -597,7 +615,10 @@ function pager() {
 }
 
 function standbyScreen() {
-  if (state.standbyStyle === "wallpaper") return `<div class="standby wallbg"><p>10:48</p><span>${t("tue")}</span></div>`;
+  if (state.standbyStyle === "wallpaper") {
+    const wallpaper = WALLS.find((item) => item[1] === "standby");
+    return `<div class="standby wallbg"${wallImage(wallpaper)}><p>10:48</p><span>${t("tue")}</span></div>`;
+  }
   const todo = state.todos.find((item) => !item.done);
   return `<div class="standby classic">
     <p class="hm">10:48</p>

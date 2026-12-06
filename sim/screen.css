@@ -94,6 +94,17 @@ i.wifi { width: 14px; height: 11px; cursor: pointer; background:
 .wall em { position: absolute; left: 2px; top: 2px; font-style: normal; background: #111; color: #f2f2f1; font-size: 9px; padding: 0 3px; }
 .wall:disabled { opacity: 0.35; }
 .preview { flex: 1; min-height: 140px; border: 1px solid #111; background: repeating-linear-gradient(45deg, #ddd, #ddd 4px, transparent 4px, transparent 8px); }
+.panel [data-wall-image] { background: #f2f2f1 var(--wall-image) center / cover no-repeat; }
+.panel .preview[data-wall-image], .panel .v-wimg.big[data-wall-image] { background-size: contain; }
+[data-wall-image="mist"] { --wall-image: url("assets/wallpapers/mist.webp"); }
+[data-wall-image="paper"] { --wall-image: url("assets/wallpapers/paper.webp"); }
+[data-wall-image="pine"] { --wall-image: url("assets/wallpapers/pine.webp"); }
+[data-wall-image="boat"] { --wall-image: url("assets/wallpapers/boat.webp"); }
+[data-wall-image="letter"] { --wall-image: url("assets/wallpapers/letter.webp"); }
+[data-wall-image="border"] { --wall-image: url("assets/wallpapers/border.webp"); }
+[data-wall-image="river"] { --wall-image: url("assets/wallpapers/river.webp"); }
+[data-wall-image="moon"] { --wall-image: url("assets/wallpapers/moon.webp"); }
+[data-wall-image="wave"] { --wall-image: url("assets/wallpapers/wave.webp"); }
 .wallview { text-align: center; }
 .wallview p { margin: 0; }
 .book { align-items: center; text-align: center; }
