@@ -251,10 +251,13 @@ a { color: inherit; }
   .site-pill[aria-pressed="false"]:hover { background: #eae6db; }
 }
 
+.sim-slot { position: relative; min-width: 0; }
 .sim-stage {
+  position: relative;
   min-width: 0;
   display: grid;
   justify-items: center;
+  align-content: start;
   scroll-margin-top: calc(var(--nav-height) + 16px);
 }
 .site.is-play .sim-stage:not(.is-fullscreen) .device {
@@ -280,8 +283,9 @@ a { color: inherit; }
 /* 「全屏体验」做成和按键标注同一套的灰色文字，不用方框按钮，免得和设备抢眼 */
 .sim-expand {
   position: absolute;
-  top: 4px;
+  top: 0;
   right: 0;
+  z-index: 2;
   height: auto;
   padding: 2px 0;
   gap: 5px;
@@ -649,6 +653,16 @@ html[lang="en"] .sim-key-bottom { width: calc(74px / var(--sim-zoom)); white-spa
   gap: 12px;
 }
 
+/* 桌面两栏时，右栏跟左栏一样高，设备在下沿截断，不再把按键说明切一半。 */
+@media (min-width: 981px) {
+  .hero-grid { align-items: stretch; }
+  .sim-slot { min-height: 0; }
+  .site.is-play .sim-stage:not(.is-fullscreen) {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+  }
+}
 @media (max-width: 1120px) {
   .hw-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
