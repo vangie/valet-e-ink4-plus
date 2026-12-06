@@ -666,8 +666,8 @@ html[lang="en"] .sim-key-bottom { width: calc(74px / var(--sim-zoom)); white-spa
 }
 @media (max-width: 345px) {
   .site.is-play .sim-stage:not(.is-fullscreen) .device { --zoom: .6; }
-  html[lang="en"] .nav-links { gap: 7px; }
-  html[lang="en"] .nav-source { padding-left: 7px; }
+  .nav-links { justify-content: space-between; gap: 5px; }
+  .nav-source { padding-left: 7px; }
 }
 @media (max-width: 560px) {
   .hw-grid { grid-template-columns: 1fr; grid-auto-rows: auto; }
