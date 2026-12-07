@@ -2,13 +2,13 @@
 
 **An e-paper reader you can talk to about your book.** Valet 随行 ("Valet") is open-source firmware for the [Metalio E-Ink4 Plus](https://metalio.world/INK_4). When a passage stops you, ask an AI about the page without leaving the book, then keep reading. The rest of the time it is a pocket assistant: hold the AI key on any screen and ask.
 
-[Try it online](https://codelife.me/valet-e-ink4-plus/?lang=en) · [Web flasher](https://codelife.me/valet-e-ink4-plus/?lang=en#flasher) · [Download firmware](https://github.com/vangie/valet-e-ink4-plus/releases) · [中文](README.md)
+[Try it online](https://valet.codelife.me/metalio-e-ink4-plus/?lang=en) · [Web flasher](https://valet.codelife.me/metalio-e-ink4-plus/?lang=en#flasher) · [Download firmware](https://github.com/vangie/valet-e-ink4-plus/releases) · [中文](README.md)
 
 <p align="center">
   <img src="docs/images/valet-screens-en.png" alt="Valet: home screen, Ask this page, assistant settings" width="860"/>
 </p>
 
-> Screens from the web simulator, which matches the device UI. Book titles and assistant names are sample data. On the [project page](https://codelife.me/valet-e-ink4-plus/?lang=en) you can click through the simulator, go full screen and compare it side by side with the official design.
+> Screens from the web simulator, which matches the device UI. Book titles and assistant names are sample data. On the [project page](https://valet.codelife.me/metalio-e-ink4-plus/?lang=en) you can click through the simulator, go full screen and compare it side by side with the official design.
 
 The device UI is available in Chinese and English. Valet's own screens and settings are bilingual. A few features are built around services in mainland China (WeChat Read, 百问 / Baiwen), as noted below.
 
@@ -114,7 +114,7 @@ The simulator is plain HTML/JS. It talks to no device, model or gateway; voice a
 | --- | --- |
 | `main/` | Firmware source. Valet's additions are mostly in `main/valet_*`, `main/ui/home` and `main/ui/apps/settings` |
 | `sim/` | Web simulator, with both the official and the Valet design |
-| `pages/` | Project page (GitHub Pages) |
+| `pages/` | Metalio product page source for the Valet website |
 | `integrations/valet-gateway` | Gateway plugin for self-hosted assistants (submodule) |
 | `tools/` | Build, asset, upstream-sync and test tools; see the [tool index](tools/README.md) |
 | `docs/` | Topic documents; see the [documentation index](docs/README.md) |

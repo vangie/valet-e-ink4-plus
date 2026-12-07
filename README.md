@@ -2,13 +2,13 @@
 
 **能和你聊书的墨水屏阅读器。** Valet 随行是 [Metalio E-Ink4 Plus](https://metalio.world/INK_4) 的开源固件：读到不懂的地方，带着书页问 AI，问完接着读；平时它也是随身助手，长按实体 AI 键就能提问。
 
-[在线体验](https://codelife.me/valet-e-ink4-plus/) · [网页刷写](https://codelife.me/valet-e-ink4-plus/#flasher) · [下载固件](https://github.com/vangie/valet-e-ink4-plus/releases) · [English](README.en.md)
+[在线体验](https://valet.codelife.me/metalio-e-ink4-plus/?lang=zh) · [网页刷写](https://valet.codelife.me/metalio-e-ink4-plus/?lang=zh#flasher) · [下载固件](https://github.com/vangie/valet-e-ink4-plus/releases) · [English](README.en.md)
 
 <p align="center">
   <img src="docs/images/valet-screens.png" alt="Valet 随行：首页、问这一页、助手设置" width="860"/>
 </p>
 
-> 上图来自网页模拟器，和设备上的界面一致。模拟器在[项目主页](https://codelife.me/valet-e-ink4-plus/)可以直接点按，全屏后还能和官方设计并排对比。
+> 上图来自网页模拟器，和设备上的界面一致。模拟器在[项目主页](https://valet.codelife.me/metalio-e-ink4-plus/?lang=zh)可以直接点按，全屏后还能和官方设计并排对比。
 
 ## 功能
 
@@ -112,7 +112,7 @@ make pages    # 项目主页（含模拟器、对比、刷写页）
 | --- | --- |
 | `main/` | 固件源码。Valet 新增的部分主要在 `main/valet_*`、`main/ui/home`、`main/ui/apps/settings` |
 | `sim/` | 网页模拟器（官方设计 / 随行设计两套界面） |
-| `pages/` | 项目主页（GitHub Pages） |
+| `pages/` | Valet 统一站的 Metalio 产品页源码 |
 | `integrations/valet-gateway` | 自建助理的网关插件（submodule） |
 | `tools/` | 构建、资源、上游同步、测试工具，见 [工具索引](tools/README_zn.md) |
 | `docs/` | 专题文档，见 [文档索引](docs/README_zn.md) |
