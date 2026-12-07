@@ -53,6 +53,8 @@ The official visual language is unchanged: slanted blocks, pure black and white,
 
 The web flasher checks the chip, flash and partition layout, then downloads and verifies the matching app and resources. It updates the boot selection after writing. **Saved Wi-Fi, assistant settings and device identity are kept**, along with the partition table and bootloader. Phones, Safari and Firefox lack WebSerial and cannot use the web flasher.
 
+If you have a CloudZao full installation image, flashing it at `0x0` in CloudZao Burner resets device settings. Use the Valet web flasher above to keep your Wi-Fi or assistant settings.
+
 ### Versions
 
 | Version | What it is |
