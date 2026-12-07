@@ -48,12 +48,13 @@ The official visual language is unchanged: slanted blocks, pure black and white,
 ### Web flasher (recommended)
 
 1. Open the [web flasher](https://valet.codelife.me/metalio-e-ink4-plus/?lang=en#flasher) in **Chrome or Edge on a computer**.
-2. Connect the device with a USB-C data cable, pick a version and click **Connect device (USB)**. In the browser's device list, choose the entry with **USB JTAG** in its name.
+2. Connect the device with a USB-C data cable, pick a mode and version, and click **Connect device (USB)**. In the browser's device list, choose the entry with **USB JTAG** in its name.
 3. Click **Flash firmware**. The device restarts when it is done.
 
-The web flasher checks the chip, flash and partition layout, then downloads and verifies the matching app and resources. It updates the boot selection after writing. **Saved Wi-Fi, assistant settings and device identity are kept**, along with the partition table and bootloader. Phones, Safari and Firefox lack WebSerial and cannot use the web flasher.
+- **Keep settings (default).** Use with a compatible factory or Valet partition layout. The page checks the layout, downloads and verifies the matching application and resources, and updates the boot selection after writing. Wi-Fi, assistant settings and device identity are preserved.
+- **Full install.** Use to reinstall or recover a device. For versions with a full image, the page writes it at `0x0`. **This resets device settings.** The same image can also be flashed in CloudZao Burner.
 
-If you have a CloudZao full installation image, flashing it at `0x0` in CloudZao Burner resets device settings. Use the Valet web flasher above to keep your Wi-Fi or assistant settings.
+Both modes check the chip and flash capacity and set the write addresses automatically. Use Chrome or Edge on a computer.
 
 ### Versions
 

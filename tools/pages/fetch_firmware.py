@@ -37,6 +37,21 @@ def download_asset(tag, dest, name):
     return {"size": len(payload), "sha256": sha, "path": f"firmware/{tag}/{name}"}
 
 
+def download_full_install(tag, dest, name):
+    asset = download_asset(tag, dest, name)
+    payload = (dest / name).read_bytes()
+    if (not 0xae4000 < len(payload) <= 0x1000000
+            or payload[0x2000] != 0xe9 or payload[0x200c:0x200e] != b"\x20\x00"
+            or payload[0x8000:0x8002] != b"\xaa\x50"
+            or payload[0x9000:0xd000] != b"\xff" * 0x4000):
+        raise ValueError(f"{tag}: invalid ESP32-S31 full installation image")
+    for offset, part in [(0x80000, BIN), (0xa80000, RESOURCES)]:
+        expected = (dest / part).read_bytes()
+        if payload[offset:offset + len(expected)] != expected:
+            raise ValueError(f"{tag}: full installation image does not match {part}")
+    return asset
+
+
 def main():
     site = Path(sys.argv[1])
     out = site / "firmware"
@@ -58,7 +73,7 @@ def main():
             raise ValueError(f"{tag}: a stable firmware release must include {RESOURCES}")
         dest = out / tag
         dest.mkdir(parents=True, exist_ok=True)
-        entries.append({
+        entry = {
             "tag": tag,
             "name": r.get("name") or tag,
             "prerelease": bool(r.get("prerelease")),
@@ -66,8 +81,12 @@ def main():
             "published_at": r.get("published_at"),
             **download_asset(tag, dest, BIN),
             **({"resources": download_asset(tag, dest, RESOURCES)} if RESOURCES in names else {}),
-        })
-        print(f"{tag}: {entries[-1]['size']} bytes")
+        }
+        full_name = f"Valet-{tag}-full-install.bin"
+        if stable and full_name in names:
+            entry["full_install"] = download_full_install(tag, dest, full_name)
+        entries.append(entry)
+        print(f"{tag}: {entry['size']} bytes" + (", includes full install" if "full_install" in entry else ""))
 
     # 正式发布的版本在前（新的在上），滚动构建放最后，默认选第一个
     tagged = sorted([e for e in entries if not e["rolling"]],

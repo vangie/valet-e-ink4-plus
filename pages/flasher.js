@@ -8,6 +8,8 @@ import { onLanguageChange, translate } from "./language.js?v=20261206-language-s
 const MANIFEST = "firmware/releases.json";
 const BIN_NAME = "Metalio-E-Ink4-Plus.bin";
 const PROJECT_NAME = "Metalio-E-Ink4-Plus";
+const FULL_INSTALL_ADDR = 0x0;
+const FLASH_SIZE = 16 * 1024 * 1024;
 const PARTITION_TABLE_ADDR = 0x8000;
 const OTADATA_ADDR = 0xd000;
 const OTADATA_SIZE = 0x2000;
@@ -19,8 +21,11 @@ const RESOURCES_SIZE = 400 * 1024;
 const elConnect = document.getElementById("btn-connect");
 const elFlash = document.getElementById("btn-flash");
 const elBaud = document.getElementById("flash-baud");
+const elMode = document.getElementById("flash-mode");
+const elModeNote = document.getElementById("flash-mode-note");
 const elVersion = document.getElementById("flash-version");
 const elLocalDetails = document.getElementById("local-files-details");
+const elLocalFiles = document.getElementById("local-app-files");
 const elAppFile = document.getElementById("file-app");
 const elResFile = document.getElementById("file-res");
 const elProgress = document.getElementById("flash-progress");
@@ -35,6 +40,7 @@ let port = null;
 let transport = null;
 let loader = null;
 let connected = false;
+let flashing = false;
 // tag → { path, size, sha256 }
 const releaseAssets = new Map();
 const logEntries = [];
@@ -92,21 +98,34 @@ log("准备就绪：请先通过 USB-C 数据线连接设备，然后点击「�
 
 // ── Release list ──────────────────────────────────────────────────────────────
 
+function updateFlashButton() {
+  const local = elMode.value === "keep" && elLocalDetails.open && elAppFile.files?.length;
+  elFlash.disabled = !connected || flashing || (!elVersion.value && !local);
+}
+
 function renderReleaseList() {
-  if (!releaseAssets.size) {
+  const full = elMode.value === "full";
+  elLocalFiles.hidden = full;
+  elModeNote.textContent = full
+    ? translate("用于重装或恢复设备。刷入会清除 Wi-Fi 和助理等设备配置。", "Use this to reinstall or recover a device. Flashing clears Wi-Fi, assistant and other device settings.")
+    : translate("适用于分区兼容的原厂固件和 Valet。保留 Wi-Fi 和助理配置。", "For a compatible factory or Valet partition layout. Keeps Wi-Fi and assistant settings.");
+  const releases = [...releaseAssets.values()].filter(release => !full || release.full_install);
+  if (!releases.length) {
     const placeholder = {
       loading: translate("正在加载版本列表…", "Loading firmware versions…"),
-      empty: translate("暂无可用版本", "No firmware versions available"),
+      empty: full ? translate("暂无完整安装包", "No full installation images available")
+        : translate("暂无可用版本", "No firmware versions available"),
       error: translate("版本列表加载失败", "Could not load firmware versions"),
     }[releaseListState];
     const option = new Option(placeholder, "", true, true);
     option.disabled = true;
     elVersion.replaceChildren(option);
+    updateFlashButton();
     return;
   }
 
   const selectedTag = elVersion.value;
-  const options = [...releaseAssets.values()].map((release) => {
+  const options = releases.map((release) => {
     if (release.rolling) {
       const build = release.name.match(/\(main @ [a-f0-9]+\)$/i)?.[0];
       const suffix = build ? ` ${build}` : "";
@@ -117,7 +136,8 @@ function renderReleaseList() {
     return new Option(name + preview, release.tag);
   });
   elVersion.replaceChildren(...options);
-  elVersion.value = releaseAssets.has(selectedTag) ? selectedTag : options[0].value;
+  elVersion.value = releases.some(release => release.tag === selectedTag) ? selectedTag : options[0].value;
+  updateFlashButton();
 }
 
 async function loadReleases() {
@@ -143,6 +163,10 @@ onLanguageChange(() => {
   elLog.scrollTop = elLog.scrollHeight;
 });
 loadReleases();
+elMode.addEventListener("change", renderReleaseList);
+elVersion.addEventListener("change", updateFlashButton);
+elLocalDetails.addEventListener("toggle", updateFlashButton);
+elAppFile.addEventListener("change", updateFlashButton);
 
 // ── esptool ───────────────────────────────────────────────────────────────────
 
@@ -192,10 +216,10 @@ elConnect.addEventListener("click", async () => {
     const chip = await loader.main();
     await verifyDevice(loader, chip);
     connected = true;
-    elFlash.disabled = false;
+    updateFlashButton();
     setStatus(`已连接：${chip}`, `Connected: ${chip}`, 0);
     showProgress(true);
-    log("ESP32-S31、16 MB 闪存和刷写分区布局均已验证。", "Verified the ESP32-S31, 16 MB of flash, and the partition layout.");
+    log("已验证 ESP32-S31 和 16 MB 闪存。", "Verified the ESP32-S31 and 16 MB of flash.");
   } catch (err) {
     const detail = err?.message || err;
     log(`连接失败：${detail}`, `Connection failed: ${detail}`);
@@ -230,13 +254,21 @@ async function verifyDevice(device, chip) {
   if (device.chip?.CHIP_NAME !== "ESP32-S31") {
     throw new FirmwareError(`检测到 ${chip}，此固件仅支持 ESP32-S31，不能刷入。`, `Detected ${chip}. This firmware requires an ESP32-S31.`);
   }
-  let table;
   try {
     if (await device.detectFlashSize() !== "16MB") throw new Error("Unexpected flash size");
+  } catch (error) {
+    log(`闪存检查失败：${error.message}`, `Flash check failed: ${error.message}`);
+    throw new FirmwareError("无法确认设备配有 16 MB 闪存，不能刷入。", "Could not verify that the device has 16 MB of flash.");
+  }
+}
+
+async function verifyPartitionLayout(device) {
+  let table;
+  try {
     table = await readPartitionTable(device);
   } catch (error) {
-    log(`读取闪存失败：${error.message}`, `Could not read flash: ${error.message}`);
-    throw new FirmwareError("无法确认设备的闪存或分区布局，刷写已禁用。", "Could not verify the device flash or partition layout. Flashing is disabled.");
+    log(`读取分区表失败：${error.message}`, `Could not read the partition table: ${error.message}`);
+    throw partitionMismatch();
   }
   // Validate every destination before allowing a write, and reject a layout
   // where another partition overlaps any of those destinations.
@@ -292,7 +324,7 @@ async function readPartitionTable(device) {
 }
 
 function partitionMismatch() {
-  return new FirmwareError("设备的分区布局不匹配，刷写已禁用。", "The device partition layout does not match. Flashing is disabled.");
+  return new FirmwareError("无法确认分区布局兼容，已停止保留配置刷写。", "Could not verify a compatible partition layout. Keep-settings flashing stopped.");
 }
 
 function checkedApp(buffer) {
@@ -327,8 +359,19 @@ async function downloadImage(name, asset) {
   return buf;
 }
 
-async function gatherImages() {
+async function gatherImages(full) {
   const files = [];
+
+  if (full) {
+    const tag = elVersion.value;
+    const asset = releaseAssets.get(tag)?.full_install;
+    if (!asset) throw new FirmwareError("所选版本没有完整安装包。", "This version has no full installation image.");
+    const data = new Uint8Array(await downloadImage(`Valet-${tag}-full-install.bin`, asset));
+    if (data.length <= 0xae4000 || data.length > FLASH_SIZE || data[0x2000] !== 0xe9) {
+      throw new FirmwareError("完整安装包格式不正确。", "The full installation image has an invalid format.");
+    }
+    return [{ address: FULL_INSTALL_ADDR, data }];
+  }
 
   // 本地文件优先（开发者展开了 details 且选了文件）
   if (elLocalDetails.open && elAppFile.files?.length) {
@@ -362,24 +405,40 @@ const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, "0"
 // ── Flash ─────────────────────────────────────────────────────────────────────
 
 elFlash.addEventListener("click", async () => {
-  if (!connected || !loader) return;
-  elFlash.disabled = true;
+  if (!connected || !loader || flashing) return;
+  const full = elMode.value === "full";
+  if (full && !window.confirm(translate(
+    `请确认设备是 Metalio E-Ink4 Plus。完整安装 ${elVersion.value} 会清除 Wi-Fi、助理绑定等设备配置。确定开始刷写吗？`,
+    `Confirm that this is a Metalio E-Ink4 Plus. A full install of ${elVersion.value} clears Wi-Fi, assistant pairings and other device settings. Start flashing?`,
+  ))) return;
+  flashing = true;
+  updateFlashButton();
   elConnect.disabled = true;
+  elMode.disabled = true;
+  elVersion.disabled = true;
   try {
+    if (!full) {
+      setStatus("正在检查设备分区布局…", "Checking the device partition layout…");
+      await verifyPartitionLayout(loader);
+    }
     setStatus("正在准备固件镜像…", "Preparing firmware images…", 2);
-    const fileArray = await gatherImages();
+    const fileArray = await gatherImages(full);
     const { md5 } = await import("https://esm.sh/@noble/hashes@2.0.1/legacy.js");
-    // Write and verify all firmware images before changing the startup slot.
-    fileArray.push({ address: OTADATA_ADDR, data: new Uint8Array(OTADATA_SIZE).fill(0xff) });
+    if (full) {
+      setStatus("从 0x0 写入完整安装包（重置配置）…", "Writing the full image at 0x0. Device settings will be reset…", 5);
+    } else {
+      // Write and verify the application and resources before changing the startup slot.
+      fileArray.push({ address: OTADATA_ADDR, data: new Uint8Array(OTADATA_SIZE).fill(0xff) });
+      log("最后会重置启动槽选择，让设备从新固件启动。", "The boot selection will be reset after writing the firmware.");
+      setStatus("开始写入固件（保留设备配置）…", "Writing firmware. Device settings will be preserved…", 5);
+    }
     const totalBytes = fileArray.reduce((acc, f) => acc + f.data.length, 0);
     let fileOffset = 0;
     let currentFile = 0;
 
-    log("同时重置启动槽选择（otadata），刷完从新固件启动。", "Resetting the boot partition selection (otadata) so the device starts the new firmware.");
-    setStatus("开始擦除并写入 Flash（保留 NVS 配置）…", "Erasing and writing flash. Device settings are preserved…", 5);
     await loader.writeFlash({
       fileArray,
-      // 只写应用和 otadata，不碰 bootloader，镜像头里的 flash 参数原样保留
+      // Preserve the flash parameters already recorded in the release images.
       flashSize: "keep",
       flashMode: "keep",
       flashFreq: "keep",
@@ -398,7 +457,7 @@ elFlash.addEventListener("click", async () => {
     setStatus("烧录完成，正在复位重启…", "Flashing complete. Restarting device…", 100);
     log("全部写入并校验完成，正在重启设备…", "All images written and verified. Restarting device…");
     await loader.after("hard_reset");
-    setStatus("升级成功！设备已重启", "Update complete. Device restarted.", 100);
+    setStatus("刷写成功，设备已重启。", "Flashing complete. Device restarted.", 100);
     log("设备已重启。", "Device restarted.");
   } catch (err) {
     const detail = err?.message || err;
@@ -407,7 +466,10 @@ elFlash.addEventListener("click", async () => {
     log(zh, en);
     setStatus(zh, en);
   } finally {
-    elFlash.disabled = !connected;
+    flashing = false;
+    elMode.disabled = false;
+    elVersion.disabled = false;
+    updateFlashButton();
     elConnect.disabled = false;
   }
 });
