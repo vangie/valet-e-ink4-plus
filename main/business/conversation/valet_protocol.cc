@@ -1,4 +1,5 @@
 #include "business/conversation/valet_protocol.h"
+#include "infra/storage/valet_nvs.h"
 #include "infra/protocols/valet_wire.h"
 #include "valet_crypto/monocypher-ed25519.h"
 #include "valet_crypto/passport_ima.h"
@@ -49,7 +50,7 @@ int ValetProtocol::MicLevel(int64_t* at_us) { if (at_us) *at_us = mic_level_at.l
 bool ValetProtocol::Reconnecting() { return link_reconnecting.load() || call_retrying.load(); }
 bool ValetProtocol::InitializeIdentity() {
     nvs_handle_t handle;
-    if (nvs_open("valet_identity", NVS_READWRITE, &handle) != ESP_OK) return false;
+    if (ValetNvsOpen("valet_identity", NVS_READWRITE, &handle) != ESP_OK) return false;
     uint8_t seed[32]; size_t size = sizeof(seed);
     auto error = nvs_get_blob(handle, "seed", seed, &size);
     if (error == ESP_ERR_NVS_NOT_FOUND) { esp_fill_random(seed, sizeof(seed)); error = nvs_set_blob(handle, "seed", seed, sizeof(seed)); if (error == ESP_OK) error = nvs_commit(handle); }

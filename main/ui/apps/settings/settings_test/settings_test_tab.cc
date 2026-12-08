@@ -1,6 +1,7 @@
 #include <cstring>
 #include <lvgl.h>
 #include <esp_log.h>
+#include "infra/storage/valet_nvs.h"
 #include "ui/apps/settings/settings_test/settings_test_tab.h"
 #include "assets/lang_config.h"
 #include "assets/lang_screen.h"
@@ -33,7 +34,8 @@ static void RestoreDefaults() {
     };
     ScreenShowToast(LangString_SETTINGS_FACTORY_RESETTING);
     if (!TaskExecutor::Schedule([] {
-            if (UserConfigRestoreDefaults() && SystemRequestReboot()) {
+            // Valet: also clear assistants, Muse pairing, proxy and the rest of the Valet partition.
+            if (UserConfigRestoreDefaults() && ValetNvsErase() == ESP_OK && SystemRequestReboot()) {
                 return;
             }
             ScreenCompleteWork(&s_reset_completion);

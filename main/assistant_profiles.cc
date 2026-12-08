@@ -1,14 +1,17 @@
 #include "assistant_profiles.h"
 #include "infra/storage/settings.h"
+#include "infra/storage/valet_nvs.h"
 #include <mutex>
 
 namespace valet {
 namespace {
 std::mutex s_profiles_mutex;
 AssistantProfiles s_profiles;
+// Valet partition once the list has moved there; the official chat_cloud namespace otherwise.
+const char* ProfilesNamespace() { return ValetNvsAssistantsMoved() ? "valet_assist" : "chat_cloud"; }
 }
 void InitializeAssistantProfiles() {
-    Settings settings("chat_cloud");
+    Settings settings(ProfilesNamespace());
     AssistantProfiles loaded;
     auto json = settings.GetBlob("assistants_v1", kMaxProfilesBytes);
     if (json.empty()) json = settings.GetString("assistants_v1");
@@ -38,7 +41,7 @@ bool SaveAssistantProfiles(const AssistantProfiles& profiles) {
     if (json.empty()) return false;
     // A blob can span NVS pages. An NVS string is limited to 4000 bytes,
     // which can reject a valid list of assistants with longer pairing codes.
-    Settings settings("chat_cloud", true);
+    Settings settings(ProfilesNamespace(), true);
     if (!settings.SetBlob("assistants_v1", json) || !settings.Commit()) return false;
     s_profiles = profiles;
     ++s_profiles.revision;

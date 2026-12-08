@@ -1,6 +1,7 @@
 #include "business/muse/muse_store.h"
 #include "assistant_profiles.h"
 #include "business/conversation/chat_cloud.h"
+#include "infra/storage/valet_nvs.h"
 
 #include <esp_log.h>
 #include <esp_mac.h>
@@ -15,7 +16,7 @@ constexpr const char* kStorageNamespace = "passport_muse";
 
 bool ReadValue(const char* key, void* value, size_t size) {
     nvs_handle_t handle = 0;
-    if (nvs_open(kStorageNamespace, NVS_READONLY, &handle) != ESP_OK) {
+    if (ValetNvsOpen(kStorageNamespace, NVS_READONLY, &handle) != ESP_OK) {
         return false;
     }
     size_t length = size;
@@ -26,7 +27,7 @@ bool ReadValue(const char* key, void* value, size_t size) {
 
 bool WriteValue(const char* key, const void* value, size_t size) {
     nvs_handle_t handle = 0;
-    esp_err_t result = nvs_open(kStorageNamespace, NVS_READWRITE, &handle);
+    esp_err_t result = ValetNvsOpen(kStorageNamespace, NVS_READWRITE, &handle);
     if (result != ESP_OK) {
         ESP_LOGW("MuseStore", "nvs_open(%s) failed: %s", key, esp_err_to_name(result));
         return false;
@@ -110,7 +111,7 @@ bool ClearCredentials() {
 
 bool IsPaired() {
     nvs_handle_t handle = 0;
-    if (nvs_open(kStorageNamespace, NVS_READONLY, &handle) != ESP_OK) {
+    if (ValetNvsOpen(kStorageNamespace, NVS_READONLY, &handle) != ESP_OK) {
         return false;
     }
     size_t length = 0;

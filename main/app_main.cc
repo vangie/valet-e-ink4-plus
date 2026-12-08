@@ -5,6 +5,7 @@
 #include <esp_event.h>
 #include <esp_log.h>
 #include <nvs_flash.h>
+#include "infra/storage/valet_nvs.h"
 #include "business/conversation/activation_polling.h"
 #include "boards/common/power/power_hw.h"
 #include "boards/common/storage/sd_access.h"
@@ -32,6 +33,7 @@ extern "C" void app_main(void) {
         ret = nvs_flash_init();
     }
     ESP_ERROR_CHECK(ret);
+    ValetNvsInit();  // Valet settings move to their own partition before anything reads them
 
     ESP_LOGI(TAG, "Board bring-up");
     if (!Application::GetInstance().Start()) {

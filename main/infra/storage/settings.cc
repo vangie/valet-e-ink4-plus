@@ -1,6 +1,7 @@
 #include <esp_log.h>
 #include <nvs_flash.h>
 #include "settings.h"
+#include "valet_nvs.h"
 
 #define TAG "Settings"
 
@@ -28,7 +29,7 @@ static void LogReadFailure(const char* type, esp_err_t result) {
 }
 
 Settings::Settings(const std::string& ns, bool read_write) : namespace_(ns), read_write_(read_write) {
-    const esp_err_t result = nvs_open(ns.c_str(), read_write_ ? NVS_READWRITE : NVS_READONLY, &nvs_handle_);
+    const esp_err_t result = ValetNvsOpen(ns.c_str(), read_write_ ? NVS_READWRITE : NVS_READONLY, &nvs_handle_);
     if (result != ESP_OK && (read_write_ || result != ESP_ERR_NVS_NOT_FOUND)) {
         ESP_LOGE(TAG, "preference open failed writable=%d code=0x%x", read_write_, static_cast<unsigned>(result));
     }

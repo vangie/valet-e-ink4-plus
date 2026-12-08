@@ -4,6 +4,9 @@
 // 不登录也有每小时 60 次的限制，所以不在浏览器里直接访问 GitHub。
 
 import { onLanguageChange, translate } from "./language.js?v=20261206-language-switch";
+import {
+  OFFICIAL_PARTITIONS, VALET_PARTITIONS, parsePartitions, partitionTableImage, sameLayout,
+} from "./partition_table.js?v=20261208-valet-nvs";
 
 const MANIFEST = "firmware/releases.json";
 const BIN_NAME = "Metalio-E-Ink4-Plus.bin";
@@ -293,6 +296,7 @@ async function verifyPartitionLayout(device) {
     }
   }
   if (matched.size !== expected.length) throw partitionMismatch();
+  return table;
 }
 
 async function readPartitionTable(device) {
@@ -417,9 +421,10 @@ elFlash.addEventListener("click", async () => {
   elMode.disabled = true;
   elVersion.disabled = true;
   try {
+    let deviceTable = null;
     if (!full) {
       setStatus("正在检查设备分区布局…", "Checking the device partition layout…");
-      await verifyPartitionLayout(loader);
+      deviceTable = await verifyPartitionLayout(loader);
     }
     setStatus("正在准备固件镜像…", "Preparing firmware images…", 2);
     const fileArray = await gatherImages(full);
@@ -427,6 +432,17 @@ elFlash.addEventListener("click", async () => {
     if (full) {
       setStatus("从 0x0 写入完整安装包（重置配置）…", "Writing the full image at 0x0. Device settings will be reset…", 5);
     } else {
+      // Valet keeps its settings in its own NVS partition. Add it only to the exact official
+      // layout: the new entry covers a gap that layout leaves unused, and nothing else moves.
+      const entries = parsePartitions(deviceTable);
+      if (sameLayout(entries, OFFICIAL_PARTITIONS)) {
+        fileArray.push({ address: PARTITION_TABLE_ADDR, data: partitionTableImage(VALET_PARTITIONS, md5) });
+        log("会在分区表里加上 Valet 配置分区，原有分区和数据不变。",
+          "A Valet settings partition will be added to the partition table. Existing partitions and data stay as they are.");
+      } else if (!sameLayout(entries, VALET_PARTITIONS)) {
+        log("设备分区表不是官方布局，保持原样；Valet 设置继续存放在共享配置区。",
+          "The partition table is not the official layout and is left as it is. Valet settings stay in the shared settings partition.");
+      }
       // Write and verify the application and resources before changing the startup slot.
       fileArray.push({ address: OTADATA_ADDR, data: new Uint8Array(OTADATA_SIZE).fill(0xff) });
       log("最后会重置启动槽选择，让设备从新固件启动。", "The boot selection will be reset after writing the firmware.");

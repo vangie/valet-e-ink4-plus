@@ -11,8 +11,11 @@ namespace {
 std::string persisted;
 std::string legacy;
 bool fail_commit = false;
+bool assistants_moved = false;
+std::string last_namespace;
 }
-Settings::Settings(const std::string&, bool writable) : read_write_(writable) {}
+bool ValetNvsAssistantsMoved() { return assistants_moved; }
+Settings::Settings(const std::string& ns, bool writable) : read_write_(writable) { last_namespace = ns; }
 Settings::~Settings() = default;
 std::string Settings::GetString(const std::string& key, const std::string& fallback) {
     return key == "assistants_v1" && persisted.empty() && !legacy.empty() ? legacy : fallback;
@@ -35,6 +38,7 @@ int main() {
     assert(initial.Upsert(home));
     legacy = EncodeProfiles(initial);
     InitializeAssistantProfiles();
+    assert(last_namespace == "chat_cloud");  // old partition table: the official namespace
     assert(LoadAssistantProfiles().Active()->id == "home");
     auto stale_ui = LoadAssistantProfiles();
     auto paired = LoadAssistantProfiles();
@@ -79,5 +83,12 @@ int main() {
     assert(SaveAssistantProfiles(larger) && persisted.size() > 4000);
     InitializeAssistantProfiles();
     assert(LoadAssistantProfiles().items.size() == 5);
-    std::cout << "Profile storage: legacy read, large blobs, stale write, failed commit, concurrent writers PASS\n";
+    // With the Valet partition, the list is read from and written to valet_assist.
+    assistants_moved = true;
+    InitializeAssistantProfiles();
+    assert(last_namespace == "valet_assist" && LoadAssistantProfiles().items.size() == 5);
+    auto renamed = LoadAssistantProfiles();
+    renamed.items[0].name = "Moved";
+    assert(SaveAssistantProfiles(renamed) && last_namespace == "valet_assist");
+    std::cout << "Profile storage: legacy read, large blobs, stale write, failed commit, concurrent writers, Valet partition namespace PASS\n";
 }
