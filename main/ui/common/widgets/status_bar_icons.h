@@ -7,8 +7,8 @@ struct EpdStatusBar;
 // The status bar keeps its labels (the display adapter writes their text), but they are drawn as icons:
 //  - network: the board's network icon text, plus kStatusProxyMark when the proxy is in force
 //             → Wi-Fi arcs / 4G bars / plane, and a shield next to it;
-//  - battery: "57", or "57+" while charging → outlined battery, level filled black, digits inside
-//             (white over the fill, black over the empty part), no %;
+//  - battery: "57", or "57+" while charging → outlined battery, level as a dotted grey, black digits
+//             inside with a thin white edge, no %;
 //  - mute:    any text → crossed-out speaker; empty → the label is hidden.
 
 constexpr char kStatusProxyMark = 'P';

@@ -85,6 +85,33 @@ void FillRound(lv_layer_t* layer, const lv_area_t& area, int radius, lv_color_t 
     lv_draw_rect(layer, &dsc, &area);
 }
 
+// The level's grey: one black pixel in every 2 x 2, inside the rounded inner shape. Built once.
+constexpr int kFillW = kBattW - 2 * (kBattFrame + kBattGap), kFillH = kBattH - 2 * (kBattFrame + kBattGap);
+const lv_image_dsc_t* LevelDots() {
+    static uint8_t pixels[kFillW * kFillH];
+    static lv_image_dsc_t dsc;
+    if (dsc.data == nullptr) {
+        const int r = kBattRadius - kBattFrame - kBattGap;
+        for (int y = 0; y < kFillH; ++y) {
+            for (int x = 0; x < kFillW; ++x) {
+                // Outside a rounded corner: distance from that corner's centre is over the radius.
+                const int cx = x < r ? r : x >= kFillW - r ? kFillW - 1 - r : x;
+                const int cy = y < r ? r : y >= kFillH - r ? kFillH - 1 - r : y;
+                const bool inside = (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r;
+                pixels[y * kFillW + x] = inside && x % 2 == 0 && y % 2 == 0 ? 255 : 0;
+            }
+        }
+        dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
+        dsc.header.cf = LV_COLOR_FORMAT_A8;
+        dsc.header.w = kFillW;
+        dsc.header.h = kFillH;
+        dsc.header.stride = kFillW;
+        dsc.data_size = sizeof(pixels);
+        dsc.data = pixels;
+    }
+    return &dsc;
+}
+
 void DrawBattery(lv_event_t* e) {
     auto* label = lv_event_get_target_obj(e);
     const char* text = lv_label_get_text(label);
@@ -113,43 +140,61 @@ void DrawBattery(lv_event_t* e) {
         layer->_clip_area = clip;
     }
 
-    // Level: the whole inner shape is drawn, then cut on the right, so the left corners stay round.
+    // Level: grey like the simulator (and an iPhone). The status bar is drawn in black and white only,
+    // so grey is a 25 % dot pattern (one black pixel in every 2 x 2) inside the rounded inner shape,
+    // cut on the right at the level. Digits stay black on top (user's reference 2026-12-09). Gaps are
+    // cut out of the dots rather than painted white over them: overlapping image draws are not kept
+    // in order here.
     const int in = kBattFrame + kBattGap;
     const lv_area_t fill{x0 + in, y0 + in, x0 + kBattW - 1 - in, y0 + kBattH - 1 - in};
     const int fill_end = fill.x1 + (lv_area_get_width(&fill) * level + 50) / 100 - 1;
+
+    // Digits (and the bolt) centred in the inside.
+    char digits[4] = {};
+    std::snprintf(digits, sizeof(digits), "%d", level);
+    const lv_image_dsc_t* glyphs[5] = {};
+    int count = 0, width = 0;
+    for (const char* c = digits; *c; ++c) glyphs[count++] = Icon(ValetIcon(VALET_ICON_DIGIT_0 + (*c - '0')));
+    if (charging) glyphs[count++] = Icon(VALET_ICON_SB_BOLT);
+    for (int i = 0; i < count; ++i) width += int(glyphs[i]->header.w) + (i + 1 < count ? kDigitGap : 0);
+    const int inner_x1 = x0 + kBattFrame, inner_w = kBattW - 2 * kBattFrame;
+    const int mid = y0 + kBattH / 2;
+    int gx[5];
+    for (int i = 0, x = inner_x1 + (inner_w - width + 1) / 2; i < count; ++i) {
+        gx[i] = x;
+        x += glyphs[i]->header.w + kDigitGap;
+    }
+
+    // The status bar keeps only near-black pixels, so the digits' soft edges would vanish and leave a
+    // 1 px core: draw them solid from alpha 96. The dots stop 1 px around the whole number block.
+    static uint8_t dots[kFillW * kFillH], ink[kFillW * kFillH];
+    static lv_image_dsc_t dots_dsc, ink_dsc;
+    std::memcpy(dots, LevelDots()->data, sizeof(dots));
+    std::memset(ink, 0, sizeof(ink));
+    for (int i = 0; i < count; ++i) {
+        const auto* g = glyphs[i];
+        const int left = gx[i] - fill.x1, top = mid - int(g->header.h) / 2 - fill.y1;
+        for (int y = -1; y <= int(g->header.h); ++y) {
+            for (int x = -1 - kDigitGap; x <= int(g->header.w); ++x) {
+                const int fx = left + x, fy = top + y;
+                if (fx < 0 || fx >= kFillW || fy < 0 || fy >= kFillH) continue;
+                dots[fy * kFillW + fx] = 0;
+                const bool on = x >= 0 && y >= 0 && x < int(g->header.w) && y < int(g->header.h) &&
+                                g->data[y * g->header.stride + x] >= 96;
+                if (on) ink[fy * kFillW + fx] = 255;
+            }
+        }
+    }
+    dots_dsc = ink_dsc = *LevelDots();
+    dots_dsc.data = dots;
+    ink_dsc.data = ink;
     lv_area_t level_clip{fill.x1, fill.y1, fill_end, fill.y2};
     if (fill_end >= fill.x1 && lv_area_intersect(&level_clip, &level_clip, &clip)) {
         layer->_clip_area = level_clip;
-        FillRound(layer, fill, kBattRadius - in, lv_color_black());
+        DrawIcon(layer, &dots_dsc, fill.x1, fill.y1, lv_color_black());
         layer->_clip_area = clip;
     }
-
-    // Digits (and the bolt) centred in the inside: white where they sit on the level, black elsewhere.
-    char digits[4] = {};
-    std::snprintf(digits, sizeof(digits), "%d", level);
-    int width = 0;
-    for (const char* c = digits; *c; ++c) width += Icon(ValetIcon(VALET_ICON_DIGIT_0 + (*c - '0')))->header.w + (c[1] ? kDigitGap : 0);
-    const auto* bolt = Icon(VALET_ICON_SB_BOLT);
-    if (charging) width += kDigitGap + bolt->header.w;
-    const int inner_x1 = x0 + kBattFrame, inner_w = kBattW - 2 * kBattFrame;
-    int x = inner_x1 + (inner_w - width + 1) / 2;
-    const int mid = y0 + kBattH / 2;
-    for (bool on_level : {true, false}) {
-        lv_area_t part = clip;
-        if (on_level) part.x2 = LV_MIN(part.x2, fill_end);
-        else part.x1 = LV_MAX(part.x1, fill_end + 1);
-        if (part.x1 > part.x2) continue;
-        layer->_clip_area = part;
-        const lv_color_t color = on_level ? lv_color_white() : lv_color_black();
-        int cx = x;
-        for (const char* c = digits; *c; ++c) {
-            const auto* d = Icon(ValetIcon(VALET_ICON_DIGIT_0 + (*c - '0')));
-            DrawIcon(layer, d, cx, mid - int(d->header.h) / 2, color);
-            cx += d->header.w + kDigitGap;
-        }
-        if (charging) DrawIcon(layer, bolt, cx, mid - int(bolt->header.h) / 2, color);
-    }
-    layer->_clip_area = clip;
+    DrawIcon(layer, &ink_dsc, fill.x1, fill.y1, lv_color_black());
 }
 
 void DrawMute(lv_event_t* e) {
