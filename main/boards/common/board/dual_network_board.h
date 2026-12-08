@@ -30,6 +30,8 @@ private:
     std::atomic<NetworkMode> network_mode_{NetworkMode::AUTO};
     NetworkEventCallback network_event_callback_;
     std::mutex switch_mu_;
+    bool voice_network_held_ = false; // guarded by switch_mu_
+    bool voice_restore_wifi_ = false;
     int32_t hardware_type_ = -1;
 
     // Cellular(NT26) pin configuration
@@ -43,6 +45,7 @@ private:
     // 取（必要时创建）某种网络的板卡对象
     Board& BoardFor(NetworkType type);
     Board& Active() const { return *active_.load(std::memory_order_acquire); }
+    bool SwitchNetworkLocked(NetworkType type, bool save_preference);
 
 protected:
     /** @brief SD 配置导入后初始化联网板；供电就绪时检测尚未确认的网络硬件。 */
@@ -72,6 +75,10 @@ public:
 
     /** @brief 切到目标网络并在后台连网，无需重启 */
     bool SwitchToNetworkType(NetworkType type);
+    /** @brief Hold 4G for one phone call; restore the prior Wi-Fi connection on release. */
+    enum class VoiceNetwork { Ready, Unavailable, Disabled, Busy };
+    VoiceNetwork AcquireVoiceNetwork();
+    void ReleaseVoiceNetwork();
     /** @brief 切换完成后调用（例如按新网络重新套用代理）。只设一次。 */
     using SwitchedHook = void (*)(NetworkType type);
     static void SetSwitchedHook(SwitchedHook hook);

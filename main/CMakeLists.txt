@@ -756,6 +756,22 @@ target_compile_definitions(${COMPONENT_LIB} PRIVATE
     LV_LVGL_H_INCLUDE_SIMPLE
 )
 
+# Bench experiment only. Release builds leave the stock SIM restriction enabled.
+if(VALET_TEST_INTERNAL_SIM_VOICE AND BOARD_TYPE STREQUAL "metalio-e-ink4-plus")
+    set_property(SOURCE business/telephony/phone_call.cc APPEND PROPERTY
+        COMPILE_DEFINITIONS VALET_TEST_INTERNAL_SIM_VOICE=1)
+endif()
+
+if(VALET_TEST_PHONE_DIAGNOSTICS AND BOARD_TYPE STREQUAL "metalio-e-ink4-plus")
+    set_property(SOURCE business/telephony/phone_call.cc boards/common/board/uart_eth_modem.cc APPEND PROPERTY
+        COMPILE_DEFINITIONS VALET_TEST_PHONE_DIAGNOSTICS=1)
+endif()
+
+if(VALET_TEST_CELL_REGISTRATION AND BOARD_TYPE STREQUAL "metalio-e-ink4-plus")
+    set_property(SOURCE business/network/network_settings.cc APPEND PROPERTY
+        COMPILE_DEFINITIONS VALET_TEST_CELL_REGISTRATION=1)
+endif()
+
 if(CONFIG_FATFS_CODEPAGE_936)
     idf_component_get_property(_fatfs_dir fatfs COMPONENT_DIR)
     set(_cp936_generator "${PROJECT_DIR}/tools/firmware/generate_fatfs_cp936.py")

@@ -115,6 +115,15 @@ static int ParseSimSlot(const std::string& response) {
     return response[pos] - '0';
 }
 
+int NetworkReadActiveSimSlot(Nt26Board& board, uint32_t timeout_ms) {
+    std::string response;
+    if (board.SendAtCommand("AT+ECSIMCFG?", response, timeout_ms) != ESP_OK ||
+        response.find("OK") == std::string::npos) return -1;
+    const int slot = ParseSimSlot(response);
+    if (slot >= 0) s_sim_slot.store(slot, std::memory_order_release);
+    return slot;
+}
+
 static bool SendSimCommand(Nt26Board& board, const char* command, uint32_t timeout_ms, const char* stage) {
     std::string response;
     const esp_err_t error = board.SendAtCommand(command, response, timeout_ms, true);
@@ -124,6 +133,27 @@ static bool SendSimCommand(Nt26Board& board, const char* command, uint32_t timeo
     }
     return ok;
 }
+
+#ifdef VALET_TEST_CELL_REGISTRATION
+// Bench preflight reads status only, and logs neither SIM identities nor network addresses.
+static int ReadRegistration(Nt26Board& board, const char* cmd, const char* prefix) {
+    std::string response;
+    if (board.SendAtCommandCollectUntil(cmd, response, 1500, "OK") != ESP_OK) return -1;
+    const auto pos = response.find(prefix);
+    int report_mode = 0, status = 0;
+    if (pos == std::string::npos ||
+        std::sscanf(response.c_str() + pos + std::char_traits<char>::length(prefix),
+                    " %d,%d", &report_mode, &status) != 2) return -1;
+    return status;
+}
+
+static void LogCellRegistration(Nt26Board& board, int slot) {
+    const int lte = ReadRegistration(board, "AT+CEREG?", "+CEREG:");
+    const int ims = ReadRegistration(board, "AT+CIREG?", "+CIREG:");
+    ESP_LOGW(TAG, "operation=cell_preflight slot=%d lte=%d ims=%d data=%d",
+             slot, lte, ims, board.IsNetworkReady());
+}
+#endif
 
 struct SimRadioRecovery {
     Nt26Board& board;
@@ -174,27 +204,22 @@ static void QuerySim(NetworkSettingsResult& result) {
                 vTaskDelay(pdMS_TO_TICKS(100));
                 continue;
             }
-            std::string response;
             const auto remaining_ms = (deadline - esp_timer_get_time()) / 1000;
             if (remaining_ms <= 0) {
                 break;
             }
             ++attempts;
-            error = board->SendAtCommand("AT+ECSIMCFG?", response,
-                                         static_cast<uint32_t>(std::min<int64_t>(5000, remaining_ms)));
-            if (error == ESP_OK) {
-                slot = response.find("OK") != std::string::npos ? ParseSimSlot(response) : -1;
-                if (slot < 0) {
-                    error = ESP_ERR_INVALID_RESPONSE;
-                }
-            }
+            slot = NetworkReadActiveSimSlot(*board, static_cast<uint32_t>(std::min<int64_t>(5000, remaining_ms)));
+#ifdef VALET_TEST_CELL_REGISTRATION
+            if (slot >= 0 || attempts == kMaxAttempts) LogCellRegistration(*board, slot);
+#endif
+            error = slot < 0 ? ESP_ERR_INVALID_RESPONSE : ESP_OK;
         }
         if (slot >= 0) {
-            s_sim_slot.store(slot, std::memory_order_release);
-            result.ok = slot == saved || SaveSimSlot(slot);
-            if (!result.ok) {
+            result.ok = true;
+            result.sim_preference_saved = slot == saved || SaveSimSlot(slot);
+            if (!result.sim_preference_saved) {
                 ESP_LOGE(TAG, "operation=query_sim stage=save result=failed");
-                std::snprintf(result.error, sizeof(result.error), "%s", LangString_SETTINGS_SCREEN_MARGIN_SAVE_FAILED);
             }
             return;
         }
@@ -237,10 +262,8 @@ static void SwitchSim(NetworkSettingsResult& result) {
             } else {
                 recovery.pending = false;
                 s_sim_slot.store(result.target_slot, std::memory_order_release);
-                result.ok = SaveSimSlot(result.target_slot);
-                if (!result.ok) {
-                    error = LangString_SETTINGS_SCREEN_MARGIN_SAVE_FAILED;
-                }
+                result.ok = true;
+                result.sim_preference_saved = SaveSimSlot(result.target_slot);
             }
         }
     }
@@ -248,9 +271,24 @@ static void SwitchSim(NetworkSettingsResult& result) {
         std::snprintf(result.error, sizeof(result.error), "%s", error);
     }
     if (result.ok) {
-        result.reboot_at_us.store(esp_timer_get_time() + 3200000, std::memory_order_release);
-        result.progress.store(NetworkSettingsProgress::Restart, std::memory_order_release);
-        vTaskDelay(pdMS_TO_TICKS(3200));
+        result.progress.store(NetworkSettingsProgress::Reconnecting, std::memory_order_release);
+        // Keep the modem session until the new card has had a chance to reconnect.
+        board->PreparePowerOff();
+        board->OnPowerRestored();
+        result.sim_reconnected = board->EnsureNetworkReady(30000);
+        const int slot = NetworkReadActiveSimSlot(*board, 3000);
+#ifdef VALET_TEST_CELL_REGISTRATION
+        LogCellRegistration(*board, slot);
+#endif
+        if (slot >= 0 && slot != result.target_slot) {
+            SaveSimSlot(slot);
+            result.ok = false;
+            std::snprintf(result.error, sizeof(result.error), "%s", LangString_SETTINGS_NET_ECSIMCFG_FAIL);
+        }
+        if (!result.sim_preference_saved || !result.sim_reconnected || slot != result.target_slot) {
+            ESP_LOGW(TAG, "operation=switch_sim target=%d actual=%d saved=%d reconnected=%d",
+                     result.target_slot, slot, result.sim_preference_saved, result.sim_reconnected);
+        }
     }
 }
 
@@ -291,15 +329,6 @@ static NetworkSettingsRequest SubmitNetworkSettings(NetworkSettingsOperation ope
         }
         if (!result->ok && result->operation != NetworkSettingsOperation::QuerySim) {
             ESP_LOGW(TAG, "operation=settings kind=%u result=failed", unsigned(result->operation));
-        }
-        // Valet：换卡不重启。拆掉 4G 数据连接，按新卡重新拨号（与 Wi-Fi / 4G 切换同一套收起与恢复），
-        // 在这里同步连回来；卡槽里没卡时模组马上报「没卡」就结束。
-        if (result->operation == NetworkSettingsOperation::SwitchSim && result->ok) {
-            if (auto* nt26 = SimBoard()) {
-                nt26->PreparePowerOff();
-                nt26->OnPowerRestored();
-                nt26->EnsureNetworkReady(30000);
-            }
         }
         result->completed.store(true, std::memory_order_release);
     }, TaskDomain::Network)) {

@@ -11,12 +11,14 @@ enum class PhoneCallPhase : uint8_t {
     Alerting,   // 对方振铃
     Active,     // 通话中
     Ending,     // 正在挂断并恢复音频选路
+    SwitchingTo4G, // 从 Wi-Fi 临时切到蜂窝网络
+    WaitingForVolte, // 等待蜂窝语音注册
 };
 
 enum class PhoneCallEnd : uint8_t {
     None,              // 尚未结束过通话
     LocalHangup,       // 本机挂断
-    RemoteHangup,      // 对方挂断或拒接
+    CallEnded,         // 模组报告呼叫已消失，无法确定是谁结束的
     NeedCellular,      // 当前为 Wi-Fi 模式
     CellularOff,       // 4G 用户开关已关闭
     InternalSim,       // 内置卡不支持语音
@@ -28,6 +30,9 @@ enum class PhoneCallEnd : uint8_t {
     StartFailed,       // 任务创建失败或运行时内存不足
     NoVolte,           // IMS 未注册，4G 下无法建立语音呼叫
     AudioRouteFailed,  // 音频选路失败，未发送拨号命令
+    SimSlotUnknown,    // 模组没有确认当前卡槽，不能用缓存猜测
+    VolteStatusUnknown, // 无法确认 IMS 注册状态，自动切换后未拨号
+    SimLost,           // 通话中模组失联后 SIM 不可用，呼叫已不在
 };
 
 struct PhoneCallSnapshot {

@@ -648,21 +648,24 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(PHONE_DIAL, "拨打", "Call")                                                                                                                                                          \
     X(PHONE_HANGUP, "挂断", "End")                                                                                                                                                         \
     X(PHONE_PREPARING, "正在检查网络…", "Checking network…")                                                                                                                               \
+    X(PHONE_SWITCHING_4G, "正在切换到 4G…", "Switching to 4G…") \
     X(PHONE_DIALING, "正在呼叫…", "Calling…")                                                                                                                                              \
     X(PHONE_ALERTING, "对方振铃中…", "Ringing…")                                                                                                                                           \
     X(PHONE_ACTIVE_FMT, "通话中 %02d:%02d", "In call %02d:%02d")                                                                                                                           \
     X(PHONE_ENDING, "正在挂断…", "Ending…")                                                                                                                                                \
     X(PHONE_ENDED, "通话已结束", "Call ended")                                                                                                                                             \
-    X(PHONE_REMOTE_ENDED, "对方已挂断", "Call ended by the other party")                                                                                                                   \
-    X(PHONE_NEED_4G, "Wi-Fi 模式无法拨打电话\n请到设置中切换到 4G", "Calls need 4G.\nSwitch to 4G in Settings.")                                                                         \
+    X(PHONE_NEED_4G, "4G 暂不可用，请检查网络后重试", "4G is unavailable. Check the network and try again.") \
     X(PHONE_INTERNAL_SIM, "内置卡无法拨打电话\n请到设置中切换到外置卡", "The built-in SIM can't make calls.\nSwitch to the external SIM.")                                               \
     X(PHONE_SIM_NOT_READY, "SIM 卡未就绪，请检查外置卡", "SIM not ready. Check the external SIM.")                                                                                        \
     X(PHONE_MODEM_BUSY, "4G 模块忙，请稍后重试", "4G module busy. Try again later.")                                                                                                       \
     X(PHONE_DIAL_FAILED, "拨号失败", "Call failed")                                                                                                                                        \
     X(PHONE_BUSY, "对方忙", "Line busy")                                                                                                                                                   \
-    X(PHONE_NETWORK_LOST, "网络中断，通话已结束", "Network lost. Call ended.")                                                                                                             \
+    X(PHONE_NETWORK_LOST, "无法确认通话状态", "Couldn't check call status.") \
     X(PHONE_START_FAILED, "系统忙，请稍后重试", "System busy. Try again later.")                                                                                                           \
     X(PHONE_NO_VOLTE, "VoLTE 未注册，无法通话\n请确认 SIM 卡已开通 VoLTE", "VoLTE not registered.\nCheck that the SIM supports VoLTE.")                                                   \
+    X(PHONE_WAITING_VOLTE, "正在等待 VoLTE 注册…", "Waiting for VoLTE registration…") \
+    X(PHONE_VOLTE_STATUS_UNKNOWN, "无法确认 VoLTE 状态，请稍后重试", "Couldn't check VoLTE status. Try again shortly.") \
+    X(PHONE_SIM_LOST, "通话中断：SIM 卡暂时读不到\n请稍等片刻再拨", "Call dropped: the SIM stopped responding.\nWait a moment and try again.") \
     X(PHONE_AUDIO_ROUTE_FAILED, "音频切换失败，未拨号", "Audio switch failed; no call placed") \
     X(PHONE_AUDIO_ERROR_FMT, "音频切换失败：%s（%d），未拨号", "Audio switch failed: %s (%d). No call placed.") \
     X(PHONE_AUDIO_NOT_READY, "设备未就绪", "device not ready") \

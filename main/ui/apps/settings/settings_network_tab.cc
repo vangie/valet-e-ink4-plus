@@ -63,7 +63,6 @@ static SettingsNetworkTabNetworkUi s_ui;
 static UiPageLifecycle s_page;
 static NetworkSettingsRequest s_request;
 static NetworkSettingsProgress s_shown_progress = NetworkSettingsProgress::Queued;
-static int s_shown_countdown = -1;
 static uint32_t s_wifi_update_ms = 0;
 
 static UiModal s_window_modal;
@@ -351,7 +350,6 @@ static void ScheduleSimSwitch(int target_slot) {
     RefreshNetworkOptions();
     if (s_request) {
         s_shown_progress = NetworkSettingsProgress::Queued;
-        s_shown_countdown = -1;
         char text[80];
         std::snprintf(text, sizeof(text), LangString_SETTINGS_NET_SWITCH_SIM_CFUN0_FMT, SimSlotName(target_slot));
         OpenOverlay(text);
@@ -382,9 +380,15 @@ static void PollNetworkSettings() {
             ScreenShowToast(result->error);
         } else if (result->operation == NetworkSettingsOperation::SwitchSim) {
             CloseOverlay();
-            char text[64];
-            std::snprintf(text, sizeof(text), LangString_SETTINGS_NET_SWITCHED_FMT, SimSlotName(result->target_slot));
-            ScreenShowToast(text);
+            if (!result->sim_reconnected) {
+                ScreenShowToast(ValetText("SIM 已切换，暂未连上 4G", "SIM switched. 4G is not connected yet"));
+            } else if (result->sim_preference_saved) {
+                char text[64];
+                std::snprintf(text, sizeof(text), LangString_SETTINGS_NET_SWITCHED_FMT, SimSlotName(result->target_slot));
+                ScreenShowToast(text);
+            } else {
+                ScreenShowToast(ValetText("SIM 已切换，但本机未能保存设置", "SIM switched, but the device could not save the setting"));
+            }
         }
         return;
     }
@@ -392,14 +396,10 @@ static void PollNetworkSettings() {
         return;
     }
     const auto progress = s_request->progress.load(std::memory_order_acquire);
-    const int remaining = progress == NetworkSettingsProgress::Restart
-                              ? static_cast<int>(std::max<int64_t>(0, s_request->reboot_at_us.load() - esp_timer_get_time()) / 1000000)
-                              : -1;
-    if (progress == s_shown_progress && remaining == s_shown_countdown) {
+    if (progress == s_shown_progress) {
         return;
     }
     s_shown_progress = progress;
-    s_shown_countdown = remaining;
     if (!s_ui.overlay) {
         OpenOverlay(LangString_SETTINGS_NET_CFUN0);
     }
@@ -411,11 +411,8 @@ static void PollNetworkSettings() {
         SetOverlayText(text);
     } else if (progress == NetworkSettingsProgress::Online) {
         SetOverlayText(LangString_SETTINGS_NET_CFUN1);
-    } else if (progress == NetworkSettingsProgress::Restart) {
-        char headline[64];
-        std::snprintf(headline, sizeof(headline), LangString_SETTINGS_NET_SWITCHED_FMT, SimSlotName(s_request->target_slot));
-        std::snprintf(text, sizeof(text), LangString_SETTINGS_NET_REBOOT_COUNT_FMT, headline, std::max(1, remaining));
-        SetOverlayText(remaining > 0 ? text : LangString_SETTINGS_NET_REBOOTING);
+    } else if (progress == NetworkSettingsProgress::Reconnecting) {
+        SetOverlayText(ValetText("SIM 已切换，正在重新连接 4G…", "SIM switched. Reconnecting to 4G…"));
     } else {
         SetOverlayText(LangString_SETTINGS_NET_CFUN0);
     }

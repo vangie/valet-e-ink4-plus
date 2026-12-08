@@ -101,7 +101,7 @@ static bool DeviceWantsPa(DeviceState st) {
 }
 
 static bool NeedsHardNetActiveLocked() {
-    if (NeedHeld(PowerNeed::LocalMic) || NeedHeld(PowerNeed::OtaDownload) || NeedHeld(PowerNeed::PeripheralReset) ||
+    if (NeedHeld(PowerNeed::PhoneCall) || NeedHeld(PowerNeed::LocalMic) || NeedHeld(PowerNeed::OtaDownload) || NeedHeld(PowerNeed::PeripheralReset) ||
         NeedHeld(PowerNeed::AudioTesting)) {
         return true;
     }

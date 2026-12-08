@@ -89,9 +89,8 @@ static void RefreshActionButton() {
 static const char* EndText(PhoneCallEnd end) {
     switch (end) {
         case PhoneCallEnd::LocalHangup:
+        case PhoneCallEnd::CallEnded:
             return LangString_PHONE_ENDED;
-        case PhoneCallEnd::RemoteHangup:
-            return LangString_PHONE_REMOTE_ENDED;
         case PhoneCallEnd::NeedCellular:
             return LangString_PHONE_NEED_4G;
         case PhoneCallEnd::CellularOff:
@@ -100,6 +99,8 @@ static const char* EndText(PhoneCallEnd end) {
             return LangString_PHONE_INTERNAL_SIM;
         case PhoneCallEnd::SimNotReady:
             return LangString_PHONE_SIM_NOT_READY;
+        case PhoneCallEnd::SimSlotUnknown:
+            return LangString_SIM_QUERY_FAILED;
         case PhoneCallEnd::ModemBusy:
             return LangString_PHONE_MODEM_BUSY;
         case PhoneCallEnd::DialFailed:
@@ -108,10 +109,14 @@ static const char* EndText(PhoneCallEnd end) {
             return LangString_PHONE_BUSY;
         case PhoneCallEnd::NetworkLost:
             return LangString_PHONE_NETWORK_LOST;
+        case PhoneCallEnd::SimLost:
+            return LangString_PHONE_SIM_LOST;
         case PhoneCallEnd::StartFailed:
             return LangString_PHONE_START_FAILED;
         case PhoneCallEnd::NoVolte:
             return LangString_PHONE_NO_VOLTE;
+        case PhoneCallEnd::VolteStatusUnknown:
+            return LangString_PHONE_VOLTE_STATUS_UNKNOWN;
         case PhoneCallEnd::AudioRouteFailed:
             return LangString_PHONE_AUDIO_ROUTE_FAILED;
         case PhoneCallEnd::None:
@@ -131,6 +136,12 @@ static void ApplySnapshot(const PhoneCallSnapshot& snap, int elapsed_s) {
             break;
         case PhoneCallPhase::Preparing:
             status = LangString_PHONE_PREPARING;
+            break;
+        case PhoneCallPhase::SwitchingTo4G:
+            status = LangString_PHONE_SWITCHING_4G;
+            break;
+        case PhoneCallPhase::WaitingForVolte:
+            status = LangString_PHONE_WAITING_VOLTE;
             break;
         case PhoneCallPhase::Dialing:
             status = LangString_PHONE_DIALING;

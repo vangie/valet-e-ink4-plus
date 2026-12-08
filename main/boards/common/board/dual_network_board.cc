@@ -154,14 +154,16 @@ bool DualNetworkBoard::SetNetworkMode(NetworkMode mode) {
     #if CONFIG_PRODUCT_GLOBAL
     if (mode != NetworkMode::WIFI) return false;
     #endif
+    std::lock_guard<std::mutex> lock(switch_mu_);
+    if (voice_network_held_) return false;
     {
         Settings settings("network", true);
         settings.SetInt("mode", static_cast<int>(mode));
     }
     network_mode_.store(mode, std::memory_order_release);
     ESP_LOGI(TAG, "connection mode: %s", mode == NetworkMode::AUTO ? "auto" : mode == NetworkMode::CELLULAR ? "4G" : "WiFi");
-    if (mode == NetworkMode::WIFI) return SwitchToNetworkType(NetworkType::WIFI);
-    if (mode == NetworkMode::CELLULAR) return SwitchToNetworkType(NetworkType::CELLULAR);
+    if (mode == NetworkMode::WIFI) return SwitchNetworkLocked(NetworkType::WIFI, true);
+    if (mode == NetworkMode::CELLULAR) return SwitchNetworkLocked(NetworkType::CELLULAR, true);
     // 自动：在 4G 上就去看看有没有存过的 Wi-Fi；在 Wi-Fi 上，连不上时 WifiStation 会报告
     if (GetNetworkType() == NetworkType::CELLULAR) {
         if (const auto hook = s_wake_hook.load()) hook();
@@ -170,6 +172,36 @@ bool DualNetworkBoard::SetNetworkMode(NetworkMode mode) {
 }
 
 bool DualNetworkBoard::SwitchToNetworkType(NetworkType type) {
+    std::lock_guard<std::mutex> lock(switch_mu_);
+    return !voice_network_held_ && SwitchNetworkLocked(type, true);
+}
+
+DualNetworkBoard::VoiceNetwork DualNetworkBoard::AcquireVoiceNetwork() {
+    std::lock_guard<std::mutex> lock(switch_mu_);
+    if (voice_network_held_) return VoiceNetwork::Busy;
+    if (!HasCellularHardware()) return VoiceNetwork::Unavailable;
+    auto& cell = static_cast<Nt26Board&>(BoardFor(NetworkType::CELLULAR));
+    if (!cell.IsUserEnabled()) return VoiceNetwork::Disabled;
+    const bool from_wifi = GetNetworkType() == NetworkType::WIFI;
+    if (from_wifi && !SwitchNetworkLocked(NetworkType::CELLULAR, false)) return VoiceNetwork::Unavailable;
+    voice_restore_wifi_ = from_wifi;
+    voice_network_held_ = true;
+    return VoiceNetwork::Ready;
+}
+
+void DualNetworkBoard::ReleaseVoiceNetwork() {
+    std::lock_guard<std::mutex> lock(switch_mu_);
+    if (!voice_network_held_) return;
+    voice_network_held_ = false;
+    if (voice_restore_wifi_) {
+        voice_restore_wifi_ = false;
+        if (!SwitchNetworkLocked(NetworkType::WIFI, false)) {
+            ESP_LOGW(TAG, "could not restore Wi-Fi after the phone call");
+        }
+    }
+}
+
+bool DualNetworkBoard::SwitchNetworkLocked(NetworkType type, bool save_preference) {
     if (type == NetworkType::CELLULAR && !HasCellularHardware()) {
         return false;
     }
@@ -178,7 +210,6 @@ bool DualNetworkBoard::SwitchToNetworkType(NetworkType type) {
         return false;
     }
     #endif
-    std::lock_guard<std::mutex> lock(switch_mu_);
     if (type == GetNetworkType()) {
         return type != NetworkType::CELLULAR || static_cast<Nt26Board&>(Active()).SetUserEnabled(true) == ESP_OK;
     }
@@ -205,7 +236,7 @@ bool DualNetworkBoard::SwitchToNetworkType(NetworkType type) {
         network_type_.store(type, std::memory_order_release);
         active_.store(&wifi, std::memory_order_release);
     }
-    SaveNetworkTypeToSettings(type);
+    if (save_preference) SaveNetworkTypeToSettings(type);
     ESP_LOGI(TAG, "switched to %s in %d ms (no restart)", type == NetworkType::CELLULAR ? "4G" : "WiFi",
              static_cast<int>((esp_timer_get_time() - t0) / 1000));
     // 钩子（valet_net/proxy.cc 注册）重设代理并让电源策略重新评估；板级不直接依赖 sysmgmt。

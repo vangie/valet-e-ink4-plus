@@ -6,6 +6,7 @@
 #include "boards/common/board/dual_network_board.h"
 #include "sysmgmt/power/policy/power_policy.h"
 #include "business/conversation/valet_protocol.h"
+#include "business/network/network_settings.h"
 #include "sysmgmt/power/standby_presentation.h"
 
 #include <algorithm>
@@ -146,6 +147,12 @@ void Task(void*) {
         if (!probe && Busy()) continue;               // 定时扫：忙就下次
         if (!force && now < s_quiet_until_us) continue;
         if (!force && now - s_last_scan_us < kProbeGapUs) continue;
+        // A phone call owns this session from before the 4G switch until Wi-Fi is restored.
+        NetworkModemSession modem;
+        if (!modem) {
+            s_after_call = true;
+            continue;
+        }
         s_last_scan_us = now;
         std::string ssid;
         int rssi = -127;

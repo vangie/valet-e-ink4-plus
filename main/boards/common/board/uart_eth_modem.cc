@@ -19,6 +19,9 @@
 #include <lwip/tcpip.h>
 #include "infra/tasks/task_create.h"
 #include "uart_eth_modem.h"
+#ifdef VALET_TEST_PHONE_DIAGNOSTICS
+#include "infra/diagnostics/at_log_sanitize.h"
+#endif
 
 // Static member definitions
 constexpr uint8_t UartEthModem::kHandshakeRequest[];
@@ -1496,6 +1499,10 @@ void UartEthModem::HandleAtResponse(const char* data, size_t length) {
     ParseAtResponse(response);
 
     if (!waiting_for_at_response_) {
+#ifdef VALET_TEST_PHONE_DIAGNOSTICS
+        // Unsolicited modem reports (SIM, IMS, call release, restart) during phone tests.
+        ESP_LOGW(kTag, "operation=urc text=%s", AtLogSanitize(response).c_str());
+#endif
         return;
     }
 

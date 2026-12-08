@@ -22,7 +22,7 @@ private:
 };
 enum class NetworkWifiSwitchState { kIdle, kSwitching, kFailed };
 enum class NetworkSettingsOperation { QuerySim, SwitchSim, SwitchNetwork };
-enum class NetworkSettingsProgress { Queued, Query, Offline, Select, Online, Restart };
+enum class NetworkSettingsProgress { Queued, Query, Offline, Select, Online, Reconnecting };
 enum class NetworkSignalKind { Unsupported, WifiDisconnected, WifiReadFailed, WifiSignal,
                                CellUnavailable, CellUnknown, CellSignal };
 
@@ -38,9 +38,10 @@ struct NetworkSettingsResult {
     NetworkType target_type{}; // 网络切换目标，等待重启期间供页面保持一致显示
     int target_slot = 0; // SIM 输入，0为外置卡，1为内置卡
     std::atomic<NetworkSettingsProgress> progress{NetworkSettingsProgress::Queued};
-    std::atomic<int64_t> reboot_at_us{0}; // 成功切换后的系统重启期限，不由页面计时器持有
     std::atomic<bool> completed{false};
     bool ok = false;
+    bool sim_preference_saved = true; // 调制解调器已接受切卡；本机缓存可能保存失败
+    bool sim_reconnected = false; // 新卡是否已重新连上 4G；与卡槽设置分开
     char error[96] = {};
 };
 
@@ -67,10 +68,14 @@ void NetworkCellularToggle();
 /** @brief 读取已加载或已从调制解调器确认的SIM槽位快照。 */
 int NetworkSettingsSimSlot();
 
+class Nt26Board;
+/** @brief Read the modem's active SIM slot. Requires an acquired NetworkModemSession. */
+int NetworkReadActiveSimSlot(Nt26Board& board, uint32_t timeout_ms);
+
 /** @brief 加载SIM配置并查询实际槽位，已有操作执行中或投递失败返回空。 */
 NetworkSettingsRequest NetworkSettingsQuerySim();
 
-/** @brief 切换SIM并保存确认后的槽位；成功后独立完成重启，失败尝试恢复射频。 */
+/** @brief 切换SIM并重新连接；失败尝试恢复射频。 */
 NetworkSettingsRequest NetworkSettingsSwitchSim(int slot);
 
 /** @brief 保存网络类型并交由板级实现完成切换与重启。 */
