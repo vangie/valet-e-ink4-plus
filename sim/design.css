@@ -1247,7 +1247,7 @@ div.v-row { box-sizing: border-box; }
 .v-right { display: flex; align-items: center; gap: 6px; }
 .v-page > .v-pfoot { margin: auto 12px 0; }
 .v-pfoot .v-pg, .v-keyfoot .v-pg { font-size: 9px; color: var(--g1); }
-.v-phone .v-phone-tabs { flex: none; margin: 0 12px; }
+.v-phone .v-phone-tabs { flex: none; margin: 9px 12px 0; }   /* 在下面，紧贴页脚上面（固件留 20 px） */
 .v-phone .v-phone-tabs button[aria-pressed="true"] { background: transparent; }
 .v-phone .v-phone-tabs .sim-phone-icon { width: 10px; height: 10px; }
 .v-phone .sim-phone-body { padding: 0 12px; }

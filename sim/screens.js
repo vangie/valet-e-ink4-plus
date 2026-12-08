@@ -730,10 +730,11 @@ function phone({valet = false} = {}) {
   }
   if (valet) {
     const title = formOpen ? "" : v2Head(L("电话", "Phone"), state.sim === "ext" ? L("外置 SIM", "External SIM") : "");
-    const navItems = [tabs[2], ["history", L("通话记录", "Recents"), "clock"], tabs[1]];
+    // 分栏放在下面（页脚上面），大拇指好点；顺序和官方一样：通话记录、通讯录、拨号键盘
+    const navItems = [["history", L("通话记录", "Recents"), "clock"], tabs[1], tabs[2]];
     const nav = inCall || formOpen ? "" : `<div class="v-phone-tabs" role="group" aria-label="${L("电话分栏", "Phone views")}">${v2Slant(navItems.map(([id, label, glyph]) => [`data-phone-tab="${id}" aria-pressed="${id === phoneDemo.tab}"`, `${phoneGlyph(glyph)}${label}`]), navItems.findIndex(([id]) => id === phoneDemo.tab))}</div>`;
     const foot = formOpen ? `<footer class="v-foot v-pfoot"><span></span><button data-phone-tab="contacts">${ic("back")}${L("通讯录", "Contacts")}</button></footer>` : v2Foot();
-    return `${bar()}<main class="sim-phone v-page v-phone" aria-label="${L("电话", "Phone")}">${title}${nav}<div class="sim-phone-body">${content}</div>${foot}</main>`;
+    return `${bar()}<main class="sim-phone v-page v-phone" aria-label="${L("电话", "Phone")}">${title}<div class="sim-phone-body">${content}</div>${nav}${foot}</main>`;
   }
   const nav = phoneDemo.tab === "form" ? "" : `<nav aria-label="${L("电话分栏", "Phone views")}">${tabs.map(([id, text, glyph]) => `<button data-phone-tab="${id}" aria-pressed="${id === phoneDemo.tab}">${phoneGlyph(glyph)}${text}</button>`).join("")}</nav>`;
   return `${bar()}<main class="sim-phone" aria-label="${L("电话", "Phone")}"><div class="sim-phone-body">${content}</div>${nav}</main>`;

@@ -142,9 +142,8 @@ static void ApplyCallMode() {
         lv_obj_remove_flag(s_ui.dial_group, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_ui.call_group, LV_OBJ_FLAG_HIDDEN);
     }
-    // 号码层按不通话时的内容区排好；通话中内容区往上多出分栏的高度，号码层跟着往下挪，留在原处
+    // 号码层按不通话时的内容区排好；通话中分栏藏起，内容区往下多出分栏的位置，「挂断」跟着落到页脚上面
     const lv_coord_t height = lv_obj_get_height(s_ui.root);
-    lv_obj_set_y(s_ui.dial_group, s_calling ? kPhoneTabsH : 0);
     lv_obj_set_y(s_ui.action_btn, height - kActionH - kActionGap);
     lv_obj_update_layout(s_ui.call_group);
     lv_obj_set_y(s_ui.call_group, std::max<lv_coord_t>(0, (height - kActionH - lv_obj_get_height(s_ui.call_group)) / 2));
@@ -445,7 +444,7 @@ void DialpadViewCreate(const PhoneViewArea& area) {
     s_ui.root = area.root;
     const lv_coord_t content_w = area.width - 2 * kPad;
     // 号码区、状态行和按键放在一层里，通话中整层藏起
-    const lv_coord_t dial_h = area.height - (s_calling_at_create() ? kPhoneTabsH : 0);
+    const lv_coord_t dial_h = area.height - (s_calling_at_create() ? kPhoneTabsSpace : 0);
     lv_obj_t* root = Layer(area.root, area.width, dial_h);
     s_ui.dial_group = root;
 

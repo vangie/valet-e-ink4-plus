@@ -27,8 +27,9 @@
 #include "ui/common/widgets/screen_scrollbar.h"
 #include "ui/home/valet_page.h"
 
-// Valet 设计（模拟器 sim/ 新设计 → 电话）：统一页头「电话 · 外置卡」，下面一排斜切分栏
-// 「拨号键盘 / 通话记录 / 通讯录」，最下面是统一页脚「‹ 返回名」。直角，没有圆角。
+// Valet 设计（模拟器 sim/ 新设计 → 电话）：统一页头「电话 · 外置卡」；斜切分栏放在下面、
+// 紧贴页脚上面，大拇指好点，顺序和官方一样「通话记录 / 通讯录 / 拨号键盘」；
+// 最下面是统一页脚「‹ 返回名」。直角，没有圆角。
 // 通话中藏起分栏，拨号页换成通话中的样子（见 dialpad_view.cc）。
 static constexpr const char* kScreenId = "phone";
 static constexpr lv_coord_t kPad = kValetPageSide;
@@ -45,8 +46,8 @@ enum class PhoneTab : uint8_t {
     EditContact,  // 修改联系人
 };
 
-// 分栏从左到右：拨号键盘、通话记录、通讯录
-static constexpr PhoneTab kTabOrder[3] = {PhoneTab::Dialpad, PhoneTab::CallLog, PhoneTab::Contacts};
+// 分栏从左到右：通话记录、通讯录、拨号键盘（同官方）
+static constexpr PhoneTab kTabOrder[3] = {PhoneTab::CallLog, PhoneTab::Contacts, PhoneTab::Dialpad};
 
 struct PhoneShellUi {
     lv_obj_t* screen = nullptr;     // 页面根控件
@@ -147,9 +148,9 @@ static void PlaceContent() {
     } else {
         lv_obj_add_flag(s_ui.tabs, LV_OBJ_FLAG_HIDDEN);
     }
-    const lv_coord_t top = kValetPageHeadH + (tabs ? kTabsH : 0);
+    const lv_coord_t top = kValetPageHeadH;
     lv_obj_set_pos(s_ui.content, 0, s_ui.content_top + top);
-    lv_obj_set_height(s_ui.content, s_ui.content_h - top - kValetPageFootH);
+    lv_obj_set_height(s_ui.content, s_ui.content_h - top - kValetPageFootH - (tabs ? kPhoneTabsSpace : 0));
     lv_obj_update_layout(s_ui.content);
 }
 
@@ -298,7 +299,7 @@ static void CreateTabBar(lv_obj_t* scr) {
     }
     const lv_coord_t width = LV_HOR_RES - 2 * kPad;
     s_ui.tabs = ValetSlantCreate(scr, width, kTabsH, labels, 3, 1u, false, OnTabClicked, nullptr, users);
-    lv_obj_set_pos(s_ui.tabs, kPad, s_ui.content_top + kValetPageHeadH);
+    lv_obj_set_pos(s_ui.tabs, kPad, s_ui.content_top + s_ui.content_h - kValetPageFootH - kTabsH);
     // 每一栏：图标 + 名字，一起居中
     constexpr lv_coord_t kIcon = 26, kGap = 9;
     for (int i = 0; i < 3; ++i) {

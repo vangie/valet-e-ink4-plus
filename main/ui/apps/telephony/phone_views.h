@@ -10,8 +10,10 @@ LV_FONT_DECLARE(font_awesome_30_1);
 
 struct PhoneContact;
 
-// 页头下面那排斜切分栏的高度；通话中分栏藏起，拨号页的内容区就高出这么多
+// 页脚上面那排斜切分栏（放在下面，大拇指好点）的高度，和它上面留的空；
+// 通话中分栏藏起，拨号页的内容区就往下多出 kPhoneTabsSpace
 inline constexpr lv_coord_t kPhoneTabsH = 89;
+inline constexpr lv_coord_t kPhoneTabsSpace = kPhoneTabsH + 20;
 
 struct PhoneViewArea {
     lv_obj_t* root = nullptr;  // 内容区，切页时清空
