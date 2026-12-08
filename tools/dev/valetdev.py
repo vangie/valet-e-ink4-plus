@@ -19,6 +19,8 @@ socket. The port is never reopened on its own — after the device drops off USB
     valetdev.py preview standby    # draw the standby page on a throwaway screen (`home` leaves it)
     valetdev.py log -n 80          # recent device log (credentials masked)
     valetdev.py sdlog out.txt      # the log the device keeps on its SD card (covers times nothing was listening)
+    valetdev.py at 'AT+CPIN?'      # one AT command to the 4G modem; long digit runs come back masked
+    valetdev.py phone status|hangup|dial NUMBER   # the phone app's call state; dial places a real call
     valetdev.py flash              # write build-devtest app to ota_0, reattach
     valetdev.py stop
 
@@ -160,7 +162,7 @@ class Link:
                                 "note": "no answer: is this firmware built with the dev link?"}
                     self.cond.wait(min(left, 0.5))
                 reply = self.replies.pop(rid)
-                if request["cmd"] in ("shot", "sdlog") and reply.get("ok"):
+                if request["cmd"] in ("shot", "sdlog", "at") and reply.get("ok"):
                     count = reply["chunks"]
                     deadline = time.time() + 20
                     while len(self.chunks.get(rid, {})) < count:
@@ -195,7 +197,8 @@ def serve(args):
             request = json.loads(conn.makefile("r").readline())
             op = request.get("op")
             if op == "dev":
-                reply = link.command(request["request"])
+                inner = request["request"]
+                reply = link.command(inner, timeout=max(5.0, inner.get("ms", 0) / 1000 + 5) if inner.get("cmd") == "at" else 5.0)
             elif op == "release":
                 reply = {"ok": True, "note": link.release()}
             elif op == "attach":
@@ -308,6 +311,10 @@ def main():
     p = sub.add_parser("key"); p.add_argument("name"); p.add_argument("--ms", type=int, default=100)
     p = sub.add_parser("log"); p.add_argument("-n", type=int, default=60); p.add_argument("--grep")
     p = sub.add_parser("sdlog"); p.add_argument("path")
+    p = sub.add_parser("at", help="send one AT command to the 4G modem (not ATD; use `phone dial`)")
+    p.add_argument("line"); p.add_argument("--ms", type=int, default=3000)
+    p = sub.add_parser("phone", help="phone app call state: status | hangup | dial NUMBER (places a real call)")
+    p.add_argument("op", choices=["status", "hangup", "dial"]); p.add_argument("number", nargs="?", default="")
     p = sub.add_parser("assistant-url"); p.add_argument("url")
     p = sub.add_parser("assistant-name", help="rename an assistant (by its current name); keeps address and credentials")
     p.add_argument("old"); p.add_argument("new")
@@ -443,6 +450,20 @@ def main():
         dev({"cmd": "assistant_url", "url": args.url})
     elif args.command == "assistant-name":
         dev({"cmd": "assistant_name", "from": args.old, "to": args.new})
+    elif args.command == "at":
+        reply = call({"op": "dev", "request": {"cmd": "at", "at": args.line, "ms": args.ms}}, timeout=args.ms / 1000 + 45)
+        if not reply.get("ok"):
+            sys.exit(f"at failed: {reply.get('code')} {reply.get('note', '')}".rstrip())
+        data = zlib.decompress(base64.b64decode(reply["data"])) if reply.get("data") else b""
+        print(f"code={reply.get('code')}")
+        print(data.decode(errors="replace").replace("|", "\n"))
+    elif args.command == "phone":
+        names = ["idle", "preparing", "dialing", "alerting", "active", "ending", "switching_to_4g", "waiting_for_volte"]
+        reply = dev({"cmd": "phone", "op": args.op, "number": args.number})
+        phase = reply.get("phase", -1)
+        reply["phase_name"] = names[phase] if 0 <= phase < len(names) else "?"
+        reply.pop("id", None)
+        print(json.dumps(reply, ensure_ascii=False))
     elif args.command == "sdlog":
         reply = dev({"cmd": "sdlog"})
         data = zlib.decompress(base64.b64decode(reply["data"]))

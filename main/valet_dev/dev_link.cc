@@ -37,6 +37,9 @@
 #include "business/muse/muse_ble.h"
 #include "business/muse/muse_protocol.h"
 #include "business/muse/muse_store.h"
+#include "infra/diagnostics/at_log_sanitize.h"
+#include "business/telephony/phone_call.h"
+#include "boards/common/board/nt26_board.h"
 
 #include <cJSON.h>
 #include <algorithm>
@@ -64,6 +67,7 @@
 #include <zlib.h>
 
 #include <cstdarg>
+#include <strings.h>
 #include <cstdio>
 #include <cstring>
 
@@ -437,6 +441,47 @@ void Mem(uint32_t id) {
     heap_caps_free(out);
 }
 
+// ---- 4G modem and phone (test builds only) ----------------------------------
+
+Nt26Board* DevCellular() {
+    auto& board = Board::GetInstance();
+    auto* dual = dynamic_cast<DualNetworkBoard*>(&board);
+    return dynamic_cast<Nt26Board*>(dual ? &dual->GetCurrentBoard() : &board);
+}
+
+// 给 4G 模组发一条 AT，回包脱敏（长数字打码）后整段传回。拨号不走这里，用 phone dial。
+void AtCmd(uint32_t id, const std::string& at, int ms) {
+    auto* nt26 = DevCellular();
+    if (!nt26) {
+        Reply(id, false, ",\"code\":\"NO_CELLULAR\"");
+        return;
+    }
+    std::string resp;
+    const esp_err_t err = nt26->SendAtCommandCollectUntil(at, resp, ms, "OK");
+    const std::string clean = AtLogSanitize(resp, 32768);
+    char extra[32];
+    snprintf(extra, sizeof(extra), ",\"code\":%d", int(err));
+    SendBlob(id, reinterpret_cast<const uint8_t*>(clean.data()), clean.size(), extra);
+}
+
+void PhoneCmd(uint32_t id, const std::string& op, const std::string& number) {
+    if (op == "dial") {
+        if (!PhoneCallDial(number.c_str())) {
+            Reply(id, false, ",\"code\":\"DIAL_REJECTED\"");
+            return;
+        }
+    } else if (op == "hangup") {
+        PhoneCallHangup();
+    } else if (op != "status") {
+        Reply(id, false, ",\"code\":\"BAD_OP\"");
+        return;
+    }
+    const auto snap = PhoneCallGetSnapshot();
+    const int64_t active_s = snap.active_since_us > 0 ? (esp_timer_get_time() - snap.active_since_us) / 1000000 : -1;
+    Reply(id, true, ",\"phase\":%d,\"last_end\":%d,\"sequence\":%lu,\"active_s\":%lld", int(snap.phase),
+          int(snap.last_end), static_cast<unsigned long>(snap.sequence), static_cast<long long>(active_s));
+}
+
 bool Int(const cJSON* root, const char* name, int* out, int fallback, bool required = false) {
     const auto* item = cJSON_GetObjectItemCaseSensitive(root, name);
     if (!cJSON_IsNumber(item)) { *out = fallback; return !required; }
@@ -487,6 +532,25 @@ void ValetDevLinkHandle(const char* json) {
                 MuseCmd(id, o, t);
             }, TaskDomain::Network)) error = "BUSY";
         else replied = true;
+    }
+    else if (!strcmp(cmd, "at")) {
+        const auto* line = cJSON_GetObjectItemCaseSensitive(root, "at");
+        Int(root, "ms", &ms, 3000);
+        const char* text = cJSON_IsString(line) ? line->valuestring : "";
+        const size_t len = strlen(text);
+        if (len < 2 || len > 160 || strncasecmp(text, "AT", 2) != 0 || strpbrk(text, "\r\n")) error = "BAD_AT";
+        else if (strncasecmp(text, "ATD", 3) == 0) error = "USE_PHONE_DIAL";
+        else if (ms < 100 || ms > 30000) error = "BAD_DURATION";
+        else if (!TaskExecutor::Schedule([id, at = std::string(text), ms] { AtCmd(id, at, ms); },
+                                         TaskDomain::Network)) error = "BUSY";
+        else replied = true;
+    }
+    else if (!strcmp(cmd, "phone")) {
+        const auto* op = cJSON_GetObjectItemCaseSensitive(root, "op");
+        const auto* number = cJSON_GetObjectItemCaseSensitive(root, "number");
+        PhoneCmd(id, cJSON_IsString(op) ? op->valuestring : "status",
+                 cJSON_IsString(number) ? number->valuestring : "");
+        replied = true;
     }
     else if (!strcmp(cmd, "shot")) { Screenshot(id); replied = true; }
     else if (!strcmp(cmd, "sdlog")) { SdLog(id); replied = true; }
