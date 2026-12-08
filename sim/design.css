@@ -145,8 +145,8 @@ body { font-family: "PingFang SC", "Avenir Next", "Helvetica Neue", sans-serif; 
 .v-apps .tile text { font-size: 12.6px; }
 .v-apps .tile text.long { font-size: 10.8px; }
 .v-apps .v-foot { margin: auto 12px 0; }
-.v-cells { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px; }
-.v-cell { height: 70px; border: 0; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 10.8px; }
+.v-cells { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; padding: 0 12px; }   /* 五行放得下（固件 150 px 高、行距 17） */
+.v-cell { height: 54px; border: 0; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 10.8px; }
 .v-cell img, .v-cell .ic { width: 28px; height: 28px; }
 .v-cell .ic { stroke-width: 1.7; }
 .v-cell.border { background: none; border: 1.2px solid var(--ink); }

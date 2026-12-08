@@ -257,7 +257,7 @@ lv_coord_t Home_slash_apps_h = 0;
 
 int Home_PageCount() {
     // Page 0 is the Valet home. The pixel theme draws six apps a page; every
-    // other style uses the Valet grid of eight.
+    // other style uses the Valet grid of ten.
     if (Home_card_style != HomeScreen::kCardStylePixel) {
         return 1 + (static_cast<int>(kValetApps.size()) + kHomeValetAppsPerPage - 1) / kHomeValetAppsPerPage;
     }
@@ -439,8 +439,13 @@ bool HomePageRepeatStep(int page_delta) {
     if (pages <= 1 || page_delta == 0) {
         return false;
     }
-    // 长按调度传入阅读器的十页步长，首页只取方向逐页循环。
-    const int next = (Home_page + (page_delta > 0 ? 1 : pages - 1)) % pages;
+    // 长按调度传入阅读器的十页步长，首页只取方向逐页走。Valet 首页到头就停（灰键上的字到头也没了），像素主题循环。
+    int next = Home_page + (page_delta > 0 ? 1 : -1);
+    if (Home_card_style != HomeScreen::kCardStylePixel) {
+        if (next < 0 || next >= pages) return true;
+    } else {
+        next = (next + pages) % pages;
+    }
     Home_page = next;
     g_valet_home_page = next;
     ScreenNavigateTo(HomeScreen::Create);
@@ -691,6 +696,8 @@ lv_obj_t* HomeScreen::Create() {
     if (Home_page == 0) {
         Home_apps = nullptr;
         Home_page_lbl = nullptr;
+        // 首页已有大字时间，状态栏中间不写字（和模拟器一样）
+        if (status.status_label != nullptr) lv_obj_set_style_text_opa(status.status_label, LV_OPA_TRANSP, 0);
         HomeValet_Build(scr, status.height);
         lv_obj_add_event_cb(scr, Home_OnHomeDeleted, LV_EVENT_DELETE, nullptr);
         ScreenSetIsHome(true);
@@ -706,7 +713,7 @@ lv_obj_t* HomeScreen::Create() {
     if (Home_page >= pages || Home_page < 0) {
         Home_page = 0;
     }
-    g_valet_home_page = Home_page;   // 从这一屏出去的页，页脚写「‹ 今天」还是「‹ 全部应用」
+    g_valet_home_page = Home_page;   // 从这一屏出去的页，页脚写「‹ 首页」还是「‹ 全部应用」
     ESP_LOGI(TAG, "layout apps=%d pages=%d per_page=%d style=%d slash=%d", kTotalApps, pages, kAppsPerPage, card_style,
              Home_slash_layout ? 1 : 0);
 

@@ -17,12 +17,19 @@ from compress_lvgl_font import decode_pixels, encode_pixels  # noqa: E402  上�
 FONTS = Path(__file__).resolve().parent / "ttf-fonts/MiSans"
 # 40 px 半粗标题用到的字：首页两块、提问页和通话页的大标题。界面字库的中文最大只有 30 px。
 # （以前的「日星期二三四五六」没有地方再用这套字，删了省 app 分区。）
-TITLE_CHARS = ("提问通话接着读阅" "想什么？这一页"
+TITLE_CHARS = ("提问通话接着读阅" "想什么？这一页" "打电"
                "还没连上你的助手"   # 提问页：选了「自建」但没连助理
                "全部应用我书架"     # 全部应用页、书架页的标题（My bookshelf / All apps）
                "设置手网络显示与库声音蓝牙备代理定添加来源"  # 设置各页的标题（统一页头 40 px）
                "每日清单壁纸传输商店"  # 每日清单、壁纸、传输、应用商店的页头
-               "AskCalRedWhtsonyurmi?bgp' NcMfwkd")
+               "AskCalRedWhtsonyurmi?bgp' NcMfwkdIP")  # AI 通话 / AI Call、Phone
+
+LUNAR_CHARS = "正一二三四五六七八九十冬腊寒月初廿卅闰"
+# 英文日期只用到星期名、月份名里的字母
+DATE_EN = ("Sunday Monday Tuesday Wednesday Thursday Friday Saturday, January February March April May June "
+           "July August September October November December")
+DATE_CHARS = ("0123456789" + DATE_EN + "月日周年·" + LUNAR_CHARS +
+              "甲乙丙丁戊己庚辛壬癸" "子丑寅卯辰巳午未申酉戌亥")
 
 
 def font_source(name, weight, size, chars, bpp=2):
@@ -73,24 +80,24 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
-    clock, clock_bytes, cap = font_source("kValetClockFont", "ExtraLight", 132, "0123456789")
+    # 首页居中大字时间（2026-12-08 新排法）：半粗，数字高约 108 px，冒号单独一个标签往上提。
+    clock, clock_bytes, cap = font_source("kValetClockFont", "Demibold", 140, "0123456789:")
     title, title_bytes, _ = font_source("kValetTitleFont", "Demibold", 40, TITLE_CHARS)
-    # 日期块：公历一行细体数字；农历一行半粗，用字只有月名、日名和「闰」。
-    date, date_bytes, _ = font_source("kValetDateFont", "Light", 32, "0123456789.-")
+    # 首页时间上面一行日期：「12月8日 周二 · 丙午年十月十九」，英文「Tuesday, 8 December」。
+    date, date_bytes, _ = font_source("kValetDateFont", "Regular", 34, DATE_CHARS)
     # 待机页的日期：屏在待机期间不重画，放不了时钟，日期就是这一屏的主角。
     big, big_bytes, _ = font_source("kValetBigDateFont", "Light", 212, "0123456789", bpp=1)
-    lunar, lunar_bytes, _ = font_source("kValetLunarFont", "Demibold", 40, "正一二三四五六七八九十冬腊寒月初廿卅闰")
     # 待机页最大的那行字（AI 终端优先）：「按住，直接问」，50 px 半粗
     hero, hero_bytes, _ = font_source("kValetHeroFont", "Demibold", 50, "按住，直接问")
-    clock_bytes += date_bytes + lunar_bytes + big_bytes + hero_bytes
+    clock_bytes += date_bytes + big_bytes + hero_bytes
     banner = "// 由 tools/generate_valet_home_font.py 生成；源字体 tools/ttf-fonts/MiSans\n"
-    names = ["kValetClockFont", "kValetTitleFont", "kValetDateFont", "kValetLunarFont", "kValetBigDateFont", "kValetHeroFont"]
+    names = ["kValetClockFont", "kValetTitleFont", "kValetDateFont", "kValetBigDateFont", "kValetHeroFont"]
     output = Path(args.output)
     output.with_suffix(".h").write_text(
         banner + "#pragma once\n#include <lvgl.h>\n"
-        "// 时钟数字（132 px 细体）、大标题（40 px 半粗）、日期数字（32 px）、农历（40 px 半粗）、待机页日期（212 px，1 bpp）、待机页大字（50 px 半粗）。\n"
+        "// 时钟（140 px 半粗，含冒号）、大标题（40 px 半粗）、日期行（34 px）、待机页日期（212 px，1 bpp）、待机页大字（50 px 半粗）。\n"
         + "".join("extern const lv_font_t %s;\n" % n for n in names), encoding="utf-8", newline="")
     output.with_suffix(".cc").write_text(
-        banner + '#include "home_valet_font.h"\n' + clock + "\n" + title + "\n" + date + "\n" + lunar + "\n" + big + "\n" + hero + "\n",
+        banner + '#include "home_valet_font.h"\n' + clock + "\n" + title + "\n" + date + "\n" + big + "\n" + hero + "\n",
         encoding="utf-8", newline="")
     print("Valet home fonts:", clock_bytes + title_bytes, "bytes; digit height", cap, "px")

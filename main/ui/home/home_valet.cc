@@ -30,6 +30,7 @@
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/screen_text.h"
 #include "ui/home/valet_page.h"
+#include "ui/application_ui.h"
 
 #include <algorithm>
 #include <atomic>
@@ -44,8 +45,10 @@
 #include <freertos/task.h>
 
 // The first home page. Positions are panel pixels measured from the design in
-// sim/ (新设计 → 首页, 320 px wide there, 684 here), relative to the area under
-// the status bar.
+// sim/ (新设计 → 首页, 246 px wide there, 684 here), relative to the area under
+// the status bar. The top follows a phone lock screen (2026-12-08): one centred
+// line of date, weekday and lunar date, a large time, one line of weather, and a
+// small black tab at the right edge facing the AI key.
 namespace {
 constexpr char kLog[] = "HomeValet";
 constexpr int kSide = 33;                 // left and right margin
@@ -53,19 +56,24 @@ constexpr int kWidth = 680 - 2 * kSide;   // 614：界面宽 680（面板 684 �
 constexpr int kHeroH = 284;
 constexpr int kWhoY = kHeroH, kWhoH = 60;
 constexpr int kPairY = kWhoY + kWhoH + 6, kPairH = 372;
-constexpr int kBookY = kPairY + kPairH + 26, kBookH = 190;
+constexpr int kBookY = kPairY + kPairH + 34, kBookH = 190;
 constexpr int kTodoY = kBookY + kBookH + 22, kTodoH = 84;
-constexpr int kFootH = 76;
+constexpr int kFootH = 76;                // footer of the app pages
+constexpr int kHomeFootH = 89;            // footer of the home page (room for the slanted 打电话)
+// The two labels of a footer sit right above the two gray keys under the screen.
+constexpr int kKeyLeftX = 436, kKeyRightX = 611;
 
 struct Ui {
     lv_obj_t* root = nullptr;
     lv_obj_t* hour = nullptr;
+    lv_obj_t* colon = nullptr;
     lv_obj_t* minute = nullptr;
-    lv_obj_t* slash = nullptr;
     lv_obj_t* date = nullptr;
-    lv_obj_t* lunar = nullptr;
-    lv_obj_t* weather = nullptr;
-    lv_obj_t* date_column = nullptr;
+    lv_obj_t* wx_row = nullptr;           // weather: icon, text, temperature
+    lv_obj_t* wx_icon = nullptr;
+    lv_obj_t* wx_text = nullptr;
+    lv_obj_t* wx_temp = nullptr;
+    char wx_code[8] = {};
     lv_obj_t* book_title = nullptr;
     lv_obj_t* book_sub = nullptr;
     lv_obj_t* book_track = nullptr;
@@ -82,7 +90,7 @@ struct Ui {
     lv_timer_t* timer = nullptr;
     int book_progress = -1;               // 0..1000, -1 unknown
     char last_minute[8] = {};
-    char last_date[32] = {};
+    int last_day = -1;
 };
 Ui s;
 std::atomic<bool> s_progress_loading{false};
@@ -99,7 +107,15 @@ void Call(lv_event_t*) { valet::SelectStandaloneContext(); AssistantScreen::Requ
 void Read(lv_event_t*) { ScreenNavigateTo(BookScreen::CreateLatest); }
 void Tasks(lv_event_t*) { ScreenNavigateTo(ChecklistScreen::Create); }
 void OpenAssistantSettings(lv_event_t*) { ScreenNavigateTo(SettingsScreen::CreateAssistant); }
-void Apps(lv_event_t*) { Home_page = 1; g_valet_home_page = 1; ScreenNavigateTo(HomeScreen::Create); }
+void Phone(lv_event_t*) { UiOpenApp(UiAppId::Phone); }
+// Plain phone calls: only the mainland 4G model has cellular voice.
+bool HasPhone() { return UiGetAppInfo(UiAppId::Phone).name != nullptr; }
+void GoPage(lv_event_t* e) {
+    const int page = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    Home_page = page;
+    g_valet_home_page = page;
+    ScreenNavigateTo(HomeScreen::Create);
+}
 
 lv_obj_t* Box(lv_obj_t* parent, int x, int y, int w, int h, lv_event_cb_t click = nullptr) {
     auto* box = lv_obj_create(parent);
@@ -173,106 +189,170 @@ lv_obj_t* Chevron(lv_obj_t* parent, int size, bool white = false, bool left = fa
     return icon;
 }
 
-// ── Clock and date
-void DrawClockSlash(lv_event_t* e) {
-    lv_area_t a;
-    lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
-    Line(lv_event_get_layer(e), a.x1, a.y2 - 2, a.x2, a.y1 + 2, 2);
+// ── Clock, date and weather
+// True when every character of `text` is in `font` (the generated fonts hold only what dates are made of).
+bool Covered(const lv_font_t* font, const char* text) {
+    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(text); *p;) {
+        uint32_t cp = *p;
+        int extra = cp >= 0xF0 ? 3 : cp >= 0xE0 ? 2 : cp >= 0xC0 ? 1 : 0;
+        cp &= extra == 3 ? 0x07 : extra == 2 ? 0x0F : extra == 1 ? 0x1F : 0x7F;
+        for (++p; extra > 0 && *p; --extra, ++p) cp = (cp << 6) | (*p & 0x3F);
+        lv_font_glyph_dsc_t glyph{};
+        if (!lv_font_get_glyph_dsc(font, &glyph, cp, 0) || glyph.is_placeholder) return false;
+    }
+    return true;
+}
+// 干支纪年 of the lunar year: before the lunar new year (冬月 or 腊月 in January or February) it is last year's.
+void GanzhiYear(char* out, size_t size, int year, int month0, const char* lunar) {
+    static const char* const kStem[] = {"甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"};
+    static const char* const kBranch[] = {"子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"};
+    auto starts = [&](const char* prefix) { return std::strncmp(lunar, prefix, std::strlen(prefix)) == 0; };
+    if (month0 <= 1 && (starts("冬") || starts("腊") || starts("十一") || starts("十二"))) --year;
+    const int n = ((year - 4) % 60 + 60) % 60;
+    std::snprintf(out, size, "%s%s年", kStem[n % 10], kBranch[n % 12]);
+}
+// 「12月8日 周二 · 丙午年十月十九」; without a lunar date only the first half. English: "Tuesday, 8 December".
+void RefreshDate() {
+    if (!s.date) return;
+    const time_t now = std::time(nullptr);
+    tm local{};
+    char line[96] = {};
+    if (localtime_r(&now, &local) != nullptr && local.tm_year >= 120) {
+        if (std::strcmp(LangCurrent(), "zh-CN") == 0) {
+            static const char* const kDay[] = {"日", "一", "二", "三", "四", "五", "六"};
+            WeatherUiView view;
+            const char* lunar = WeatherView_Copy(&view) && view.valid ? view.lunar : "";
+            int n = std::snprintf(line, sizeof(line), "%d月%d日 周%s", local.tm_mon + 1, local.tm_mday, kDay[local.tm_wday]);
+            if (lunar[0] && n > 0 && n < static_cast<int>(sizeof(line))) {
+                char year[16];
+                GanzhiYear(year, sizeof(year), local.tm_year + 1900, local.tm_mon, lunar);
+                std::snprintf(line + n, sizeof(line) - n, " · %s%s", year, lunar);
+            }
+        } else {
+            static const char* const kDay[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+            static const char* const kMonth[] = {"January", "February", "March", "April", "May", "June", "July",
+                                                 "August", "September", "October", "November", "December"};
+            std::snprintf(line, sizeof(line), "%s, %d %s", kDay[local.tm_wday], local.tm_mday, kMonth[local.tm_mon]);
+        }
+    }
+    if (std::strcmp(lv_label_get_text(s.date), line) == 0) return;
+    lv_obj_set_style_text_font(s.date, Covered(&kValetDateFont, line) ? &kValetDateFont : Strong(), 0);
+    lv_label_set_text(s.date, line);
+}
+// Hours, colon, minutes, centred as one line. The colon sits on the middle of the digits, not on the baseline.
+constexpr int kClockY = 81, kColonLift = 16;
+void PlaceClock() {
+    lv_obj_update_layout(s.hour);
+    const int wh = lv_obj_get_width(s.hour), wc = lv_obj_get_width(s.colon), wm = lv_obj_get_width(s.minute);
+    const int x = (LV_HOR_RES - (wh + wc + wm)) / 2;
+    lv_obj_set_pos(s.hour, x, kClockY);
+    lv_obj_set_pos(s.colon, x + wh, kClockY - kColonLift);
+    lv_obj_set_pos(s.minute, x + wh + wc, kClockY);
 }
 void RefreshClock(bool force) {
     const time_t now = std::time(nullptr);
     tm local{};
     const bool valid = localtime_r(&now, &local) != nullptr && local.tm_year >= 120;
-    char hour[4] = "00", minute[4] = "00", date[32] = "", key[8];
+    char hour[4] = "--", minute[4] = "--", key[8];
     if (valid) {
         std::snprintf(hour, sizeof(hour), "%02d", local.tm_hour);
         std::snprintf(minute, sizeof(minute), "%02d", local.tm_min);
-        std::snprintf(date, sizeof(date), "%04d.%02d.%02d", local.tm_year + 1900, local.tm_mon + 1, local.tm_mday);
-    } else {
-        std::snprintf(date, sizeof(date), "%s", LangString_HOME_DATE_SLASH_PLACEHOLDER);
     }
     std::snprintf(key, sizeof(key), "%s%s", hour, minute);
     if (force || std::strcmp(key, s.last_minute) != 0) {
-        lv_label_set_text(s.hour, hour);
-        lv_label_set_text(s.minute, minute);
+        // The clock font has digits only: before the time is known the line stays empty.
+        lv_label_set_text(s.hour, valid ? hour : "");
+        lv_label_set_text(s.colon, valid ? ":" : "");
+        lv_label_set_text(s.minute, valid ? minute : "");
+        PlaceClock();
         std::snprintf(s.last_minute, sizeof(s.last_minute), "%s", key);
     }
-    if (force || std::strcmp(date, s.last_date) != 0) {
-        lv_label_set_text(s.date, date);
-        std::snprintf(s.last_date, sizeof(s.last_date), "%s", date);
+    const int day = valid ? local.tm_yday : -1;
+    if (force || day != s.last_day) {
+        s.last_day = day;
+        RefreshDate();
     }
 }
-void PlaceDateBlock();
+constexpr int kWeatherY = 229, kWeatherH = 42;   // the weather line, centred on y 250
 void RefreshWeather() {
     if (!s.root) return;
-    const time_t now = std::time(nullptr);
-    tm local{};
-    const bool valid = localtime_r(&now, &local) != nullptr && local.tm_year >= 120;
-    static const char* const kZh[] = {"星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"};
-    static const char* const kEn[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
-    const bool zh = std::strcmp(LangCurrent(), "zh-CN") == 0;
+    RefreshDate();
     WeatherUiView view;
-    const bool weather = WeatherView_Copy(&view) && view.valid;
-    char lunar[24] = {};
-    if (weather && zh) WeatherView_FormatLunarOrWeekday(lunar, sizeof(lunar), view.lunar);
-    if (std::strcmp(lv_label_get_text(s.lunar), lunar) != 0) {
-        // The generated font holds only the characters lunar dates are made of.
-        bool covered = true;
-        for (const unsigned char* p = reinterpret_cast<const unsigned char*>(lunar); *p && covered;) {
-            // Decode one UTF-8 character (lunar text is plain BMP Chinese or ASCII).
-            uint32_t cp = *p;
-            int extra = cp >= 0xF0 ? 3 : cp >= 0xE0 ? 2 : cp >= 0xC0 ? 1 : 0;
-            cp &= extra == 3 ? 0x07 : extra == 2 ? 0x0F : extra == 1 ? 0x1F : 0x7F;
-            for (++p; extra > 0 && *p; --extra, ++p) cp = (cp << 6) | (*p & 0x3F);
-            lv_font_glyph_dsc_t glyph{};
-            covered = lv_font_get_glyph_dsc(&kValetLunarFont, &glyph, cp, 0) && !glyph.is_placeholder;
-        }
-        lv_obj_set_style_text_font(s.lunar, covered ? &kValetLunarFont : Strong(), 0);
-        lv_label_set_text(s.lunar, lunar);
+    if (!WeatherView_Copy(&view) || !view.valid) {
+        lv_obj_add_flag(s.wx_row, LV_OBJ_FLAG_HIDDEN);
+        return;
     }
-    if (lunar[0]) lv_obj_remove_flag(s.lunar, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(s.lunar, LV_OBJ_FLAG_HIDDEN);
-    char line[80] = {};
-    const char* day = valid ? (zh ? kZh : kEn)[local.tm_wday] : "";
-    if (weather && view.has_temp) std::snprintf(line, sizeof(line), "%s · %s %d°", day, view.text, view.temp);
-    else if (weather) std::snprintf(line, sizeof(line), "%s · %s", day, view.text);
-    else std::snprintf(line, sizeof(line), "%s", day);
-    const int before = lv_obj_get_y(s.date_column);
-    SetText(s.weather, line);
-    PlaceDateBlock();
-    if (lv_obj_get_y(s.date_column) != before) lv_obj_invalidate(s.root);
+    if (std::strcmp(view.icon_code, s.wx_code) != 0) {
+        std::snprintf(s.wx_code, sizeof(s.wx_code), "%s", view.icon_code);
+        char path[48];
+        std::snprintf(path, sizeof(path), "A:ic_s_weather_%s.spng", view.icon_code);
+        auto* box = lv_obj_get_parent(s.wx_icon);
+        if (view.icon_code[0] && HomeIconSetFullSource(s.wx_icon, path)) {
+            // Official icons are 70 px; scaled to the line, centred in their box.
+            const int natural = std::max(1, static_cast<int>(lv_image_get_src_width(s.wx_icon)));
+            lv_obj_set_size(s.wx_icon, natural, natural);
+            lv_image_set_pivot(s.wx_icon, natural / 2, natural / 2);
+            lv_image_set_scale(s.wx_icon, kWeatherH * LV_SCALE_NONE / natural);
+            lv_obj_set_pos(s.wx_icon, (kWeatherH - natural) / 2, (kWeatherH - natural) / 2);
+            lv_obj_remove_flag(box, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    SetText(s.wx_text, view.text);
+    char temp[16] = {};
+    if (view.has_temp) std::snprintf(temp, sizeof(temp), "%d°", view.temp);
+    SetText(s.wx_temp, temp);
+    lv_obj_remove_flag(s.wx_row, LV_OBJ_FLAG_HIDDEN);
+}
+// The AI tab: black, cut on the left like the slanted blocks, a voice print in white.
+constexpr int kHintW = 112, kHintH = 61, kHintY = 170, kHintCut = 25;
+void DrawHint(lv_event_t* e) {
+    lv_area_t a;
+    lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
+    auto* layer = lv_event_get_layer(e);
+    auto P = [](int x, int y) { return lv_point_precise_t{static_cast<lv_value_precise_t>(x), static_cast<lv_value_precise_t>(y)}; };
+    const lv_point_precise_t p[4] = {P(a.x1 + kHintCut, a.y1), P(a.x2 + 1, a.y1), P(a.x2 + 1, a.y2 + 1), P(a.x1, a.y2 + 1)};
+    Quad(layer, p, true);
+    // Ten bars, the same heights as the standby page and the simulator's SB_WAVE.
+    static const int kHeight[] = {22, 42, 30, 68, 100, 56, 84, 38, 50, 24};
+    const int x0 = a.x1 + 42, cy = a.y1 + kHintH / 2, half = 14;
+    for (int i = 0; i < 10; ++i) {
+        const int h = std::max(2, half * kHeight[i] / 100);
+        Line(layer, x0 + 2 + i * 47 / 10, cy - h, x0 + 2 + i * 47 / 10, cy + h, 3, true, true);
+    }
 }
 void BuildHero(lv_obj_t* root) {
-    // Hours over minutes, minutes shifted right, a thin rising stroke between them.
-    s.hour = Label(root, "00", &kValetClockFont);
-    lv_obj_set_pos(s.hour, kSide + 14, 20);
-    s.minute = Label(root, "00", &kValetClockFont);
-    lv_obj_set_pos(s.minute, kSide + 14, 156);
-    s.slash = Box(root, kSide + 16, 124, 154, 34);
-    lv_obj_add_event_cb(s.slash, DrawClockSlash, LV_EVENT_DRAW_MAIN, nullptr);
+    s.date = Label(root, "", &kValetDateFont);
+    lv_obj_align(s.date, LV_ALIGN_TOP_MID, 0, 20);
+    s.hour = Label(root, "", &kValetClockFont);
+    s.colon = Label(root, "", &kValetClockFont);
+    s.minute = Label(root, "", &kValetClockFont);
+    for (auto* label : {s.hour, s.colon, s.minute}) lv_obj_set_style_text_letter_space(label, -3, 0);
 
-    // Date block: right-aligned, sitting on the bottom of the hero. Sizes are
-    // the design's (23 / 37 / 28 px glyph height); the UI font pack only has
-    // Chinese at 25 and 30, so the date and the lunar date use generated fonts.
-    auto* column = Box(root, 0, 0, 360, LV_SIZE_CONTENT);
-    lv_obj_align(column, LV_ALIGN_TOP_RIGHT, -kSide, 0);
-    lv_obj_set_flex_flow(column, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(column, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-    lv_obj_set_style_pad_row(column, 8, 0);
-    s.date = Label(column, "", &kValetDateFont);
-    lv_obj_set_style_text_letter_space(s.date, 1, 0);
-    s.lunar = Label(column, "", &kValetLunarFont);
-    s.weather = Label(column, "", Body());
-    lv_obj_update_layout(column);
-    s.date_column = column;
-}
-// The lunar line comes and goes with the weather data; keep the block's last line on the same baseline.
-void PlaceDateBlock() {
-    lv_obj_update_layout(s.date_column);
-    lv_obj_set_y(s.date_column, kHeroH - 22 - lv_obj_get_height(s.date_column));
+    s.wx_row = Box(root, 0, 0, LV_SIZE_CONTENT, kWeatherH);
+    lv_obj_set_flex_flow(s.wx_row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(s.wx_row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(s.wx_row, 8, 0);
+    lv_obj_align(s.wx_row, LV_ALIGN_TOP_MID, 0, kWeatherY);
+    auto* icon_box = Box(s.wx_row, 0, 0, kWeatherH, kWeatherH);
+    lv_obj_add_flag(icon_box, LV_OBJ_FLAG_HIDDEN);
+    s.wx_icon = lv_image_create(icon_box);
+    lv_obj_clear_flag(s.wx_icon, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_image_recolor(s.wx_icon, lv_color_black(), 0);
+    lv_obj_set_style_image_recolor_opa(s.wx_icon, LV_OPA_COVER, 0);
+    // The design greys the icon and text; the UI here is drawn in black and white, where grey comes out white.
+    s.wx_text = Label(s.wx_row, "", Strong());
+    s.wx_temp = Label(s.wx_row, "", Strong());
+    lv_obj_add_flag(s.wx_row, LV_OBJ_FLAG_HIDDEN);
+
+    auto* hint = Box(root, LV_HOR_RES - kHintW, kHintY, kHintW, kHintH);
+    lv_obj_add_event_cb(hint, DrawHint, LV_EVENT_DRAW_MAIN, nullptr);
 }
 
-// ── The two blocks: Ask and Call, or Ask and Read when there is no assistant of your own
-enum Choice : intptr_t { kChoiceCall, kChoiceAsk, kChoiceRead };
+// ── The two blocks: Ask on the left; on the right the assistant's AI Call, else a plain
+// phone call when the device has one, else the book you are reading.
+enum Choice : intptr_t { kChoiceCall, kChoiceAsk, kChoiceRead, kChoicePhone };
 std::string BookTitle(const std::string& path);
 void RefreshBook();
 void DrawChoice(lv_event_t* e) {
@@ -316,6 +396,7 @@ void DrawChoice(lv_event_t* e) {
     const lv_point_precise_t p[4] = {{px(134), top}, {px(222), top}, {px(222), bottom}, {px(103), bottom}};
     for (int i = 0; i < 4; ++i) Line(layer, p[i].x, p[i].y, p[(i + 1) % 4].x, p[(i + 1) % 4].y, 3);
     const int ix = a.x2 - 60, iy = a.y1 + 62;
+    if (kind == kChoicePhone) return;   // the phone icon is an image on top
     if (kind == kChoiceCall) {
         // Sound wave: five bars.
         static const int kHalf[5] = {7, 18, 30, 18, 7};
@@ -334,24 +415,42 @@ void DrawChoice(lv_event_t* e) {
 }
 void BuildPair(lv_obj_t* root) {
     auto* pair = Box(root, kSide, kPairY, kWidth, kPairH);
-    // The page is always two slanted blocks. Without an assistant of your own
-    // there is no Call, so the second block is the other thing the device is
-    // for: the book you are reading.
+    // The page is always two slanted blocks. Without an assistant that can call,
+    // the second block is a plain phone call, or on devices without one the
+    // other thing the device is for: the book you are reading.
     const bool call = ChatCloudHasCallEntry();
-    const std::string path = call ? std::string() : BookHomeSnapshotLoadLatestAbsPath();
+    const bool phone = !call && HasPhone();
+    const std::string path = call || phone ? std::string() : BookHomeSnapshotLoadLatestAbsPath();
     for (int i = 0; i < 2; ++i) {
         const bool ask = i == 0;
-        const Choice kind = ask ? kChoiceAsk : call ? kChoiceCall : kChoiceRead;
+        const Choice kind = ask ? kChoiceAsk : call ? kChoiceCall : phone ? kChoicePhone : kChoiceRead;
         // Each half owns its side of the cut; the art is drawn over the whole pair.
         auto* art = Box(pair, 0, 0, kWidth, kPairH);
         lv_obj_add_event_cb(art, DrawChoice, LV_EVENT_DRAW_MAIN, reinterpret_cast<void*>(static_cast<intptr_t>(kind)));
-        auto* hit = Box(pair, ask ? 0 : kWidth / 2 + 8, 0, kWidth / 2 - 8, kPairH, ask ? Ask : call ? Call : Read);
-        const char* name = ask ? Text("提问", "Ask") : call ? Text("通话", "Call") :
+        auto* hit = Box(pair, ask ? 0 : kWidth / 2 + 8, 0, kWidth / 2 - 8, kPairH,
+                        ask ? Ask : call ? Call : phone ? Phone : Read);
+        const char* name = ask ? Text("提问", "Ask") : call ? Text("AI 通话", "AI Call") : phone ? Text("打电话", "Phone") :
             path.empty() ? Text("阅读", "Read") : Text("接着读", "Read");
         auto* title = Label(hit, name, &kValetTitleFont, ask);
         lv_obj_set_style_text_letter_space(title, 4, 0);
         auto* note = Label(hit, ask ? Text("按住，说一句", "Hold and say it") : call ? Text("接通就聊", "Just talk") :
+            phone ? Text("拨号 · 通讯录", "Dial · Contacts") :
             path.empty() ? Text("去书架挑一本", "Pick a book") : "", Small(), ask);
+        if (kind == kChoicePhone) {
+            // The phone app's own icon, where the other blocks draw theirs.
+            auto* icon = lv_image_create(hit);
+            if (HomeIconSetFullSource(icon, UiGetAppInfo(UiAppId::Phone).icon_path)) {
+                constexpr int kEdge = 66;
+                const int natural = std::max(1, static_cast<int>(lv_image_get_src_width(icon)));
+                lv_obj_set_size(icon, natural, natural);
+                lv_image_set_pivot(icon, natural / 2, natural / 2);
+                lv_image_set_scale(icon, kEdge * LV_SCALE_NONE / natural);
+                lv_obj_set_style_image_recolor(icon, lv_color_black(), 0);
+                lv_obj_set_style_image_recolor_opa(icon, LV_OPA_COVER, 0);
+                lv_obj_set_pos(icon, (kWidth / 2 - 8) - 60 - natural / 2, 62 - natural / 2);
+            }
+            lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);
+        }
         if (ask) {
             lv_obj_align(title, LV_ALIGN_BOTTOM_LEFT, 36, -70);
             lv_obj_align(note, LV_ALIGN_BOTTOM_LEFT, 36, -30);
@@ -596,36 +695,77 @@ void BuildTodoList(lv_obj_t* root) {
     RefreshTodo();
 }
 
-// ── Footer: which page, and the way to the other one
-void Today(lv_event_t*) { Home_page = 0; g_valet_home_page = 0; ScreenNavigateTo(HomeScreen::Create); }
+// ── Footer: two labels right above the two gray keys, which do the same thing.
+// Home → 全部应用 ›; first app page ‹ 首页 / 更多应用 ›; later pages ‹ 更多应用 / 更多应用 ›.
+// 「更多应用」 names a direction, not a page: there are more apps that way.
+// The home footer starts with a slanted 打电话 when the Call block belongs to the AI;
+// the app pages start with the page number.
+void DrawPhoneButton(lv_event_t* e) {
+    lv_area_t a;
+    lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
+    auto* layer = lv_event_get_layer(e);
+    constexpr int kCut = 22, kStroke = 3;
+    const int x1 = a.x1 + 1, y1 = a.y1 + 1, x2 = a.x2 - 1, y2 = a.y2 - 1;
+    Line(layer, x1, y1, x2, y1, kStroke);
+    Line(layer, x2, y1, x2 - kCut, y2, kStroke);
+    Line(layer, x2 - kCut, y2, x1, y2, kStroke);
+    Line(layer, x1, y2, x1, y1, kStroke);
+}
+lv_obj_t* KeyLabel(lv_obj_t* foot, int centre, int height, const char* text, int page, bool back) {
+    auto* box = Box(foot, 0, 0, 170, height);
+    lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(box, GoPage, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(page)));
+    HapticAttachClick(box);
+    auto* row = Box(box, 0, 0, LV_SIZE_CONTENT, height);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(row, 4, 0);
+    if (back) Chevron(row, 24, false, true);
+    Label(row, text, Small());
+    if (!back) Chevron(row, 24);
+    lv_obj_center(row);
+    lv_obj_update_layout(row);
+    lv_obj_set_x(box, centre - 85);
+    return box;
+}
 void BuildFoot(lv_obj_t* root, int height) {
-    auto* foot = Box(root, kSide, height - kFootH, kWidth, kFootH);
-    const int pages = Home_PageCount();
-    for (int i = 0; i < pages; ++i) {
-        auto* dot = Box(foot, i * 30, 0, 14, 14);
-        lv_obj_align(dot, LV_ALIGN_LEFT_MID, i * 30, 0);
-        lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_style_border_width(dot, 2, 0);
-        lv_obj_set_style_border_color(dot, lv_color_black(), 0);
-        lv_obj_set_style_bg_color(dot, i == Home_page ? lv_color_black() : lv_color_white(), 0);
-        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
+    const bool home = Home_page == 0;
+    const int foot_h = home ? kHomeFootH : kFootH;
+    // Full width: the right-hand label reaches past the margin, like the key under it.
+    auto* foot = Box(root, 0, height - foot_h, LV_HOR_RES, foot_h);
+    const int last = Home_PageCount() - 1;   // pages 1..last are app pages
+    if (home && ChatCloudHasCallEntry() && HasPhone()) {
+        auto* button = Box(foot, 0, 0, 181, 64, Phone);
+        lv_obj_align(button, LV_ALIGN_LEFT_MID, kSide, 0);
+        lv_obj_add_event_cb(button, DrawPhoneButton, LV_EVENT_DRAW_MAIN, nullptr);
+        auto* icon = lv_image_create(button);
+        if (HomeIconSetFullSource(icon, UiGetAppInfo(UiAppId::Phone).icon_path)) {
+            constexpr int kEdge = 30;
+            const int natural = std::max(1, static_cast<int>(lv_image_get_src_width(icon)));
+            lv_obj_set_size(icon, natural, natural);
+            lv_image_set_pivot(icon, natural / 2, natural / 2);
+            lv_image_set_scale(icon, kEdge * LV_SCALE_NONE / natural);
+            lv_obj_set_style_image_recolor(icon, lv_color_black(), 0);
+            lv_obj_set_style_image_recolor_opa(icon, LV_OPA_COVER, 0);
+            lv_obj_set_pos(icon, 17 + kEdge / 2 - natural / 2, 32 - natural / 2);
+        }
+        lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);
+        const lv_font_t* bold = fontpack_lv_font_emphasis(30, 4, 1);
+        auto* label = Label(button, Text("打电话", "Make a call"), bold ? bold : Strong());
+        lv_obj_align(label, LV_ALIGN_LEFT_MID, 57, -1);
     }
-    const bool first = Home_page == 0;
-    auto* link = Box(foot, 0, 0, 220, kFootH, first ? Apps : Today);
-    lv_obj_align(link, LV_ALIGN_RIGHT_MID, 0, 0);
-    if (first) {
-        lv_obj_align(Label(link, Text("全部应用", "All apps"), Small()), LV_ALIGN_RIGHT_MID, -34, 0);
-        lv_obj_align(Chevron(link, 24), LV_ALIGN_RIGHT_MID, 0, 0);
-    } else {
-        auto* label = Label(link, Text("今天", "Today"), Small());
-        lv_obj_align(label, LV_ALIGN_RIGHT_MID, 0, 0);
-        lv_obj_update_layout(label);
-        lv_obj_align(Chevron(link, 24, false, true), LV_ALIGN_RIGHT_MID, -lv_obj_get_width(label) - 10, 0);
+    if (!home && last > 1) {
+        char page[16];
+        std::snprintf(page, sizeof(page), "%d / %d", Home_page, last);
+        lv_obj_align(Label(foot, page, Small()), LV_ALIGN_LEFT_MID, kSide, 0);
     }
+    const char* more = Text("更多应用", "More apps");
+    if (!home) KeyLabel(foot, kKeyLeftX, foot_h, Home_page == 1 ? Text("首页", "Home") : more, Home_page - 1, true);
+    if (Home_page < last) KeyLabel(foot, kKeyRightX, foot_h, home ? Text("全部应用", "All apps") : more, Home_page + 1, false);
 }
 
-// ── App pages: a title, two columns of four, the same footer
-constexpr int kAppsTop = 100, kCellW = (kWidth - 22) / 2, kCellH = 195, kCellGapX = 22, kCellGapY = 22;
+// ── App pages: a title, two columns of five, the same footer
+constexpr int kAppsTop = 100, kCellW = (kWidth - 22) / 2, kCellH = 150, kCellGapX = 22, kCellGapY = 17;
 // 应用图标都是线条画：240 格（框 30–210 宽），5 px 圆头线，和设计稿的 24 格图标一致。
 // 每个图标是若干折线（-1 断开，-2 结束）加几个圆（半径负数 = 实心点）。
 constexpr int16_t kIconLines[][48] = {
@@ -715,7 +855,7 @@ void BuildAppName(lv_obj_t* cell, const AppEntry& entry, int style) {
         lv_obj_set_style_bg_opa(name, LV_OPA_COVER, 0);
         lv_obj_set_style_pad_hor(name, 8, 0);
     }
-    lv_obj_align(name, LV_ALIGN_BOTTOM_MID, 0, -28);}
+    lv_obj_align(name, LV_ALIGN_BOTTOM_MID, 0, -12);}
 // Built-in icons are 120 px, stored compressed in strips that cannot be scaled
 // while drawing: decode the whole icon once, then scale it. App store icons are
 // 128 px one-bit images with their own resampler. Returns the icon, centred on
@@ -749,10 +889,10 @@ lv_obj_t* AppIcon(lv_obj_t* parent, const AppEntry& entry, int edge, int cx, int
     return icon;
 }
 
-// Slanted tiles, from the design's 246-unit grid (x 2.78): rows of 206 px every
-// 228; the cut leans one way on even rows and the other on odd rows, and dark
-// and light alternate like a checkerboard.
-constexpr int kTileH = 206, kTilePitch = 228, kTileL = kSide, kTileR = kSide + kWidth, kTileNear = 265, kTileFar = 387, kTileGap = 20;
+// Slanted tiles, from the design's 246-unit grid (x 2.78): rows of 158 px every
+// 181 (five rows); the cut leans one way on even rows and the other on odd rows,
+// and dark and light alternate like a checkerboard.
+constexpr int kTileH = 158, kTilePitch = 181, kTileL = kSide, kTileR = kSide + kWidth, kTileNear = 265, kTileFar = 387, kTileGap = 20;
 void DrawTile(lv_event_t* e) {
     const intptr_t flags = reinterpret_cast<intptr_t>(lv_event_get_user_data(e));
     const bool right = flags & 1, dark = flags & 2, odd = flags & 4;
@@ -810,7 +950,7 @@ void BuildAppCell(lv_obj_t* root, int slot, const AppEntry& entry, int style) {
     lv_obj_add_event_cb(cell, Home_OnAppClicked, LV_EVENT_CLICKED, const_cast<AppEntry*>(&entry));
     Home_ApplyCardStyle(cell, style);
     if (style == HomeScreen::kCardStyleBorder) lv_obj_set_style_border_width(cell, 3, 0);
-    AppIcon(cell, entry, 78, kCellW / 2, 28 + 39, false);
+    AppIcon(cell, entry, 78, kCellW / 2, 12 + 39, false);
     BuildAppName(cell, entry, style);
 }
 
@@ -840,7 +980,7 @@ void HomeValet_Build(lv_obj_t* screen, lv_coord_t status_height) {
     BuildHero(s.root);
     BuildWho(s.root);
     BuildPair(s.root);
-    if (ChatCloudHasCallEntry()) {
+    if (ChatCloudHasCallEntry() || HasPhone()) {
         BuildBook(s.root);
         BuildTodo(s.root);
     } else {
@@ -862,7 +1002,7 @@ void HomeValet_BuildApps(lv_obj_t* screen, lv_coord_t status_height, int style) 
     s = Ui{};
     const int height = LV_VER_RES - status_height;
     auto* root = Box(screen, 0, status_height, LV_HOR_RES, height);
-    // 和设计稿一样：40 px 半粗，笔画上下居中在状态栏和第一行应用之间
+    // 和设计稿一样：40 px 半粗，笔画上下居中在状态栏和第一行应用之间；每一屏都叫「全部应用」，页码在左下角
     const char* title_text = Text("全部应用", "All apps");
     const lv_font_t* title_font = ScreenFontHasText(&kValetTitleFont, title_text) ? &kValetTitleFont : Strong();
     auto* title = Label(root, title_text, title_font);

@@ -151,7 +151,7 @@ const char* ValetBackName() {
         {"task", "每日清单", "To-dos"},    {"assistant", "提问", "Ask"},
     };
     if (back == nullptr || std::strcmp(back, "home") == 0) {
-        return g_valet_home_page > 0 ? (zh ? "全部应用" : "All apps") : (zh ? "今天" : "Today");
+        return g_valet_home_page > 0 ? (zh ? "全部应用" : "All apps") : (zh ? "首页" : "Home");
     }
     for (const auto& name : kNames) {
         if (std::strcmp(back, name.screen) == 0) return zh ? name.zh : name.en;
