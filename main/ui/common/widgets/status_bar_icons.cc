@@ -15,9 +15,11 @@ namespace {
 // Sizes in panel pixels. Wi-Fi, 4G and the battery are the same height (the icon bitmaps are made for it).
 constexpr int kIconH = 27;
 constexpr int kProxyGap = 5;          // between the network icon and the shield
-// Battery: outline 44 x 26 with a 3 px frame, a 2 px gap, then the level; a small cap on the right.
-constexpr int kBattW = 44, kBattH = 26, kBattFrame = 3, kBattGap = 2, kBattRadius = 9;
-constexpr int kBattCapGap = 2, kBattCapW = 3, kBattCapH = 10;
+// Battery: outline 50 x 26 with a 3 px frame, a 2 px gap, then the level; a half-round cap on the right.
+// The frame follows the iOS battery symbol (user's reference 2026-12-09): body 1.93 x as wide as high,
+// corner radius 0.38 h, cap 0.39 h high, a little apart from the body. Level, digits and bolt are ours.
+constexpr int kBattW = 50, kBattH = 26, kBattFrame = 3, kBattGap = 2, kBattRadius = 10;
+constexpr int kBattCapGap = 3, kBattCapW = 4, kBattCapH = 10;
 constexpr int kBattTotalW = kBattW + kBattCapGap + kBattCapW;
 constexpr int kDigitGap = 1;          // between digits, and before the bolt
 // The clock's digits sit a little below the bar's middle (their label is nudged down); icons follow them.
@@ -100,14 +102,21 @@ void DrawBattery(lv_event_t* e) {
     FillRound(layer, {x0, y0, x0 + kBattW - 1, y0 + kBattH - 1}, kBattRadius, lv_color_black());
     FillRound(layer, {x0 + kBattFrame, y0 + kBattFrame, x0 + kBattW - 1 - kBattFrame, y0 + kBattH - 1 - kBattFrame},
               kBattRadius - kBattFrame, lv_color_white());
+    // Cap: the right half of a rounded block, flat side against the body.
     const int cap_x = x0 + kBattW + kBattCapGap, cap_y = y0 + (kBattH - kBattCapH) / 2;
-    FillRound(layer, {cap_x, cap_y, cap_x + kBattCapW - 1, cap_y + kBattCapH - 1}, 1, lv_color_black());
+    const auto clip = layer->_clip_area;
+    lv_area_t cap_clip{cap_x, cap_y, cap_x + kBattCapW - 1, cap_y + kBattCapH - 1};
+    if (lv_area_intersect(&cap_clip, &cap_clip, &clip)) {
+        layer->_clip_area = cap_clip;
+        FillRound(layer, {cap_x - kBattCapW, cap_y, cap_x + kBattCapW - 1, cap_y + kBattCapH - 1}, kBattCapW,
+                  lv_color_black());
+        layer->_clip_area = clip;
+    }
 
     // Level: the whole inner shape is drawn, then cut on the right, so the left corners stay round.
     const int in = kBattFrame + kBattGap;
     const lv_area_t fill{x0 + in, y0 + in, x0 + kBattW - 1 - in, y0 + kBattH - 1 - in};
     const int fill_end = fill.x1 + (lv_area_get_width(&fill) * level + 50) / 100 - 1;
-    const auto clip = layer->_clip_area;
     lv_area_t level_clip{fill.x1, fill.y1, fill_end, fill.y2};
     if (fill_end >= fill.x1 && lv_area_intersect(&level_clip, &level_clip, &clip)) {
         layer->_clip_area = level_clip;

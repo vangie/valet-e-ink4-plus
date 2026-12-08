@@ -143,7 +143,8 @@ function v2Battery() {
 // 空腔正好写下三个字：「100」，或者「57」加闪电（满电不会在充电，所以不会出现「100」加闪电）。
 // 里面一块中灰圆角块按电量从左往右长（满格先画好、右边按电量裁掉，左边圆角一直在），四周和外框留一圈纸色细缝；
 // 黑色粗体数字在空腔正中，不带 %，充电时后面跟闪电
-const BATT = { h: 53.12, t: 7, ro: 20, ri: 13, cavityW: 71, capGap: 5.7, capW: 7.3, capH: 20.5, gap: 3.5 };
+// 外框照 iOS 电池符号（用户 2026-12-09 给的参考）：机身宽是高的 1.93 倍；里面的电量、数字、闪电是我们自己的
+const BATT = { h: 53.12, t: 7, ro: 20, ri: 13, cavityW: 88.3, capGap: 5.7, capW: 7.3, capH: 20.5, gap: 3.5 };
 function battOutline() {
   const { h, t, ro, ri, cavityW, capGap, capW, capH } = BATT;
   const w = cavityW + 2 * t, iw = cavityW, ih = h - 2 * t;
