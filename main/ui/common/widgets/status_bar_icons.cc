@@ -160,6 +160,8 @@ void MakeIconView(lv_obj_t* label, int width, int height, lv_event_cb_t draw) {
     lv_obj_set_style_text_opa(label, LV_OPA_TRANSP, 0);
     lv_obj_set_style_margin_left(label, 0, 0);
     lv_obj_set_style_translate_y(label, kIconNudgeY, 0);
+    // 上游 2.0.89 把电池字形放大到 300/256；我们画的图标按像素画好了，放大会变粗、电池头被屏幕边裁掉
+    lv_obj_set_style_transform_scale(label, LV_SCALE_NONE, 0);
     lv_obj_add_event_cb(label, draw, LV_EVENT_DRAW_MAIN_END, nullptr);
 }
 } // namespace
