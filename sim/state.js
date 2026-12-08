@@ -45,6 +45,8 @@ const state = {
   floatExpanded: false, // 从悬窗展开到完整助手页，返回时回到悬窗
   sheetTab: "home",   // 新设计的工具面板：home | toc | marks | type。官方设计仍用数字页签，点页签时写回数字。
   homePage: 0,
+  weatherCode: "01", // 新设计首页的天气，固件现象码（sim/weather.js），演示时可改成 "00" 晴、"07" 小雨、"14" 小雪 …
+  storeInstalled: ["天气"], // 新设计：从应用商店装好的应用，排在全部应用最后
   // 设置页：list = 分类列表，其他值 = 具体分类 ID
   settingsScreen: "list",
   settingsTab: "home", // 官方设计：home = 分组首页，其他值 = 那一项

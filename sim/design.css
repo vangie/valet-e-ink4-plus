@@ -54,13 +54,18 @@ body { font-family: "PingFang SC", "Avenir Next", "Helvetica Neue", sans-serif; 
 /* 首页 */
 .v-home { height: 414px; padding: 0 12px; display: flex; flex-direction: column; }
 .v-hero { position: relative; flex: none; height: 102px; }
-.v-clock { position: absolute; left: 0; top: 0; font: 200 50px/1 "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing: -2px; }
-.v-clock span { display: block; }
-.v-clock span:last-child { margin: -3px 0 0 5px; }
-.v-clock i { position: absolute; left: 6px; top: 53px; width: 56px; border-top: 1.2px solid var(--ink); transform: rotate(-11.2deg); transform-origin: left center; }
-.v-date { position: absolute; right: 0; bottom: 9px; text-align: right; }
-.v-date span { display: block; font: 300 10.8px/1.5 "Avenir Next", "PingFang SC", sans-serif; letter-spacing: 0.4px; }
-.v-date b { display: block; font-size: 14.4px; font-weight: 600; line-height: 1.45; }
+/* 首页上半部分：居中的日期、时间、天气，状态栏中间不写时间 */
+.v-c-date { position: absolute; left: 0; right: 0; top: 6px; text-align: center; font: 400 12.2px/1.3 "Avenir Next", "PingFang SC", sans-serif; letter-spacing: 0.5px; }
+.v-c-time { position: absolute; left: 0; right: 0; top: 24px; text-align: center; font: 600 54px/1 "Avenir Next", "Helvetica Neue", sans-serif; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+/* 冒号默认按小写字母高度排，偏低；提到数字高度的正中（Avenir Next 量得低 0.114 字高） */
+.v-c-time i { font-style: normal; position: relative; top: -0.114em; }
+.v-wxr { position: absolute; left: 0; right: 0; top: 83px; display: flex; align-items: center; justify-content: center; gap: 3px; font: 400 10.8px/1.2 "Avenir Next", "PingFang SC", sans-serif; letter-spacing: 0.3px; color: var(--g1); white-space: nowrap; }
+.v-wxr b { font-weight: 400; color: var(--ink); }
+/* 天气图标：和灰字同样深浅；中心对准文字的中心（图标比字高，按中心对齐，不按底线） */
+.v-wx { position: relative; top: -0.6px; width: 15px; height: 15px; flex: none; opacity: 0.68; }
+/* AI 键提示：贴着屏幕右边缘的黑色斜切签，左边是首页统一的「/」斜边，只放声纹，中心正对机身右侧 AI 键 */
+.v-ai-hint { position: absolute; right: -12px; top: 61px; height: 22px; padding: 0 9px 0 15px; display: flex; align-items: center; background: var(--ink); color: var(--paper); clip-path: polygon(9px 0, 100% 0, 100% 100%, 0 100%); }
+.v-ai-hint svg { width: 17px; height: 11px; flex: none; }
 
 .v-pair { position: relative; flex: none; height: 134px; }
 .v-pair > svg { position: absolute; inset: 0; display: block; }
@@ -117,11 +122,19 @@ body { font-family: "PingFang SC", "Avenir Next", "Helvetica Neue", sans-serif; 
 .v-foot .dots { height: auto; }
 .v-foot button { border: 0; background: none; padding: 6px 0; display: flex; align-items: center; gap: 2px; font-size: 9px; }
 .v-foot .ic { width: 9px; height: 9px; }
-.v-home-foot { display: grid; grid-template-columns: 1fr auto 1fr; column-gap: 6px; height: 32px; }
-.v-home-foot button:first-child { justify-self: start; }
-.v-home-foot button:last-child { justify-self: end; }
-.v-home-foot .v-home-phone { height: 24px; padding: 0 6px; gap: 4px; border: 1px solid var(--ink); font-size: 10px; font-weight: 600; }
+.v-home-foot { height: 32px; }
+/* 两个灰键标签：中心正对屏幕下的灰键（屏内 x = 157.5 / 220.5，页脚从 x = 12 起） */
+.v-keyfoot { position: relative; justify-content: flex-start; }
+.v-keyfoot .v-key-l, .v-keyfoot .v-key-r { position: absolute; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; }
+.v-keyfoot .v-key-l { left: 145.5px; }
+.v-keyfoot .v-key-r { left: 208.5px; }
+/* 「打电话」：细框，右边按首页统一的「/」方向斜切（同提问 / 通话的分隔线）。
+   外层填墨色并裁成斜块，里面再垫一层纸色，留出 1px 的框。 */
+.v-home-foot .v-home-phone { position: relative; isolation: isolate; height: 23px; padding: 0 15px 0 6px; gap: 4px; border: 0; background: var(--ink); font-size: 10px; font-weight: 600; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+.v-home-foot .v-home-phone::before { content: ""; position: absolute; inset: 1px; z-index: -1; background: var(--paper); clip-path: polygon(0 0, calc(100% - 0.4px) 0, calc(100% - 7.7px) 100%, 0 100%); }
 .v-home-phone .ic { width: 10px; height: 10px; }
+/* 文字按字体行框居中会偏下，往上提到框内上下等距（图标本来就居中） */
+.v-home-phone span { position: relative; top: -0.3px; }
 
 /* 首页第二屏：全部应用 */
 .v-apps { height: 414px; display: flex; flex-direction: column; }
@@ -1233,7 +1246,7 @@ div.v-row { box-sizing: border-box; }
 .v-head { height: 36px; padding: 0 12px; border-bottom: 0; grid-template-columns: 1fr auto; }
 .v-right { display: flex; align-items: center; gap: 6px; }
 .v-page > .v-pfoot { margin: auto 12px 0; }
-.v-pfoot .v-pg { font-size: 9px; color: var(--g1); }
+.v-pfoot .v-pg, .v-keyfoot .v-pg { font-size: 9px; color: var(--g1); }
 .v-phone .v-phone-tabs { flex: none; margin: 0 12px; }
 .v-phone .v-phone-tabs button[aria-pressed="true"] { background: transparent; }
 .v-phone .v-phone-tabs .sim-phone-icon { width: 10px; height: 10px; }

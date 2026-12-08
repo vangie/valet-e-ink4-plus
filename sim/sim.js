@@ -40,7 +40,7 @@ function keyHelp() {
 }
 
 function menuLabel() {
-  if (state.screen === "home") return state.homePage ? (isV2() ? L("回到今天", "Today") : L("回到首页", "Home")) : "";
+  if (state.screen === "home") return state.homePage ? L("回到首页", "Home") : "";
   if (state.screen === "reader") {
     if (state.float) return L("收起悬窗", "Close pop-up");
     if (!state.sheet) return L("退出阅读", "Exit book");
@@ -53,6 +53,9 @@ function menuLabel() {
 }
 
 function chinLabels() {
+  if (state.screen === "home" && isV2()) {
+    return v2HomeKeys();
+  }
   if (state.screen === "home") return state.homePage ? [L("回到今天", "Today"), ""] : ["", L("打开全部应用", "All apps")];
   if (state.screen === "reader") {
     if (state.float && state.floatExpanded && !state.live) {
@@ -211,7 +214,7 @@ const ABOUT = {
     "书架顶上的搜索框搜全部书，弹出官方的拼音键盘。页头「输入法」可以单独看键盘的每个状态。",
   ]],
 };
-const JUMPS = [["home", "首页"], ["home-call", "有通话首页"], ["home-nocall", "无通话首页"], ["shelf", "书架"], ["reader", "正文"], ["ask", "提问"], ["call", "助理通话"], ["phone", "4G 电话"], ["settings", "设置"], ["standby", "待机"], ["setup", "配置页"]];
+const JUMPS = [["home", "首页"], ["home-call", "有通话首页"], ["home-nocall", "无通话首页"], ["shelf", "书架"], ["reader", "正文"], ["ask", "提问"], ["call", "助理通话"], ["phone", "电话"], ["settings", "设置"], ["standby", "待机"], ["setup", "配置页"]];
 
 function renderAbout() {
   if (IS_INLINE) return;

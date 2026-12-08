@@ -34,6 +34,18 @@ function hereProvider() {
 function callEntry() {
   return hereProvider() === "agent" && agentReady() && assistantCaps().live;
 }
+// 这台能不能打普通电话：模拟的是国内 4G 版（有蜂窝语音）。国际版等没有电话的机型在固件里按硬件判断。
+// 首页上半部分（2026-12-08 重排，参照手机锁屏的居中排法）：
+//   一行日期 周几 · 干支年农历（英文只有日期）→ 居中大字时间 → 一行天气（图标 天气 气温）；
+//   AI 键提示是贴在屏幕右边缘的小黑签，只有声纹，正对机身右侧 AI 键。
+// 天气用固件同一套现象码和官方图标（sim/weather.js 由 tools/assets/build_sim_weather.py 生成）。
+function v2DateSub() {
+  const [zh, en, icon] = SIM_WEATHER[state.weatherCode] || SIM_WEATHER["01"];
+  return `<div class="v-wxr"><img class="v-wx" src="${icon}" alt=""><span>${L(zh, en)}</span><b>${t("temp")}</b></div>`;
+}
+function v2HasPhone() {
+  return true;
+}
 function onBook() {
   return state.sessionType === "book" && (state.float || state.provider === "agent" || bookProvider() === "baiwen");
 }
@@ -81,6 +93,7 @@ const V2_ICONS = {
   wall: '<rect x="3" y="4" width="18" height="16"/><circle cx="16" cy="8" r="1.7"/><path d="M3 17l6-6 4.5 4.5 2.5-2.5 5 4.5"/>',
   buddy: '<path d="M4 4.5h16v11.5h-9l-4.5 4v-4H4z"/><path d="M8.5 10.3h.01M12 10.3h.01M15.5 10.3h.01"/>',
   store: '<path d="M5 8.5h14l-1 12H6zM9 8.5V7a3 3 0 0 1 6 0v1.5"/>',
+  app: '<rect x="4" y="4" width="16" height="16" rx="3.5"/><rect x="8" y="8" width="3" height="3"/><rect x="13" y="8" width="3" height="3"/><rect x="8" y="13" width="3" height="3"/><rect x="13" y="13" width="3" height="3"/>',
   tasks: '<path d="M3.2 6.2l1.8 1.8 2.8-3.4M10 6.4h11M3.8 12.4h3M10 12.4h11M3.8 18.4h3M10 18.4h11"/>',
   refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4.5H15"/>',
   spark: '<path d="M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9z"/><path d="M18.5 15v5M16 17.5h5"/>',
@@ -224,7 +237,7 @@ function v2BackName() {
   if (state.screen === "transfer" && state.xferView) return names().transfer;
   if (state.screen === "settings" && state.settingsScreen && state.settingsScreen !== "list") return names().settings;
   const prev = stack[stack.length - 1] || "home";
-  if (prev === "home") return state.homePage ? L("全部应用", "All apps") : L("今天", "Today");
+  if (prev === "home") return v2HomePageName(state.homePage);
   if (prev === "detail") return L("阅读", "Reading");
   if (prev === "reader") return L("正文", "Book");
   return names()[prev] || L("返回", "Back");
@@ -626,17 +639,48 @@ function scrollSettings(dir) {
   return true;
 }
 
-function v2Chin(dir) {
-  if (state.screen !== "home") return false;
-  const n = Math.min(1, Math.max(0, state.homePage + dir));
-  if (n === state.homePage) {
-    log(n === 0 ? "已经是首页第一屏。" : "已经是最后一屏。");
-    return true;
-  }
+// 首页是第 0 屏；全部应用每屏 10 个（两列五行），从第 1 屏往后排。
+const V2_APPS_PER_PAGE = 10;
+function v2AppPages() {
+  return Math.max(1, Math.ceil(v2AppList().length / V2_APPS_PER_PAGE));
+}
+function v2HomeGo(n) {
+  if (n === state.homePage) return;
   state.homePage = n;
-  log(n === 0 ? "灰键：回到首页第一屏。" : "灰键：翻到全部应用。");
   flash();
   render();
+}
+// 首页叫「首页」，后面每一屏都是「全部应用」（左下角页码说第几屏）。
+function v2HomePageName(n) {
+  return n === 0 ? L("首页", "Home") : L("全部应用", "All apps");
+}
+// 两颗灰键各通向哪里：[左, 右]，没有就是空字符串。
+// 「更多应用」不是某一屏的名字，说的是那个方向还有应用：第 1 屏往右、最后一屏往左都写它。
+function v2HomeKeys() {
+  const n = state.homePage, last = v2AppPages();
+  const more = L("更多应用", "More apps");
+  const left = n === 0 ? "" : n === 1 ? L("首页", "Home") : more;
+  const right = n === 0 ? L("全部应用", "All apps") : n < last ? more : "";
+  return [left, right];
+}
+// 页脚的两个标签正对屏幕下面的两颗灰键，点字和按键一样。lead 放在左边（首页是「打电话」，应用屏是页码）。
+function v2KeyFoot(lead, extra = "") {
+  const n = state.homePage;
+  const [l, r] = v2HomeKeys();
+  const left = l ? `<button class="v-key-l" data-homepage="${n - 1}">${ic("back")}${l}</button>` : "";
+  const right = r ? `<button class="v-key-r" data-homepage="${n + 1}">${r}${ic("go")}</button>` : "";
+  return `<footer class="v-foot v-keyfoot${extra}">${lead}${left}${right}</footer>`;
+}
+// 灰键：首页 ⇄ 全部应用第 1 屏 ⇄ 第 2 屏 …
+function v2Chin(dir) {
+  if (state.screen !== "home") return false;
+  const n = Math.min(v2AppPages(), Math.max(0, state.homePage + dir));
+  if (n === state.homePage) {
+    log(n === 0 ? "已经是首页。" : "已经是全部应用的最后一屏。");
+    return true;
+  }
+  log(n === 0 ? "灰键：回到首页。" : `灰键：全部应用第 ${n} / ${v2AppPages()} 屏。`);
+  v2HomeGo(n);
   return true;
 }
 
@@ -646,22 +690,23 @@ function v2Who() {
   const current = state.assistants.find((item) => item.id === state.activeAssistant);
   return agentReady() ? `${current?.name || L("自建", "Custom")} · ${state.gatewayKind}` : L("自建 · 还没配对", "Custom · not paired");
 }
-function v2Dots() {
-  return `<span class="dots">${[0, 1].map((i) => `<i class="${i === state.homePage ? "on" : ""}"></i>`).join("")}</span>`;
-}
 function v2Home() {
   if (state.homePage > 0) return v2Apps();
   const agent = state.provider === "agent";
   const liveOk = agent && agentReady() && assistantCaps().live;
   const open = state.todos.filter((x) => !x.done);
   const pct = Math.round(((state.page + 1) / pages.length) * 100);
-  // 首页永远是两块斜切。有自己的助理：提问和通话。没有：通话那块换成「接着读」，
-  // 下面原来放接着读的位置让给待办，一次看到三条。
+  // 首页永远是两块斜切，左边提问，右边是「说话」的位置：
+  // 助理能通话 → AI 通话，打电话放到左下角；助理不能通话但这台能打电话 → 打电话放进大块，左下角不再重复；
+  // 都没有 → 接着读，下面原来放书的位置让给待办，一次看到三条。
   const call = callEntry();
+  const phoneBlock = !call && v2HasPhone();
   const pairArt = `<polygon class="dark" data-ask points="0.6,0.6 127,0.6 96,133.4 0.6,133.4" />
-        <polygon ${call ? `class="${liveOk ? "" : "off"}" data-live` : `data-go="reader"`} points="134,0.6 221.4,0.6 221.4,133.4 103,133.4" />`;
+        <polygon ${call ? `class="${liveOk ? "" : "off"}" data-live` : phoneBlock ? `data-go="phone"` : `data-go="reader"`} points="134,0.6 221.4,0.6 221.4,133.4 103,133.4" />`;
   const callBlock = call
     ? `<div class="v-call${liveOk ? "" : " off"}">${ic("wave")}<b>${L("AI 通话", "AI Call")}</b><span>${liveOk ? L("接通就聊", "Just talk") : L("还没配置通话", "Call not set up")}</span></div>`
+    : phoneBlock
+    ? `<div class="v-call">${ic("phone")}<b>${L("打电话", "Phone")}</b><span>${L("拨号 · 通讯录", "Dial · Contacts")}</span></div>`
     : `<div class="v-call v-read-block">${ic("book")}<i class="v-track"><i style="width:${pct}%"></i></i><b>${L("接着读", "Read")}</b><span>${L("三国演义 · 第", "Three Kingdoms · p.")} ${state.page + 1} ${L("页", "")}</span></div>`;
   const bookCard = `<button class="v-book" data-go="reader">
       <span class="v-cover">三国<br>演义</span>
@@ -675,10 +720,13 @@ function v2Home() {
         ? open.slice(0, 3).map((x) => `<span class="v-todos-item"><i></i><span>${esc(x.text)}</span></span>`).join("")
         : `<span class="v-todos-none">${L("今天没有待办", "Nothing to do today")}</span>`}
     </button>`;
-  return `${bar()}<main class="v-home">
+  // 首页已有大字时间，状态栏中间不再写时间
+  return `${bar("")}<main class="v-home">
     <section class="v-hero">
-      <div class="v-clock"><span>10</span><i></i><span>48</span></div>
-      <div class="v-date"><span>2026.11.17</span><b>${L("十月初八", "November 17")}</b><span>${t("tue")} · ${t("weather")} ${t("temp")}</span></div>
+      <div class="v-c-date">${L("11月17日 周二 · 丙午年十月初八", "Tuesday, 17 November")}</div>
+      <div class="v-c-time">10<i>:</i>48</div>
+      ${v2DateSub()}
+      <div class="v-ai-hint">${sbWave()}</div>
     </section>
     <button class="v-who" data-setting="talk"><i class="${!agent || agentReady() ? "on" : ""}"></i><span>${v2Who()}</span>${ic("go")}</button>
     <section class="v-pair">
@@ -689,12 +737,8 @@ function v2Home() {
       <div class="v-ask">${ic("mic")}<b>${L("提问", "Ask")}</b><span>${L("按住，说一句", "Hold and say it")}</span></div>
       ${callBlock}
     </section>
-    ${call ? bookCard : todoList}
-    <footer class="v-foot v-home-foot">
-      <button class="v-home-phone" data-go="phone">${ic("phone")}${L("4G 电话", "4G Phone")}</button>
-      ${v2Dots()}
-      <button data-homepage="1">${L("全部应用", "All apps")}${ic("go")}</button>
-    </footer>
+    ${call || phoneBlock ? bookCard : todoList}
+    ${v2KeyFoot(call && v2HasPhone() ? `<button class="v-home-phone" data-go="phone">${ic("phone")}<span>${L("打电话", "Make a call")}</span></button>` : "", " v-home-foot")}
   </main>`;
 }
 
@@ -705,21 +749,27 @@ function v2AppList() {
     ["transfer", t("cloud"), "@upload"], ["buddy", "workbuddy", "@buddy"],
     ["wallpaper", t("walls"), "@wall"], ["store", t("shop"), "@store"],
     ["settings", t("gear"), "@tune"],
+    // 从应用商店装的排在后面，和真机一样
+    ...state.storeInstalled.map((name) => ["store", name, "@app"]),
   ];
 }
 // 第二屏：斜切应用格。设置 → 显示里的应用样式只管这一屏。
+// 页脚和其他页面一样：左边页码（只有一屏时不写），右边「‹ 今天」——在哪一屏都直接回首页。
 function v2Apps() {
-  const list = v2AppList();
-  const foot = `<footer class="v-foot">${v2Dots()}<button data-homepage="0">${ic("back")}${L("今天", "Today")}</button></footer>`;
+  const pages = v2AppPages();
+  const page = Math.min(state.homePage, pages);
+  const list = v2AppList().slice((page - 1) * V2_APPS_PER_PAGE, page * V2_APPS_PER_PAGE);
+  const foot = v2KeyFoot(`<span class="v-pg">${pages > 1 ? `${page} / ${pages}` : ""}</span>`);
+  const title = v2HomePageName(page);
   const theme = state.theme === "pixel" ? "slash" : state.theme;
   if (theme !== "slash") {
     const cells = list.map(([go, name, icon]) => {
       const img = icon[0] === "@" ? ic(icon.slice(1)) : `<img src="${SIM_IMAGES[`ic_app_home_${icon}.png`]}" alt="" />`;
       return `<button class="v-cell ${theme}" data-go="${go}">${img}<span>${name}</span></button>`;
     }).join("");
-    return `${bar()}<main class="v-apps"><h2>${L("全部应用", "All apps")}</h2><div class="v-cells">${cells}</div>${foot}</main>`;
+    return `${bar()}<main class="v-apps"><h2>${title}</h2><div class="v-cells">${cells}</div>${foot}</main>`;
   }
-  const step = Math.floor(328 / Math.ceil(list.length / 2));
+  const step = Math.floor(328 / (V2_APPS_PER_PAGE / 2));
   const H = step - 8;
   const drawn = list.map(([go, name, icon], i) => {
     const row = Math.floor(i / 2);
@@ -740,7 +790,7 @@ function v2Apps() {
       : `<text${long} x="${ix - 6}" y="${cy + 4.5}" text-anchor="end">${name}</text>`;
     return `<g class="tile${dark ? " dark" : ""}" data-go="${go}"><polygon points="${points}" />${art}${text}</g>`;
   }).join("");
-  return `${bar()}<main class="v-apps"><h2>${L("全部应用", "All apps")}</h2>
+  return `${bar()}<main class="v-apps"><h2>${title}</h2>
     <svg class="tiles" viewBox="0 0 246 324" width="246" height="324">
       <filter id="invert"><feColorMatrix type="matrix" values="-1 0 0 0 1 0 -1 0 0 1 0 0 -1 0 1 0 0 0 1 0" /></filter>${drawn}
     </svg>${foot}</main>`;
@@ -1832,12 +1882,15 @@ function wgenSave() {
 
 // ── 应用商店
 function v2Store() {
-  const all = [["阅读计时", "1.0.2", false, "tool"], ["词典", "0.4.0", false, "reading"], ["天气", "1.2.1", true, "tool"]];
+  const all = [["阅读计时", "1.0.2", "tool"], ["词典", "0.4.0", "reading"], ["天气", "1.2.1", "tool"]]
+    .map(([name, ver, cat]) => [name, ver, state.storeInstalled.includes(name), cat]);
   const mine = state.storeTab === "mine";
   const list = all.filter(([, , on]) => !mine || on);
   const rows = list.map(([name, ver, on, cat]) => `<button class="v-row" data-app="${name}"><i class="v-appic">${name[0]}</i><span><b>${name}</b><em>${t(cat)} · ${ver}</em></span>${on ? `<i class="v-installed">${L("已装", "Installed")}</i>` : `<i class="v-line sm">${L("安装", "Install")}</i>`}</button>`).join("");
   const sheet = state.appName ? `<div class="v-mask"><div class="v-sheet"><p><b>${state.appName}</b></p><p class="v-tip">${L("假壳子不会真的下载。", "The sim does not download anything.")}</p>
-      <button class="v-block">${t("install")}</button><button class="v-line wide" data-app-close>${t("close")}</button></div></div>` : "";
+      ${state.storeInstalled.includes(state.appName)
+        ? `<button class="v-block" data-app-remove>${L("卸载", "Uninstall")}</button>`
+        : `<button class="v-block" data-app-install>${t("install")}</button>`}<button class="v-line wide" data-app-close>${t("close")}</button></div></div>` : "";
   return `${bar()}<main class="v-page" style="position:relative">${v2Head(names().store, L(`${all.length} 个`, `${all.length}`))}
     ${v2Pick([["all", L("全部", "All")], ["mine", L("装好的", "Installed")]], mine ? "mine" : "all", "data-store-tab")}
     <div class="v-pane"><nav class="v-rows">${rows}</nav></div>${v2Foot("1 / 1")}${sheet}</main>`;
@@ -2051,7 +2104,18 @@ panel.addEventListener("click", (e) => {
   if (hit("[data-ask]")) return v2Ask();
   if (hit("[data-live]")) return state.float ? v2OpenFloat(true) : v2GoLive();
   if ((el = hit("[data-subject]"))) return v2SwitchSubject(el.dataset.subject);
-  if ((el = hit("[data-homepage]"))) return void v2Chin(Number(el.dataset.homepage) ? 1 : -1);
+  if ((el = hit("[data-homepage]"))) return void v2HomeGo(Number(el.dataset.homepage));
+  if (hit("[data-app-install]")) {
+    state.storeInstalled = [...state.storeInstalled, state.appName];
+    toast(L(`装好了，放在全部应用最后`, `Installed. It is at the end of All apps`));
+    state.appName = "";
+    return render();
+  }
+  if (hit("[data-app-remove]")) {
+    state.storeInstalled = state.storeInstalled.filter((name) => name !== state.appName);
+    state.appName = "";
+    return render();
+  }
   if ((el = hit("[data-sug]"))) {
     v2.pending = Number(el.dataset.sug);
     startListening();
