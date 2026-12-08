@@ -620,8 +620,10 @@ div.v-row { box-sizing: border-box; }
 /* 所有图标轮廓都是 10px 高（加上线宽正好和信号格的 11px 一样高），线宽都是 1.5px，不跟着缩放变粗变细 */
 .sb .sbi { height: 9.5px; width: auto; overflow: visible; }
 .sb .sbi :not(.solid) { vector-effect: non-scaling-stroke; stroke-width: 1.5px; }
-/* 盾牌里的两支箭头比外框细一档，小尺寸下不挤成一团 */
-.sb .sb-proxy .sbi path:last-child { stroke-width: 1.05px; }
+/* 盾牌是细线描边，和实心的扇形、信号柱同高时看着小一号：画高一点、线粗一点（固件 31 px 高，外框 3.6、箭头 3.0；这里按同样的线宽占高比） */
+.sb .sb-proxy .sbi { height: 11px; }
+.sb .sb-proxy .sbi :not(.solid) { stroke-width: 1.6px; }
+.sb .sb-proxy .sbi path:last-child:not(.solid) { stroke-width: 1.35px; }
 /* 4G 信号是实心的柱子，没有线宽撑出来的那圈，直接画 11px 高，和 Wi-Fi（9.5px + 线宽）一样高；块里同理 */
 .sb .sb-sig .sbi, .sb .sb-wifi .sbi { height: 11px; }
 /* 实心图标（Wi-Fi）不吃上面的固定像素线宽：它的线宽就是弧带的粗细和扇形的圆角，写在图形自己身上，跟着图标一起缩放 */

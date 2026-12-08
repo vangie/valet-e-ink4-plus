@@ -46,6 +46,7 @@ NAMES = [
 ]
 
 SB_H = 27          # Wi-Fi / 4G / plane height in the status bar (px); others keep their size relative to Wi-Fi
+SB_PROXY_H = 31    # proxy shield in the status bar: outline icon, drawn a little taller to look as big as Wi-Fi
 DIGIT_CAP = 13     # battery digits: height of a digit (px)
 BOLT_H = 12        # charging bolt next to the digits (px)
 TILE_H = 32        # Wi-Fi height in a quick panel tile (px)
@@ -141,7 +142,14 @@ def own_icons():
     for i, a in enumerate(levels(wifi, (0, 0, 21.31, 15.07), SB_H / 15.07, 3)): out[f"SB_WIFI_{i}"] = a
     for i, a in enumerate(levels(cell, (0, 0, 19.59, 12), SB_H / 12, 4)): out[f"SB_CELL_{i}"] = a
     out["SB_PLANE"] = line_icon("plane", (5, 3.5, 16.5, 17.4), SB_H - 3, 3)
-    out["SB_PROXY"] = line_icon("proxy", (3, 1.6, 18, 20.7), SB_H, 2.8)
+    # 盾牌是细线描边，和实心的扇形、信号柱同高时看着小一号（2026-12-09 用户说「略小」）：
+    # 高 31（尖底、圆肩，比 Wi-Fi 高一点看起来才一样大），外框 3.6、箭头 3.0，墨量和 Wi-Fi 相当
+    proxy_outline, proxy_arrows = re.findall(r"<path[^>]*/>", icon["proxy"])
+    k = SB_PROXY_H / 20.7
+    out["SB_PROXY"] = crop(render(
+        f'<g fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round">'
+        f'<g stroke-width="{3.6 / k}">{proxy_outline}</g><g stroke-width="{3.0 / k}">{proxy_arrows}</g></g>',
+        (3, 1.6, 18, 20.7), round(18 * k), SB_PROXY_H))
     # 网络睡下时盾牌跟灰扇形一样用网点，不要实心黑
     out["SB_PROXY_SLEEP"] = checker(out["SB_PROXY"])
     out["SB_MUTE"] = line_icon("mute", (3, 4.5, 19.5, 15), SB_H - 4, 2.8)
