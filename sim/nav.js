@@ -56,6 +56,11 @@ function leave(from, deeper = false) {
   // 官方设计：退出设置再进来是分组首页；往更深一层（按键编辑、翻页器管理）回来还在原来那一项。
   if (from === "settings" && !deeper && !isV2()) { state.settingsTab = "home"; state.fontPreview = null; state.uScroll = 0; state.uHomeScroll = 0; }
   if (from === "keyedit") state.uDialog = "";
+  if (from === "phone" && !deeper) {
+    if (phoneDemo.calling) phoneEndCall();
+    phoneDemo.tab = "dial";
+    phoneDemo.number = "";
+  }
   if (from === "shelf" && typeof closeShelfSearch === "function") closeShelfSearch(false, true);
 }
 
@@ -96,6 +101,7 @@ function goLive(from) {
 function back() {
   if (state.wifiPasswordSsid) return void closeWifiPassword();
   if (closeDiagnosticOverlay()) return;
+  if (state.screen === "phone" && phoneBack()) return;
   if (isV2() && v2Back()) return;
   if (!isV2() && state.screen === "settings" && classicSettingsBack()) return;
   if (!isV2() && state.screen === "shelf" && typeof classicShelfBack === "function" && classicShelfBack()) return;

@@ -193,6 +193,25 @@ const SIM=pathToFileURL(path.resolve(__dirname,'../../sim/index.html')).href;
   assert.deepEqual(errors,[]);await page.close();
  }
  {
+  const page=await browser.newPage({viewport:{width:1100,height:1050}});
+  await page.goto(SIM+'#design=v2&screen=phone&homePage=1');
+  await page.evaluate(()=>{state.link='wifi';state.linkMode='wifi';state.sim='int';render()});
+  await page.locator('[data-phone-digit="1"]').click();
+  const call=page.locator('[data-phone-action="call"]');
+  assert.equal(await call.isDisabled(),true,'internal SIM is blocked before any network change');
+  await page.evaluate(()=>{state.sim='ext';render()});
+  await call.click();
+  assert.match(await page.locator('.v-phone [role="status"]').innerText(),/切换到 4G/);
+  await call.click();
+  assert.equal(await page.evaluate(()=>phoneDemo.history.length),0,'cancel before dialing leaves no call record');
+  assert.equal(await page.evaluate(()=>state.link),'wifi');
+  await call.click();
+  await page.waitForFunction(()=>state.link==='4G' && phoneDemo.connected);
+  await call.click();
+  assert.deepEqual(await page.evaluate(()=>[state.link,state.linkMode,phoneDemo.history.length]),['wifi','wifi',1]);
+  await page.close();
+ }
+ {
   const page=await browser.newPage({viewport:{width:1280,height:1000}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.goto(SIM+'?demo=ime&state=assoc');await page.waitForTimeout(100);

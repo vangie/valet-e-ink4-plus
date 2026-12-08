@@ -74,6 +74,7 @@ const V2_ICONS = {
   sun: '<circle cx="12" cy="12" r="3.6"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
   device: '<rect x="6.5" y="2.5" width="11" height="19" rx="2"/><path d="M10 18h4"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/>',
+  phone: PHONE_GLYPHS.call,
   sliders: '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.3" fill="var(--paper)"/><circle cx="15" cy="17" r="2.3" fill="var(--paper)"/>',
   shelf: '<path d="M5 4v15.5M9.5 4v15.5M13.5 5.5l4.5 14M3 20h18"/>',
   // 壁纸：画框和书架图标一样宽，里面一座山、一个太阳；线条同一套
@@ -660,7 +661,7 @@ function v2Home() {
   const pairArt = `<polygon class="dark" data-ask points="0.6,0.6 127,0.6 96,133.4 0.6,133.4" />
         <polygon ${call ? `class="${liveOk ? "" : "off"}" data-live` : `data-go="reader"`} points="134,0.6 221.4,0.6 221.4,133.4 103,133.4" />`;
   const callBlock = call
-    ? `<div class="v-call${liveOk ? "" : " off"}">${ic("wave")}<b>${L("通话", "Call")}</b><span>${liveOk ? L("接通就聊", "Just talk") : L("还没配置通话", "Call not set up")}</span></div>`
+    ? `<div class="v-call${liveOk ? "" : " off"}">${ic("wave")}<b>${L("AI 通话", "AI Call")}</b><span>${liveOk ? L("接通就聊", "Just talk") : L("还没配置通话", "Call not set up")}</span></div>`
     : `<div class="v-call v-read-block">${ic("book")}<i class="v-track"><i style="width:${pct}%"></i></i><b>${L("接着读", "Read")}</b><span>${L("三国演义 · 第", "Three Kingdoms · p.")} ${state.page + 1} ${L("页", "")}</span></div>`;
   const bookCard = `<button class="v-book" data-go="reader">
       <span class="v-cover">三国<br>演义</span>
@@ -689,20 +690,24 @@ function v2Home() {
       ${callBlock}
     </section>
     ${call ? bookCard : todoList}
-    <footer class="v-foot">${v2Dots()}<button data-homepage="1">${L("全部应用", "All apps")}${ic("go")}</button></footer>
+    <footer class="v-foot v-home-foot">
+      <button class="v-home-phone" data-go="phone">${ic("phone")}${L("4G 电话", "4G Phone")}</button>
+      ${v2Dots()}
+      <button data-homepage="1">${L("全部应用", "All apps")}${ic("go")}</button>
+    </footer>
   </main>`;
 }
 
 function v2AppList() {
   return [
     ["detail", L("阅读", "Reading"), "@book"], ["shelf", L("书架", "Shelf"), "@shelf"],
-    ["tasks", t("todos"), "@tasks"], ["transfer", t("cloud"), "@upload"],
-    ["buddy", "workbuddy", "@buddy"], ["wallpaper", t("walls"), "@wall"],
-    ["store", t("shop"), "@store"], ["settings", t("gear"), "@tune"],
-    ["phone", L("电话", "Phone"), "phone"],
+    ["tasks", t("todos"), "@tasks"], ["phone", L("电话", "Phone"), "@phone"],
+    ["transfer", t("cloud"), "@upload"], ["buddy", "workbuddy", "@buddy"],
+    ["wallpaper", t("walls"), "@wall"], ["store", t("shop"), "@store"],
+    ["settings", t("gear"), "@tune"],
   ];
 }
-// 第二屏：官方的斜切应用格，四排。设置 → 显示里的样式只管这一屏。
+// 第二屏：斜切应用格。设置 → 显示里的应用样式只管这一屏。
 function v2Apps() {
   const list = v2AppList();
   const foot = `<footer class="v-foot">${v2Dots()}<button data-homepage="0">${ic("back")}${L("今天", "Today")}</button></footer>`;
@@ -1287,7 +1292,7 @@ function settleLink(why) {
   const want = linkWanted();
   const name = want === "4G" ? "4G" : "Wi-Fi";
   if (want === state.link) { state.linkPending = ""; return; }
-  if (state.live) {
+  if (state.live || phoneDemo.calling) {
     state.linkPending = want;
     log(`${why}：正在通话，先不换，挂断后换到 ${name}。`);
     return;
@@ -1486,7 +1491,7 @@ function v2Screen() {
   if (s === "wgen") return v2WallGen();
   if (s === "cwall") return v2CommWall();
   if (s === "store") return v2Store();
-  if (s === "phone") return phone();
+  if (s === "phone") return phone({valet: true});
   const html = { wallpaper, wall, tasks, transfer, store, shelf, book, buddy, wifi, pager }[s]();
   // 还没重画的官方页（Wi-Fi、翻页器……）：去掉它自己的那条状态栏，套上统一页头页脚
   const body = html.startsWith('<div class="bar sb"') ? html.slice(html.indexOf("</span></div>") + "</span></div>".length) : html;

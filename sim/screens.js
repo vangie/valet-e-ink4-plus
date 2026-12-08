@@ -39,8 +39,8 @@ function tiles() {
     ["transfer", t("cloud"), "cloud"],
     ["settings", t("gear"), "setting"],
     ["buddy", "workbuddy", "task"],
-    ["store", t("shop"), "cloud"],
     ["phone", L("电话", "Phone"), "phone"],
+    ["store", t("shop"), "cloud"],
   ];
 }
 
@@ -651,42 +651,193 @@ function standbyScreen() {
   </div>`;
 }
 
-// The phone app on the domestic 4G model. Simulator calls stay local.
-const phoneDemo = {tab: "dial", number: "", calling: false, history: [], contacts: []};
-function phone() {
-  const tabs = [["history", L("通话记录", "Recents")], ["contacts", L("联系人", "Contacts")], ["dial", L("拨号", "Dialpad")]];
-  let content;
-  if (phoneDemo.tab === "dial") {
-    const letters = ["", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ", "", "+", ""];
-    content = `<div class="sim-phone-number"><output>${esc(phoneDemo.number)}</output><button data-phone-action="erase" aria-label="${L("删除一位", "Backspace")}">⌫</button></div>
-      <div class="sim-phone-keys">${[..."123456789*0#"].map((digit, i) => `<button data-phone-digit="${digit}">${digit}<small>${letters[i]}</small></button>`).join("")}</div>
-      <button class="sim-phone-call" data-phone-action="call" ${phoneDemo.number ? "" : "disabled"}>${phoneDemo.calling ? L("挂断", "Hang up") : L("模拟拨号", "Simulate call")}</button>`;
-  } else {
-    const contacts = phoneDemo.tab === "contacts";
-    const list = contacts ? phoneDemo.contacts : phoneDemo.history;
-    content = list.map(({name, number}) => `<button class="u-row" data-phone-number="${esc(number)}"><b>${esc(name || number)}</b>${name ? ` ${esc(number)}` : ""}</button>`).join("") || `<p class="u-hint">${contacts ? L("暂无联系人", "No contacts") : L("暂无通话记录", "No recent calls")}</p>`;
-    if (contacts) content += `<form data-phone-contact><input name="name" placeholder="${L("姓名", "Name")}" aria-label="${L("姓名", "Name")}" required maxlength="32"><input name="number" type="tel" aria-label="${L("号码", "Number")}" placeholder="${L("号码", "Number")}" required pattern="[+0-9]{1,24}"><button>${L("添加联系人", "Add contact")}</button></form>`;
-  }
-  return `${bar(L("电话", "Phone"))}<main class="sim-phone"><div class="sim-phone-body">${content}</div><p class="u-hint">${L("真机拨号需接入 4G 并使用外置 SIM", "Device calls require 4G and an external SIM")}</p><nav>${tabs.map(([id, text]) => `<button data-phone-tab="${id}" aria-pressed="${id === phoneDemo.tab}">${text}</button>`).join("")}</nav></main>`;
+// The official and Valet views share demo contacts and outgoing calls. No call leaves the browser.
+const phoneDemo = {tab: "dial", number: "", calling: false, connected: false, switching: false, restoreWifi: false, ended: false, history: [], contacts: [], missed: false, edit: null};
+const PHONE_GLYPHS = {
+  call: '<path fill="currentColor" d="M6.55 2.3A1.8 1.8 0 0 1 8.5 3.5l1.3 3.6a1.8 1.8 0 0 1-.53 2l-1.5 1.25a13 13 0 0 0 5.92 5.92l1.25-1.5a1.8 1.8 0 0 1 2-.53l3.6 1.3a1.8 1.8 0 0 1 1.18 1.95l-.4 2.82a1.8 1.8 0 0 1-1.77 1.55A17.4 17.4 0 0 1 2.15 4.45c0-.89.66-1.65 1.55-1.77z"/>',
+  user: '<circle cx="12" cy="6.4" r="4.9" fill="currentColor"/><path d="M2.5 21v-1.2A7.4 7.4 0 0 1 9.9 12.4h4.2a7.4 7.4 0 0 1 7.4 7.4V21c0 .8-.7 1.5-1.5 1.5H4c-.8 0-1.5-.7-1.5-1.5" fill="currentColor"/>',
+  clock: '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.8v5.4l3.5 2"/>',
+  grid: Array.from({length: 9}, (_, i) => `<circle cx="${4 + i % 3 * 8}" cy="${4 + Math.floor(i / 3) * 8}" r="2.4" fill="currentColor" stroke="none"/>`).join(""),
+  erase: '<path d="M8 5h13v14H8l-6-7zM11 9l6 6m0-6-6 6"/>',
+  up: '<path d="M6 18 18 6m-8 0h8v8"/>',
+};
+function phoneGlyph(name) {
+  return `<svg class="sim-phone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PHONE_GLYPHS[name]}</svg>`;
 }
-panel.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-phone-tab],[data-phone-digit],[data-phone-action],[data-phone-number]");
-  if (!button) return;
-  const {phoneTab, phoneDigit, phoneAction, phoneNumber} = button.dataset;
-  if (phoneTab) phoneDemo.tab = phoneTab;
-  if (phoneDigit && !phoneDemo.calling) phoneDemo.number = (phoneDemo.number + phoneDigit).slice(0, 24);
-  if (phoneNumber) { phoneDemo.number = phoneNumber; phoneDemo.tab = "dial"; }
-  if (phoneAction === "erase" && !phoneDemo.calling) phoneDemo.number = phoneDemo.number.slice(0, -1);
-  if (phoneAction === "call" && phoneDemo.number) {
-    phoneDemo.calling = !phoneDemo.calling;
-    if (phoneDemo.calling) phoneDemo.history.unshift({number: phoneDemo.number});
+function phoneNumberText(number) { return number.replace(/^(1\d{2})(\d{4})(\d{4})$/, "$1 $2 $3"); }
+function phoneEmpty(text) { return `<p class="sim-phone-empty">${text}</p>`; }
+function phoneListRow(number, name, detail, index, day = "") {
+  const avatar = name ? esc(Array.from(name)[0].toUpperCase()) : phoneGlyph("user");
+  const title = esc(name || phoneNumberText(number));
+  const label = `<span class="sim-phone-avatar">${avatar}</span><span class="sim-phone-row-copy"><b>${title}</b><small>${detail}</small></span>`;
+  return `<div class="sim-phone-row">
+    ${index === undefined ? `<div class="sim-phone-row-label">${label}</div>` : `<button class="sim-phone-row-label" data-phone-edit="${index}">${label}</button>`}
+    ${day ? `<small class="sim-phone-day">${esc(day)}</small>` : ""}
+    <button class="sim-phone-icon-button" data-phone-number="${esc(number)}" aria-label="${L("拨打", "Call")} ${title}">${phoneGlyph("call")}</button>
+  </div>`;
+}
+function valetPhoneBlock() {
+  if (state.sim !== "ext") return L("请切换到外置 SIM 卡", "Switch to the external SIM");
+  return "";
+}
+function valetPhoneInCall() {
+  const contact = phoneDemo.contacts.find(({number}) => number === phoneDemo.number);
+  const number = esc(phoneNumberText(phoneDemo.number));
+  return `<section class="v-phone-in-call">
+      <i>${phoneGlyph("call")}</i>
+      <p role="status">${phoneDemo.switching ? L("正在切换到 4G…", "Switching to 4G…") : phoneDemo.connected ? L("通话中", "In call") : L("正在呼叫…", "Calling…")}</p>
+      <b>${contact ? esc(contact.name) : number}</b>${contact ? `<small>${number}</small>` : ""}
+    </section>
+    <button class="v-phone-end" data-phone-action="call">${phoneGlyph("call")}${phoneDemo.switching ? L("取消", "Cancel") : L("挂断", "End call")}</button>`;
+}
+function phone({valet = false} = {}) {
+  const tabs = [["history", L("通话", "Calls"), "clock"], ["contacts", L("通讯录", "Contacts"), "user"], ["dial", L("拨号键盘", "Keypad"), "grid"]];
+  const block = valet ? valetPhoneBlock() : "";
+  const inCall = valet && phoneDemo.calling;
+  const formOpen = !inCall && phoneDemo.tab === "form";
+  let content;
+  if (inCall) {
+    content = valetPhoneInCall();
+  } else if (phoneDemo.tab === "dial") {
+    const letters = ["", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ", "", "+", ""];
+    const status = phoneDemo.calling ? L("正在呼叫…", "Calling…") : phoneDemo.ended ? L("通话已结束", "Call ended") : "";
+    const hint = block ? `<button class="v-phone-network" data-setting="net">${block}${ic("go")}</button>` : status || (valet && state.link === "wifi" ? L("拨号时自动切到 4G", "Calls switch to 4G automatically") : "");
+    content = `<div class="sim-phone-dial">
+      <div class="sim-phone-number"><output>${esc(phoneNumberText(phoneDemo.number))}${valet && !phoneDemo.number ? `<span>${L("输入号码", "Enter a number")}</span>` : ""}</output><button class="sim-phone-icon-button" data-phone-action="erase" aria-label="${L("删除一位", "Backspace")}">${phoneGlyph("erase")}</button></div>
+      <div class="sim-phone-status" role="status">${hint}</div>
+      <div class="sim-phone-keys">${[..."123456789*0#"].map((digit, i) => `<button data-phone-digit="${digit}" aria-label="${digit}"><span>${digit}</span>${letters[i] ? `<small>${letters[i]}</small>` : ""}</button>`).join("")}</div>
+      <button class="sim-phone-call${phoneDemo.calling ? " is-calling" : ""}" data-phone-action="call" ${phoneDemo.number && !block ? "" : "disabled"}>${phoneGlyph("call")}${phoneDemo.calling ? L("挂断", "End") : L("拨打", "Call")}</button>
+    </div>`;
+  } else if (phoneDemo.tab === "history") {
+    content = `<div class="sim-phone-filters">${[["all", L("全部", "All")], ["missed", L("未接", "Missed")]].map(([id, label]) => `<button data-phone-filter="${id}" aria-pressed="${(id === "missed") === phoneDemo.missed}">${label}</button>`).join("")}</div>
+      <div class="sim-phone-list">${(!phoneDemo.missed && phoneDemo.history.map(({number, date}) => phoneListRow(number,
+        phoneDemo.contacts.find(contact => contact.number === number)?.name, `${phoneGlyph("up")}${L("已拨", "Outgoing")}`, undefined,
+        date.toLocaleDateString(L("zh-CN", "en"), {weekday: "short"}))).join("")) || phoneEmpty(L("暂无通话记录", "No calls yet"))}</div>`;
+  } else if (phoneDemo.tab === "contacts") {
+    const search = L("搜索姓名或号码", "Search name or number");
+    content = `<div class="sim-phone-search"><label>${ic("search")}<input type="search" data-phone-search aria-label="${search}" placeholder="${search}"></label><button data-phone-action="add"><span aria-hidden="true">+</span>${L("新增联系人", "New contact")}</button></div>
+      <div class="sim-phone-list">${phoneDemo.contacts.length ? phoneDemo.contacts.map(({name, number}, index) => phoneListRow(number, name, esc(phoneNumberText(number)), index)).join("") : phoneEmpty(L("暂无联系人<br>点击右上角 + 新增", "No contacts.<br>Tap + to add one."))}
+      ${phoneDemo.contacts.length ? `<p class="sim-phone-empty" data-phone-no-match hidden>${L("未找到匹配的联系人", "No matching contacts.")}</p>` : ""}</div>`;
+  } else {
+    const contact = phoneDemo.contacts[phoneDemo.edit];
+    const title = contact ? L("修改联系人", "Edit contact") : L("新增联系人", "New contact");
+    content = `${valet ? v2Head(title) : `<header class="sim-phone-heading"><button class="sim-phone-icon-button" data-phone-tab="contacts" aria-label="${L("返回", "Back")}">${ic("back")}</button><b>${title}</b></header>`}
+      <form data-phone-contact>
+        <label>${L("姓名", "Name")}<input name="name" placeholder="${L("请输入姓名", "Enter a name")}" value="${esc(contact?.name || "")}" required maxlength="16"></label>
+        <label>${L("手机号码", "Phone number")}<input name="number" type="tel" placeholder="${L("请输入手机号码", "Enter a phone number")}" value="${esc(contact?.number || "")}" required maxlength="20" pattern="[+]?[0-9]+"></label>
+        <footer><button type="submit">${L("保存", "Save")}</button></footer>
+      </form>`;
   }
+  if (valet) {
+    const title = formOpen ? "" : v2Head(L("4G 电话", "4G Phone"), state.sim === "ext" ? L("外置 SIM", "External SIM") : "");
+    const navItems = [tabs[2], ["history", L("通话记录", "Recents"), "clock"], tabs[1]];
+    const nav = inCall || formOpen ? "" : `<div class="v-phone-tabs" role="group" aria-label="${L("电话分栏", "Phone views")}">${v2Slant(navItems.map(([id, label, glyph]) => [`data-phone-tab="${id}" aria-pressed="${id === phoneDemo.tab}"`, `${phoneGlyph(glyph)}${label}`]), navItems.findIndex(([id]) => id === phoneDemo.tab))}</div>`;
+    const foot = formOpen ? `<footer class="v-foot v-pfoot"><span></span><button data-phone-tab="contacts">${ic("back")}${L("通讯录", "Contacts")}</button></footer>` : v2Foot();
+    return `${bar()}<main class="sim-phone v-page v-phone" aria-label="${L("4G 电话", "4G Phone")}">${title}${nav}<div class="sim-phone-body">${content}</div>${foot}</main>`;
+  }
+  const nav = phoneDemo.tab === "form" ? "" : `<nav aria-label="${L("电话分栏", "Phone views")}">${tabs.map(([id, text, glyph]) => `<button data-phone-tab="${id}" aria-pressed="${id === phoneDemo.tab}">${phoneGlyph(glyph)}${text}</button>`).join("")}</nav>`;
+  return `${bar()}<main class="sim-phone" aria-label="${L("电话", "Phone")}"><div class="sim-phone-body">${content}</div>${nav}</main>`;
+}
+
+function phoneToggleCall() {
+  if (!phoneDemo.number) return;
+  if (!phoneDemo.calling && isV2() && valetPhoneBlock()) return;
+  if (phoneDemo.calling) return phoneEndCall();
+  phoneDemo.calling = true;
+  phoneDemo.connected = false;
+  phoneDemo.ended = false;
+  const placeCall = () => {
+    phoneDemo.history.unshift({number: phoneDemo.number, date: new Date()});
+    if (isV2()) later("phone-connect", 1300, () => {
+      phoneDemo.connected = true;
+      if (isV2() && state.screen === "phone") render();
+    });
+  };
+  if (isV2() && state.link === "wifi") {
+    phoneDemo.switching = true;
+    phoneDemo.restoreWifi = true;
+    later("phone-switch", 800, () => {
+      phoneDemo.switching = false;
+      state.link = "4G";
+      placeCall();
+      render();
+    });
+  } else placeCall();
+}
+function phoneEndCall() {
+  cancel("phone-switch");
+  cancel("phone-connect");
+  phoneDemo.ended = !phoneDemo.switching;
+  phoneDemo.calling = phoneDemo.connected = phoneDemo.switching = false;
+  if (phoneDemo.restoreWifi) state.link = "wifi";
+  phoneDemo.restoreWifi = false;
+  if (state.linkPending) settleLink(L("通话结束", "Call ended"));
+}
+function phoneBack() {
+  if (phoneDemo.tab !== "form") return false;
+  phoneDemo.tab = "contacts";
+  render();
+  return true;
+}
+function phonePage(dir) {
+  if (phoneDemo.tab === "form") return dir > 0;
+  const list = panel.querySelector(".sim-phone-list");
+  if (!list) return false;
+  const before = list.scrollTop;
+  list.scrollTop += dir * list.clientHeight;
+  return dir > 0 || list.scrollTop !== before;
+}
+panel.addEventListener("input", (event) => {
+  if (!event.target.matches("[data-phone-search]")) return;
+  const query = event.target.value.trim().toLowerCase();
+  const digits = query.replace(/\s/g, "");
+  let found = false;
+  panel.querySelectorAll("[data-phone-edit]").forEach(button => {
+    const {name, number} = phoneDemo.contacts[Number(button.dataset.phoneEdit)];
+    const match = name.toLowerCase().includes(query) || (digits && number.includes(digits));
+    button.closest(".sim-phone-row").hidden = !match;
+    found ||= match;
+  });
+  const empty = panel.querySelector("[data-phone-no-match]");
+  if (empty) empty.hidden = found;
+});
+panel.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-phone-tab],[data-phone-digit],[data-phone-action],[data-phone-number],[data-phone-filter],[data-phone-edit]");
+  if (!button) return;
+  const {phoneTab, phoneDigit, phoneAction, phoneNumber, phoneFilter, phoneEdit} = button.dataset;
+  if (phoneTab) {
+    phoneDemo.tab = phoneTab;
+    if (phoneTab === "history") phoneDemo.missed = false;
+  }
+  if (phoneFilter) phoneDemo.missed = phoneFilter === "missed";
+  if (phoneAction === "add" || phoneEdit !== undefined) {
+    phoneDemo.edit = phoneEdit === undefined ? null : Number(phoneEdit);
+    phoneDemo.tab = "form";
+  }
+  if (phoneDigit && !phoneDemo.calling) phoneDemo.number = (phoneDemo.number + phoneDigit).slice(0, 20);
+  if (phoneNumber) {
+    phoneDemo.tab = "dial";
+    if (!phoneDemo.calling) { phoneDemo.number = phoneNumber; phoneToggleCall(); }
+  }
+  if (phoneAction === "erase" && !phoneDemo.calling) phoneDemo.number = phoneDemo.number.slice(0, -1);
+  if (phoneAction === "call") phoneToggleCall();
   render();
 });
 panel.addEventListener("submit", (event) => {
   if (!event.target.matches("[data-phone-contact]")) return;
   event.preventDefault();
   const data = new FormData(event.target);
-  phoneDemo.contacts.push({name: data.get("name"), number: data.get("number")});
+  const contact = {name: data.get("name").trim(), number: data.get("number")};
+  if (!contact.name) { event.target.elements.name.focus(); return; }
+  if (phoneDemo.contacts.some((value, index) => value.number === contact.number && index !== phoneDemo.edit)) {
+    const input = event.target.elements.number;
+    input.setCustomValidity(L("该号码已在通讯录中", "This number is already saved"));
+    input.addEventListener("input", () => input.setCustomValidity(""), {once: true});
+    input.reportValidity();
+    return;
+  }
+  if (phoneDemo.edit === null) phoneDemo.contacts.push(contact);
+  else phoneDemo.contacts[phoneDemo.edit] = contact;
+  phoneDemo.tab = "contacts";
   render();
 });

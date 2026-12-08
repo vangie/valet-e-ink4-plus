@@ -43,6 +43,7 @@ function chin(dir) {
   if (blocked()) return;
   const s = state.screen;
   if (s === "settings" && dir < 0 && closeDiagnosticOverlay()) return;
+  if (s === "phone" && (phonePage(dir) || (dir < 0 && phoneBack()))) return;
   if (isV2() && v2Chin(dir)) return;
   if (!isV2() && s === "settings") return void classicSettingsChin(dir);
   if (!isV2() && s === "shelf" && typeof classicShelfChin === "function" && classicShelfChin(dir)) return;

@@ -286,6 +286,7 @@ div.wifi, .pager-page { height: calc(100% - 26px); padding: 8px 10px; box-sizing
 .u-back { position: absolute; left: 4px; top: 4px; width: 22px; height: 20px; }
 .u-back i, .u-kehead i, .rs-back i { display: block; width: 7px; height: 7px; margin: 0 auto; border-left: 1.6px solid #111; border-bottom: 1.6px solid #111; transform: rotate(45deg); }
 .u-pane { flex: 1; min-height: 0; margin: 0 4px 9px; padding: 6px 6px 0; overflow: hidden; display: flex; flex-direction: column; gap: 5px; }
+.u-pane, .u-help-body { touch-action: none; }
 .u-pane > * { flex: none; }
 .u-cap { margin: 3px 0 0; padding-left: 3px; font-size: 11px; font-weight: 400; }
 .u-sec { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
@@ -432,18 +433,56 @@ div.wifi, .pager-page { height: calc(100% - 26px); padding: 8px 10px; box-sizing
 .rs-ic-3 { border-radius: 50%; border-style: dotted; }
 .toast { z-index: 40; }
 
-.sim-phone { position: absolute; inset: 25px 0 0; display: flex; flex-direction: column; padding: 12px; gap: 6px; }
-.sim-phone-body { flex: 1; min-height: 0; overflow: auto; }
-.sim-phone-number { display: flex; justify-content: space-between; align-items: center; font-size: 20px; border-bottom: 1px solid; min-height: 40px; }
-.sim-phone-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin: 12px 0; }
-.sim-phone button, .sim-phone input { border: 1px solid; color: inherit; background: transparent; padding: 5px; }
-.sim-phone-keys button { font-size: 17px; }
-.sim-phone-keys small { display: block; font-size: 8px; min-height: 10px; }
-.sim-phone .sim-phone-call, .sim-phone [aria-pressed="true"] { color: var(--paper, white); background: var(--ink, black); }
-.sim-phone nav, .sim-phone form { display: flex; gap: 4px; }
-.sim-phone form { flex-wrap: wrap; margin-top: 12px; }
-.sim-phone input { width: 46%; }
-.sim-phone nav button { flex: 1; }
+/* 2.0.89 phone views: convert the firmware's 480×800 reference to the 246×438 simulated panel. */
+.sim-phone { --phone-paper: #f2f2f1; --phone-inset: 7px; --phone-footer: 35px; position: absolute; inset: 26px 0 0; display: flex; flex-direction: column; }
+.panel.v2 .sim-phone { top: 24px; }
+.sim-phone-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sim-phone button, .sim-phone input { border: 0; color: inherit; background: transparent; padding: 0; }
+.sim-phone-icon, .sim-phone .ic { display: block; width: 12px; height: 12px; flex: none; }
+.sim-phone button.sim-phone-icon-button, .sim-phone-avatar { display: grid; place-items: center; width: 20px; height: 20px; flex: none; border: 1px solid; border-radius: 5px; }
+.sim-phone-dial { flex: 1; min-height: 0; display: grid; grid-template-rows: 60px 16px minmax(0, 1fr) 20px 34px 19px; margin: 0 12px; }
+.sim-phone-number { position: relative; display: grid; place-items: center; border-bottom: 1px solid rgb(0 0 0 / .5); }
+.sim-phone-number output { max-width: calc(100% - 49px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.sim-phone-number button { position: absolute; right: 0; }
+.sim-phone-number .sim-phone-icon { width: 12px; height: 9px; }
+.sim-phone-status { display: grid; place-items: center; font-size: 9px; }
+.sim-phone-keys { display: grid; grid-template: repeat(4, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr)); gap: 12px 8px; }
+.sim-phone-keys button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid; border-radius: 8px; font-size: 18px; font-weight: 650; line-height: 1; }
+.sim-phone-keys small { font-size: 9px; font-weight: 400; }
+.sim-phone button.sim-phone-call { grid-row: 5; display: flex; align-items: center; justify-content: center; gap: 5px; border-radius: 5px; color: var(--phone-paper); background: var(--ink); font-size: 16px; font-weight: 650; }
+.sim-phone button.sim-phone-call.is-calling { color: var(--ink); border: 1.5px solid; background: var(--phone-paper); }
+.sim-phone-call:disabled { opacity: 1; cursor: default; }
+.sim-phone nav, .sim-phone form footer { height: var(--phone-footer); flex: none; margin: 0 var(--phone-inset); border-top: 1px solid; }
+.sim-phone nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 4px 1px; }
+.sim-phone nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 5px; font-size: 9px; line-height: 1.1; }
+.sim-phone button[aria-pressed="true"], .sim-phone form footer button { color: var(--phone-paper); background: var(--ink); font-weight: 650; }
+.sim-phone-filters { flex: none; display: flex; gap: 4px; margin: 0 var(--phone-inset); padding: 6px 0; border-bottom: 1px solid rgb(0 0 0 / .4); }
+.sim-phone-filters button { width: 39px; height: 18px; border: 1px solid; border-radius: 99px; font-size: 9px; }
+.sim-phone-filters button[aria-pressed="true"] { border-color: var(--ink); }
+.sim-phone-search { display: flex; flex: none; height: 22px; margin: 7px var(--phone-inset) 6px; border: 1px solid; border-radius: 5px; }
+.sim-phone-search label { display: flex; align-items: center; gap: 4px; padding: 0 5px; flex: 1; min-width: 0; }
+.sim-phone-search input { width: 100%; min-width: 0; font-size: 10px; }
+.sim-phone input:focus { outline: none; }
+.sim-phone-search:focus-within, .sim-phone form input:focus { box-shadow: inset 0 0 0 1px currentColor; }
+.sim-phone-search input::-webkit-search-cancel-button { appearance: none; }
+.sim-phone-search button { display: flex; align-items: center; gap: 3px; padding: 0 6px; border-left: 1px solid; font-size: 9px; font-weight: 650; white-space: nowrap; }
+.sim-phone-search button span { font-size: 18px; }
+.sim-phone-list { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; position: relative; padding: 0 var(--phone-inset); scrollbar-width: none; }
+.sim-phone-empty { position: absolute; inset: 50% 10% auto; transform: translateY(-50%); margin: 0; text-align: center; font-size: 12px; line-height: 1.55; }
+.sim-phone-row { display: flex; align-items: center; gap: 5px; min-height: 42px; border-bottom: 1px solid rgb(0 0 0 / .4); }
+.sim-phone-row:has([data-phone-edit]) { min-height: 36px; }
+.sim-phone-row[hidden] { display: none; }
+.sim-phone-row-label { display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0; text-align: left; }
+.sim-phone-row-copy { min-width: 0; display: grid; gap: 3px; }
+.sim-phone-row-copy b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.sim-phone-row-copy small, .sim-phone-day { display: flex; align-items: center; gap: 4px; font-size: 9px; }
+.sim-phone-row-copy small svg { width: 8px; height: 8px; }
+.sim-phone-heading { display: flex; flex: none; align-items: center; gap: 6px; height: 28px; margin: 0 var(--phone-inset); font-size: 13px; }
+.sim-phone form { display: flex; flex: 1; flex-direction: column; padding: 7px var(--phone-inset) 0; gap: 10px; }
+.sim-phone form label { display: grid; gap: 4px; font-size: 12px; font-weight: 650; }
+.sim-phone form input { width: 100%; height: 22px; padding: 0 5px; border: 1px solid; border-radius: 5px; font-size: 11px; font-weight: 400; }
+.sim-phone form footer { display: grid; align-items: center; margin: auto 0 0; }
+.sim-phone form footer button { height: 25px; border-radius: 10px; font-size: 12px; }
 
 .sim-wifi-password { position: absolute; inset: 24px 0 0; z-index: 15; background: var(--paper, white); padding: 14px; }
 .sim-wifi-password .uk-root { position: absolute; inset: auto 0 0; }

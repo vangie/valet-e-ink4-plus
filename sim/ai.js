@@ -315,13 +315,15 @@ function classicSettingsChin(dir) {
   log("已经到这一页的底。");
 }
 function uPaneEl() { return panel.querySelector("[data-u-pane]"); }
+function uPageTarget(el, from, dir) {
+  const step = el.matches("[data-u-helpbody]") ? el.clientHeight : Math.round(el.clientHeight * 0.9);
+  return Math.max(0, Math.min(el.scrollHeight - el.clientHeight, from + dir * step));
+}
 function uPage(dir) {
   const el = uPaneEl();
   if (!el) return false;
-  const max = el.scrollHeight - el.clientHeight;
-  if (max <= 2) return false;
-  const next = Math.max(0, Math.min(max, el.scrollTop + dir * Math.round(el.clientHeight * 0.9)));
-  if (next === el.scrollTop) return false;
+  const next = uPageTarget(el, el.scrollTop, dir);
+  if (Math.abs(next - el.scrollTop) < 1) return false;
   el.scrollTop = next;
   state.uScroll = next;
   uShowBar(el);
@@ -341,8 +343,7 @@ function uShowBar(el) {
 function uHelpPage(dir) {
   const el = panel.querySelector("[data-u-helpbody]");
   if (!el) return;
-  const max = el.scrollHeight - el.clientHeight;
-  el.scrollTop = Math.max(0, Math.min(max, el.scrollTop + dir * el.clientHeight));
+  el.scrollTop = uPageTarget(el, el.scrollTop, dir);
   state.uHelpScroll = el.scrollTop;
 }
 // render() 之后恢复翻到的位置（每次重画 innerHTML 都会丢）。
@@ -436,27 +437,74 @@ function chooseKeyAction(a) {
   render();
 }
 
-// 手势识别（2.0.84，screen_gesture.cc）：横向滑过 UiSx(60)（真屏约 85 px）算一次，左滑 = 下一页，右滑 = 上一页 / 返回；
-// 走的是固定的默认功能，不经过按键自定义。关掉开关后不再识别。键盘、滑块上不算。
+// 纵滑由设置列表处理，横滑才受全局「手势识别」开关控制（screen_gesture.cc）。
 let uSwipe = null;
 let uSwipeEat = false;
 panel.addEventListener("pointerdown", (e) => {
+  if (!e.isPrimary || isV2() || blocked() || e.button) return;
   uSwipe = null;
-  if (isV2() || !state.gestures || blocked() || e.button) return;
-  if (e.target.closest("input, [data-ime], .uk-root, .u-slider")) return;
-  uSwipe = { x: e.clientX, y: e.clientY };
+  if (e.target.closest("input, select, textarea, [data-ime], .uk-root, .u-slider")) return;
+  const pane = !state.uDialog && e.target.closest("[data-u-pane], [data-u-helpbody]");
+  if (!pane && !state.gestures) return;
+  uSwipe = { id: e.pointerId, x: e.clientX, y: e.clientY, pane, axis: null };
 });
+function uSwipePaneActive(s) {
+  return s.pane && panel.contains(s.pane) && !isV2() && !blocked() && !state.uDialog;
+}
+panel.addEventListener("pointermove", (e) => {
+  const s = uSwipe;
+  if (!s || e.pointerId !== s.id || !uSwipePaneActive(s) || s.axis === "x") return;
+  const dx = Math.abs(e.clientX - s.x), dy = e.clientY - s.y;
+  const el = s.pane;
+  if (!s.axis) {
+    if (dx >= 6 && dx > Math.abs(dy) * 1.2) { s.axis = "x"; return; }
+    if (Math.abs(dy) < 5 || Math.abs(dy) <= dx * 1.2) return;
+    s.axis = "y";
+    s.top = el.scrollTop;
+    // Pointer positions are in viewport pixels; scrollTop is in unscaled device pixels.
+    s.scale = el.getBoundingClientRect().height / el.offsetHeight || 1;
+    panel.setPointerCapture(e.pointerId);
+  }
+  el.scrollTop = Math.max(uPageTarget(el, s.top, -1), Math.min(uPageTarget(el, s.top, 1), s.top - dy / s.scale));
+});
+function uSettleSwipe(s, dir) {
+  const el = s.pane;
+  const target = uPageTarget(el, s.top, dir);
+  const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+  el.scrollTo({ top: target, behavior });
+  if (el.matches("[data-u-helpbody]")) state.uHelpScroll = target;
+  else state.uScroll = target;
+}
+panel.addEventListener("scroll", (e) => {
+  if (e.target.matches?.("[data-u-pane]") && e.target.scrollHeight > e.target.clientHeight) uShowBar(e.target);
+}, true);
 panel.addEventListener("pointerup", (e) => {
   const s = uSwipe;
+  if (!s || e.pointerId !== s.id) return;
   uSwipe = null;
-  if (!s || isV2() || !state.gestures) return;
+  if (isV2() || blocked()) return;
   const dx = e.clientX - s.x, dy = e.clientY - s.y;
-  if (Math.abs(dx) < 31 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+  const vertical = s.axis === "y" && uSwipePaneActive(s);
+  const horizontal = s.axis !== "y" && state.gestures && Math.abs(dx) >= 31 && Math.abs(dx) >= Math.abs(dy) * 1.2;
+  if (!vertical && !horizontal) return;
   uSwipeEat = true;
   setTimeout(() => { uSwipeEat = false; }, 0);
+  if (vertical) {
+    // 小幅拖动松手回到原页；滑到边缘也不会退出设置。
+    uSettleSwipe(s, Math.abs(dy) < 24 ? 0 : (dy < 0 ? 1 : -1));
+    return;
+  }
   log(dx < 0 ? "左滑：下一页。" : "右滑：上一页 / 返回。");
   chin(dx < 0 ? 1 : -1);
 });
+function uCancelSwipe(e) {
+  const s = uSwipe;
+  if (!s || s.id !== e.pointerId) return;
+  uSwipe = null;
+  if (s.axis === "y" && uSwipePaneActive(s)) uSettleSwipe(s, 0);
+}
+panel.addEventListener("pointercancel", uCancelSwipe);
+panel.addEventListener("lostpointercapture", (e) => { if (e.target === panel) uCancelSwipe(e); });
 panel.addEventListener("click", (e) => {
   if (!uSwipeEat) return;
   uSwipeEat = false;

@@ -204,14 +204,14 @@ const ABOUT = {
     "第 2 页的「蟠」当作机内字库没有的字（假数据），画成方框，页脚会提示。设置 → 阅读与字库里装上扩展字库就能显示。",
   ]],
   classic: [`官方设计 · ${UPSTREAM.prototypeVersion} 原型`, "参照官方 2.0.89 的公开源码。电话应用演示外置 SIM 拨号，Valet 的助理语音通话在新设计里。", [
-    "首页是斜切时钟和六格应用，灰键翻到第二屏。",
+    "首页右侧灰键翻到第二屏，点「电话」可体验 4G 拨号、联系人和通话记录。",
     "百问按住说话，回答分页。设置 → 对话里云服务只显示当前那一家，不能换。",
     "正文里短按 AI 唤醒键出阅读卡片，长按才进百问。卡片底部四个页签：目录、字体、书签、设置；设置里文字排版有对齐方式和页内插图，底栏信息可以上下分栏。",
     "设置首页分四组：连接、显示、使用偏好、系统。按键与手势里可以给七个键的短按、长按换功能；改过的键在这里真的按新功能走。",
     "书架顶上的搜索框搜全部书，弹出官方的拼音键盘。页头「输入法」可以单独看键盘的每个状态。",
   ]],
 };
-const JUMPS = [["home", "首页"], ["home-call", "有通话首页"], ["home-nocall", "无通话首页"], ["shelf", "书架"], ["reader", "正文"], ["ask", "提问"], ["call", "通话"], ["settings", "设置"], ["standby", "待机"], ["setup", "配置页"]];
+const JUMPS = [["home", "首页"], ["home-call", "有通话首页"], ["home-nocall", "无通话首页"], ["shelf", "书架"], ["reader", "正文"], ["ask", "提问"], ["call", "助理通话"], ["phone", "4G 电话"], ["settings", "设置"], ["standby", "待机"], ["setup", "配置页"]];
 
 function renderAbout() {
   if (IS_INLINE) return;
@@ -288,11 +288,15 @@ function jumpTo(id) {
     return v2OpenFloat(false);
   }
   if (id === "wallpaper" && isV2()) return go("wallpaper");
+  if (id === "phone") {
+    if (isV2()) state.homePage = 1;
+    return go("phone");
+  }
   if (id.startsWith("settings/") && isV2()) return openSetting(id.slice("settings/".length));
   if (id === "ask") return go("ai");
   if (id === "call") {
     if (isV2()) return v2GoLive();
-    return go("ai"); // 官方设计没有通话
+    return go("ai"); // 官方设计的百问没有助理通话；蜂窝电话单独使用 phone。
   }
   if (id === "settings") go("settings");
   // 配置页：设备停在「添加助理」，在 Wi-Fi 上就走同一个 Wi-Fi，否则开临时热点；浏览器小窗直接打开
