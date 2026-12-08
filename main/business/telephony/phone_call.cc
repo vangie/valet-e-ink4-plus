@@ -79,6 +79,7 @@ static bool s_running = false;
 static bool s_hangup_requested = false;
 static TaskHandle_t s_task = nullptr;
 static char s_number[kPhoneNumberMaxChars + 1] = {};
+static uint8_t s_experiment = 0;  // kPhoneExp* flags, test builds only
 
 static void SetPhase(PhoneCallPhase phase) {
     std::lock_guard<std::mutex> lock(s_mutex);
@@ -406,10 +407,13 @@ static PhoneCallEnd RunCall(const char* number, std::time_t start_epoch) {
         return PhoneCallEnd::LocalHangup;
     }
 
+    const uint8_t experiment = PhoneCallExperiment();
+    if (experiment) PHONE_TRACE("operation=dial stage=experiment flags=%u", unsigned(experiment));
     // 先选路并开功放，避免回铃音开头被截断
     PowerNeedHold call(PowerNeed::PhoneCall);
     PhoneAudioRoute route{board};
-    const esp_err_t route_err = board.SetCellularVoiceRoute(true);
+    const esp_err_t route_err =
+        (experiment & kPhoneExpNoVoiceRoute) ? ESP_OK : board.SetCellularVoiceRoute(true);
     if (route_err != ESP_OK) {
         ESP_LOGE(kTag, "operation=dial stage=audio_route code=%d result=not_dialed", int(route_err));
         {
@@ -420,6 +424,10 @@ static PhoneCallEnd RunCall(const char* number, std::time_t start_epoch) {
     }
     SetPhase(PhoneCallPhase::Dialing);
     TraceBattery("dial");
+    if (experiment & kPhoneExpModemAwake) {
+        const esp_err_t err = RunAt(nt26, "AT+ECSCLKEX=0", resp, kAtShortMs);
+        PHONE_TRACE("operation=dial stage=modem_sleep_off code=%d", int(err));
+    }
     // 已选 4G 的用户仍可尝试拨号：部分运营商可回落到 2G/3G 语音。
     PhoneCallEnd end = PhoneCallEnd::StartFailed;
     try {
@@ -451,6 +459,11 @@ static PhoneCallEnd RunCall(const char* number, std::time_t start_epoch) {
                  AtLogSanitize(resp, 120).c_str());
     }
     TraceBattery("end");
+    if (experiment & kPhoneExpModemAwake) {
+        // Same values the modem driver sets at start-up (kModemSleepTimeoutS = 3).
+        const esp_err_t err = RunAt(nt26, "AT+ECSCLKEX=1,3,30", resp, kAtShortMs);
+        PHONE_TRACE("operation=call stage=modem_sleep_restore code=%d", int(err));
+    }
     // 释放 PhoneCall 后可能立即进入待机并卸载 SD，须在此之前登记通话记录写入
     AppendOutgoingLog(number, start_epoch);
     return end;
@@ -544,4 +557,20 @@ void PhoneCallHangup() {
 PhoneCallSnapshot PhoneCallGetSnapshot() {
     std::lock_guard<std::mutex> lock(s_mutex);
     return s_snapshot;
+}
+
+bool PhoneCallSetExperiment(uint8_t flags) {
+#ifdef VALET_TEST_PHONE_DIAGNOSTICS
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_experiment = flags;
+    return true;
+#else
+    (void)flags;
+    return false;
+#endif
+}
+
+uint8_t PhoneCallExperiment() {
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_experiment;
 }

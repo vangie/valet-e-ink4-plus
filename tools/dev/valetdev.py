@@ -21,6 +21,7 @@ socket. The port is never reopened on its own — after the device drops off USB
     valetdev.py sdlog out.txt      # the log the device keeps on its SD card (covers times nothing was listening)
     valetdev.py at 'AT+CPIN?'      # one AT command to the 4G modem; long digit runs come back masked
     valetdev.py phone status|hangup|dial NUMBER   # the phone app's call state; dial places a real call
+    valetdev.py phone exp N        # phone-diagnostics builds: 1 = no call audio to the speaker, 2 = modem awake, 3 = both
     valetdev.py flash              # write build-devtest app to ota_0, reattach
     valetdev.py stop
 
@@ -314,7 +315,7 @@ def main():
     p = sub.add_parser("at", help="send one AT command to the 4G modem (not ATD; use `phone dial`)")
     p.add_argument("line"); p.add_argument("--ms", type=int, default=3000)
     p = sub.add_parser("phone", help="phone app call state: status | hangup | dial NUMBER (places a real call)")
-    p.add_argument("op", choices=["status", "hangup", "dial"]); p.add_argument("number", nargs="?", default="")
+    p.add_argument("op", choices=["status", "hangup", "dial", "exp"]); p.add_argument("number", nargs="?", default="")
     p = sub.add_parser("assistant-url"); p.add_argument("url")
     p = sub.add_parser("assistant-name", help="rename an assistant (by its current name); keeps address and credentials")
     p.add_argument("old"); p.add_argument("new")

@@ -58,3 +58,11 @@ void PhoneCallHangup();
 
 /** @brief 读取通话状态快照，可在任意任务调用。 */
 PhoneCallSnapshot PhoneCallGetSnapshot();
+
+// Bench experiments for the modem restart ~4.6 s after ATD (CloudZao#7), set over the dev link.
+inline constexpr uint8_t kPhoneExpNoVoiceRoute = 1;  // leave the amplifier on the Bluetooth input: no call audio in the speaker
+inline constexpr uint8_t kPhoneExpModemAwake = 2;    // AT+ECSCLKEX=0 for the call, restored afterwards
+
+/** @brief Set experiment flags for the next calls; false when this build has no phone diagnostics. */
+bool PhoneCallSetExperiment(uint8_t flags);
+uint8_t PhoneCallExperiment();

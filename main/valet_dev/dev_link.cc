@@ -472,14 +472,20 @@ void PhoneCmd(uint32_t id, const std::string& op, const std::string& number) {
         }
     } else if (op == "hangup") {
         PhoneCallHangup();
+    } else if (op == "exp") {
+        if (!PhoneCallSetExperiment(static_cast<uint8_t>(atoi(number.c_str())))) {
+            Reply(id, false, ",\"code\":\"NO_PHONE_DIAGNOSTICS\"");
+            return;
+        }
     } else if (op != "status") {
         Reply(id, false, ",\"code\":\"BAD_OP\"");
         return;
     }
     const auto snap = PhoneCallGetSnapshot();
     const int64_t active_s = snap.active_since_us > 0 ? (esp_timer_get_time() - snap.active_since_us) / 1000000 : -1;
-    Reply(id, true, ",\"phase\":%d,\"last_end\":%d,\"sequence\":%lu,\"active_s\":%lld", int(snap.phase),
-          int(snap.last_end), static_cast<unsigned long>(snap.sequence), static_cast<long long>(active_s));
+    Reply(id, true, ",\"phase\":%d,\"last_end\":%d,\"sequence\":%lu,\"active_s\":%lld,\"exp\":%u", int(snap.phase),
+          int(snap.last_end), static_cast<unsigned long>(snap.sequence), static_cast<long long>(active_s),
+          unsigned(PhoneCallExperiment()));
 }
 
 bool Int(const cJSON* root, const char* name, int* out, int fallback, bool required = false) {
