@@ -136,7 +136,8 @@ static const ConfigField kFields[] = {
     CFG_BOOL("wallpaper", "stb_overlay", false),
     CFG_INT("clock", "offset", 1000000, -50400, 1000000),
     CFG_TEXT("clock", "timezone", "", 96),
-    CFG_INT("chat_cloud", "provider", BOARD_CHAT_PROVIDER_DEFAULT, 0, 2),
+    // Valet: 3 = 自建 (ChatCloudProvider::Custom); 2.0.89 allowed 0–2 and reset it on import.
+    CFG_INT("chat_cloud", "provider", BOARD_CHAT_PROVIDER_DEFAULT, 0, 3),
     CFG_BOOL("chat_cloud", "xz_tts", true),
     CFG_BOOL("chat_cloud", "yx_tts", true),
     CFG_TEXT("ota", "skip_ver", "", 0),
