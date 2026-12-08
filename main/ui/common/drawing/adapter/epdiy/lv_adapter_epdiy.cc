@@ -34,6 +34,7 @@
 #include "lv_adapter_epdiy.h"
 #include "ui/common/widgets/status_bar_icons.h"
 #include "valet_net/proxy.h"
+#include "ui/common/drawing/font/valet_fonts.h"
 #include "assets/lang_config.h"
 #include "assets/lang_screen.h"
 #include "boards/common/audio/audio_codec.h"
@@ -687,8 +688,10 @@ bool LvAdapterEpdiy::Init(bool cellular_hardware) {
     esp_err_t err = mmap_assets_new(&mmap_cfg, &s_resources);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "mmap_assets_new failed: %s", esp_err_to_name(err));
+        ValetFontsBind(nullptr);   // Valet 字库退回界面字库，不画空白
         return false;
     }
+    ValetFontsBind(s_resources);   // Valet 字库的字形图在资源分区里
 
     esp_lv_fs_handle_t fs_handle = nullptr;
     const fs_cfg_t fs_cfg = {

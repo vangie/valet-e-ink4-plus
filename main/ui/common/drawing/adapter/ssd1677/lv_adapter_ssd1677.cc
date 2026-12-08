@@ -1,3 +1,4 @@
+#include "ui/common/drawing/font/valet_fonts.h"
 #include <algorithm>
 #include <cerrno>
 #include <cstdint>
@@ -2050,6 +2051,7 @@ LvAdapterSsd1677::LvAdapterSsd1677(const esp_lcd_panel_handle_t panel, const esp
         .flags = {.mmap_enable = true},
     };
     ESP_ERROR_CHECK(mmap_assets_new(&mmap_cfg, &resources_assets_));
+    ValetFontsBind(resources_assets_);   // Valet 字库的字形图在资源分区里（这块板没打进去就退回界面字库）
 
     esp_lv_fs_handle_t fs_handle = nullptr;
     const fs_cfg_t fs_cfg = {

@@ -18,7 +18,7 @@
 #include "business/telephony/phone_contacts.h"
 #include "ui/common/drawing/font/fontpack_lvgl.h"
 #include "ui/common/drawing/rendering/home_icon_source.h"
-#include "ui/home/home_valet_font.h"
+#include "ui/common/drawing/font/valet_fonts.h"
 
 // Valet 设计（模拟器 sim/ 新设计 → 电话 → 拨号键盘）：号码区 122、状态行 61、方格按键、
 // 底部通栏「拨打」89 高紧贴页脚；全部直角。通话中号码和按键藏起，换成居中的「通话中」。

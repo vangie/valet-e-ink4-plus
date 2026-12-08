@@ -7,7 +7,7 @@
 #include <esp_timer.h>
 #include <lvgl.h>
 #include "ui/common/widgets/screen_text.h"
-#include "ui/home/home_valet_font.h"
+#include "ui/common/drawing/font/valet_fonts.h"
 #include "assets/lang_screen.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "assets/lang_config.h"

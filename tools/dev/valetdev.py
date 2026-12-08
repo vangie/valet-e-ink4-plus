@@ -22,7 +22,7 @@ socket. The port is never reopened on its own — after the device drops off USB
     valetdev.py at 'AT+CPIN?'      # one AT command to the 4G modem; long digit runs come back masked
     valetdev.py phone status|hangup|dial NUMBER   # the phone app's call state; dial places a real call
     valetdev.py phone exp N        # phone-diagnostics builds: 1 = no call audio to the speaker, 2 = modem awake, 3 = both
-    valetdev.py flash              # write build-devtest app to ota_0, reattach
+    valetdev.py flash              # write build-devtest app to ota_0 and resources.bin, reattach
     valetdev.py stop
 
 A screenshot is what the firmware asked the panel to show. Grey levels,
@@ -48,6 +48,7 @@ SOCK = STATE / "valetdev.sock"
 LOG = STATE / "device.log"
 APP = REPO / "build-devtest" / "Metalio-E-Ink4-Plus.bin"
 OTA0 = 0x80000  # partitions/v1/16m.csv; the official image stays in ota_1
+RESOURCES = 0xa80000  # icons and the glyph images of Valet's own fonts
 PUSH = 16     # newlines after each command; 8 were enough when measured
 SECRET = re.compile(r"(?i)(token|secret|password|passwd|authorization|api[_-]?key|code)(\"?\s*[=:]\s*\"?)[^\s\",&}]+")
 
@@ -484,10 +485,14 @@ def main():
         except OSError:
             sys.exit("not running: start `valetdev.py serve` first")
         time.sleep(0.5)
-        # App slot only: NVS, fonts, resources and the official image in ota_1 are not written.
+        # App slot and the resources partition: the app only accepts the resources image it was built
+        # with (file count and checksum), and Valet's font glyphs live there. NVS, the UI font pack and
+        # the official image in ota_1 are not written.
+        resources = image.parent / "mmap_build/device/resources/resources.bin"
+        targets = [hex(OTA0), str(image)] + ([hex(RESOURCES), str(resources)] if resources.exists() else [])
         result = subprocess.run([sys.executable, "-m", "esptool", "--chip", "esp32s31", "--port", status["port"],
                                  "--before", "usb-reset", "--after", "hard-reset", "--no-stub",
-                                 "write-flash", hex(OTA0), str(image)])
+                                 "write-flash", *targets])
         # Stay off the port until the app is up: bytes sent while it boots can leave the chip's USB
         # receive path out of step (see TakeStrandedUsbBytes in panel_vcom.cc).
         time.sleep(15.0)

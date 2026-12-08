@@ -50,7 +50,8 @@ spiffs_create_partition_assets(
     "${BOARD_ASSET_DIR}"
     IMPORT_INC_PATH "${_resource_include_dir}"
     FLASH_IN_PROJECT
-    MMAP_FILE_SUPPORT_FORMAT ".jpg,.png,.eaf,.a2i1"
+    # .vfnt：Valet 字库的字形图（tools/generate_valet_fonts.py），程序里只留字形表
+    MMAP_FILE_SUPPORT_FORMAT ".jpg,.png,.eaf,.a2i1,.vfnt"
     MMAP_SUPPORT_SJPG
     MMAP_SUPPORT_SPNG
     MMAP_SPLIT_HEIGHT 16

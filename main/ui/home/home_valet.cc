@@ -1,7 +1,7 @@
 #include "ui/home/home_valet.h"
 #include "ui/home/home_screen_ui.h"
 #include "ui/home/home_hero.h"
-#include "ui/home/home_valet_font.h"
+#include "ui/common/drawing/font/valet_fonts.h"
 #include "business/app_store/app_store_icons.h"
 #include "ui/apps/app_store/app_store_screen.h"
 #include "ui/common/drawing/rendering/home_icon_source.h"

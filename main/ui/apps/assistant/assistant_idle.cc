@@ -10,7 +10,7 @@
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/common/runtime/screen_common_nav.h"
 #include "ui/apps/settings/settings_screen.h"
-#include "ui/home/home_valet_font.h"
+#include "ui/common/drawing/font/valet_fonts.h"
 #include "valet_reading_context.h"
 
 // Icons are LVGL strokes based on the supplied artwork.

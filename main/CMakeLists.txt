@@ -457,6 +457,7 @@ idf_component_register(
 
         "ui/common/drawing/font/font_loader.c"
         "ui/common/drawing/font/fontpack_lvgl.cc"
+        "ui/common/drawing/font/valet_fonts.cc"
         "ui/common/drawing/font/ui_fonts.cc"
         "ui/common/drawing/font/epdfont.cc"
         "ui/common/drawing/font/ttf_convert.cc"
@@ -650,7 +651,7 @@ set(VALET_NO_EXCEPTION_SOURCES
     "ui/common/widgets/status_bar_icons.cc"
     "ui/common/widgets/storage_error_text.cc"
     "ui/home/home_valet.cc"
-    "ui/home/home_valet_font.cc"
+    "ui/common/drawing/font/valet_fonts.cc"
     "ui/home/valet_page.cc"
     "valet_book_search.cc"
     "valet_book_tools.cc"

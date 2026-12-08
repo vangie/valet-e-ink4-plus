@@ -25,7 +25,7 @@
 #include "ui/apps/settings/bluetooth/bluetooth_screen.h"
 #include "ui/apps/settings/settings_common.h"
 #include "ui/home/valet_page.h"
-#include "ui/home/home_valet_font.h"
+#include "ui/common/drawing/font/valet_fonts.h"
 #include "ui/common/widgets/screen_text.h"
 #include "ui/apps/settings/settings_conversation_tab.h"
 #include "ui/apps/settings/settings_font_tab.h"

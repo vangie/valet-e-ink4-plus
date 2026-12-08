@@ -30,7 +30,7 @@
 #include "assets/lang_config.h"
 #include "boards/common/board/board.h"
 #include "ui/common/drawing/font/fontpack_lvgl.h"
-#include "ui/home/home_valet_font.h"
+#include "ui/common/drawing/font/valet_fonts.h"
 #include "ui/apps/standby/standby_classic_priv.h"
 #include "ui/apps/standby/standby_classic_todos.h"
 #include "ui/apps/standby/standby_classic_ui.h"

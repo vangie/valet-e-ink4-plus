@@ -2,7 +2,7 @@
 #include "ui/common/widgets/screen_text.h"
 #include "ui/common/drawing/font/fontpack_lvgl.h"
 #include "ui/common/runtime/haptic_feedback.h"
-#include "ui/home/home_valet_font.h"
+#include "ui/common/drawing/font/valet_fonts.h"
 #include "ui/common/runtime/screen_common_nav.h"
 #include "assets/lang_config.h"
 #include <cstring>
