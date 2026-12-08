@@ -19,7 +19,7 @@
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/weather_view.h"
 
-static constexpr lv_coord_t kPad = UiSx(14);
+static constexpr lv_coord_t kPad = UiSx(23);  // Valet 左右边线 33 px
 static constexpr lv_coord_t kFilterTop = UiSy(12);
 static constexpr lv_coord_t kFilterH = UiSy(32);
 static constexpr lv_coord_t kFilterW = UiSx(76);
@@ -119,7 +119,7 @@ static void CreateMissedTag(lv_obj_t* parent, lv_coord_t x, lv_coord_t y) {
     lv_obj_set_size(tag, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_style_bg_color(tag, UiColorForeground(), 0);
     lv_obj_set_style_bg_opa(tag, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(tag, UiSx(5), 0);
+    lv_obj_set_style_radius(tag, 0, 0);
     lv_obj_set_style_pad_hor(tag, UiSx(6), 0);
     lv_obj_set_style_pad_ver(tag, UiSy(1), 0);
     lv_obj_set_pos(tag, x, y);

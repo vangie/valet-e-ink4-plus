@@ -13,10 +13,10 @@
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/common/widgets/screen_common.h"
 
-static constexpr lv_coord_t kPad = UiSx(14);
+static constexpr lv_coord_t kPad = UiSx(23);  // Valet 左右边线 33 px
 static constexpr lv_coord_t kFieldH = UiSy(40);
-static constexpr lv_coord_t kSaveH = UiSy(46);
-static constexpr lv_coord_t kRadius = UiSx(10);
+static constexpr lv_coord_t kSaveH = 89;       // 同拨号页「拨打」
+static constexpr lv_coord_t kRadius = 0;      // Valet：直角
 static constexpr lv_coord_t kBorder = 2;
 static constexpr lv_coord_t kActiveBorder = 4;
 
@@ -144,7 +144,7 @@ static lv_coord_t CreateField(lv_obj_t* root, lv_coord_t y, const char* label_te
     return y + kFieldH;
 }
 
-void AddContactViewCreate(const PhoneViewArea& area, lv_coord_t footer_height, const PhoneContact* editing) {
+void AddContactViewCreate(const PhoneViewArea& area, const PhoneContact* editing) {
     s_ui = {};
     s_ui.editing = editing != nullptr;
     PhoneContactsRequestLoad();
@@ -165,16 +165,14 @@ void AddContactViewCreate(const PhoneViewArea& area, lv_coord_t footer_height, c
     // 保存时统一校验号码，避免字符过滤被公共输入法误报为内存不足。
     lv_textarea_set_max_length(s_ui.number_input, kPhoneNumberMaxChars);
 
-    const lv_coord_t footer_top = area.height - footer_height;
-    PhoneCreateFooterRule(area.root, area.width, footer_top);
 
     lv_obj_t* save = lv_obj_create(area.root);
     lv_obj_remove_style_all(save);
     lv_obj_set_size(save, area.width - 2 * kPad, kSaveH);
-    lv_obj_set_pos(save, kPad, footer_top + (footer_height - kSaveH) / 2);
+    lv_obj_set_pos(save, kPad, area.height - kSaveH);
     lv_obj_set_style_bg_color(save, UiColorForeground(), 0);
     lv_obj_set_style_bg_opa(save, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(save, kRadius * 2, 0);
+    lv_obj_set_style_radius(save, kRadius, 0);
     lv_obj_clear_flag(save, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(save, LV_OBJ_FLAG_CLICKABLE);
     HapticAttachClick(save);

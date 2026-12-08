@@ -13,21 +13,30 @@
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/common/runtime/input/screen_gesture.h"
 #include "ui/common/widgets/screen_text.h"
+#include "assets/lang_config.h"
+#include "boards/common/board/board.h"
+#include "business/telephony/phone_contacts.h"
+#include "ui/common/drawing/font/fontpack_lvgl.h"
+#include "ui/common/drawing/rendering/home_icon_source.h"
+#include "ui/home/home_valet_font.h"
 
+// Valet 设计（模拟器 sim/ 新设计 → 电话 → 拨号键盘）：号码区 122、状态行 61、方格按键、
+// 底部通栏「拨打」89 高紧贴页脚；全部直角。通话中号码和按键藏起，换成居中的「通话中」。
 static constexpr lv_coord_t kPad = UiSx(23);
-static constexpr lv_coord_t kKeyGapX = UiSx(15);
-static constexpr lv_coord_t kKeyGapY = UiSy(22);
-static constexpr lv_coord_t kKeyRadius = UiSx(16);
-static constexpr lv_coord_t kRadius = UiSx(10);
-static constexpr lv_coord_t kNumberAreaH = UiSy(110);  // 号码区高度，即分隔线位置
-static constexpr lv_coord_t kBackspaceSize = UiSx(40);
-static constexpr lv_coord_t kBackspaceGlyphW = UiSx(22);
-static constexpr lv_coord_t kBackspaceGlyphH = UiSx(16);
-static constexpr lv_coord_t kKeysTopGap = UiSy(30);  // 分隔线到按键，状态行居中其中
-static constexpr lv_coord_t kKeysBottomGap = UiSy(36);
+static constexpr lv_coord_t kKeyGapX = 14;
+static constexpr lv_coord_t kKeyGapY = 13;
+static constexpr lv_coord_t kKeyRadius = 0;
+static constexpr lv_coord_t kRadius = 0;
+static constexpr lv_coord_t kNumberAreaH = 122;  // 号码区高度，即分隔线位置
+static constexpr lv_coord_t kBackspaceSize = 56;
+static constexpr lv_coord_t kBackspaceGlyphW = 30;
+static constexpr lv_coord_t kBackspaceGlyphH = 24;
+static constexpr lv_coord_t kKeysTopGap = 62;  // 分隔线到按键，状态行居中其中
+static constexpr lv_coord_t kKeysBottomGap = 27;
 static constexpr lv_coord_t kKeyTextGap = UiSy(4);  // 按键数字底与字母顶之间
-static constexpr lv_coord_t kActionH = UiSy(62);
-static constexpr lv_coord_t kActionGap = UiSy(34);
+static constexpr lv_coord_t kActionH = 89;
+static constexpr lv_coord_t kActionGap = 0;
+static constexpr lv_coord_t kCallIcon = 139;   // 通话中的图标方框
 
 struct PhoneDialKey {
     const char* digit;    // 拨号字符
@@ -43,6 +52,13 @@ static const PhoneDialKey kKeys[] = {
 };
 
 struct PhoneDialpadUi {
+    lv_obj_t* root = nullptr;         // 内容区
+    lv_obj_t* dial_group = nullptr;   // 号码区、状态行、按键（通话中藏起）
+    lv_obj_t* call_group = nullptr;   // 通话中：图标、状态、名字、号码
+    lv_obj_t* call_status = nullptr;  // 通话中的状态
+    lv_obj_t* call_name = nullptr;    // 联系人名字，或号码
+    lv_obj_t* call_number = nullptr;  // 有联系人时的号码
+    lv_obj_t* placeholder = nullptr;  // 没输号码时的「输入号码」
     lv_obj_t* number_lbl = nullptr;   // 拨号号码标签
     lv_obj_t* status_lbl = nullptr;   // 通话状态标签
     lv_obj_t* action_btn = nullptr;   // 拨号或挂断按钮
@@ -62,25 +78,88 @@ static int s_seen_elapsed = -1;
 static bool s_calling = false;
 static bool s_long_pressed = false;  // 长按 0 输入 + 后吞掉随后的 CLICKED
 
+// 号码和按键数字：44 px 半粗（只有数字和 + * # 空格）
 static const lv_font_t* DigitFont() {
-    return UiFont(UiFontRole::LargeEmphasis);
+    return &kValetDialFont;
 }
+
+static const char* ZhEn(const char* zh, const char* en) {
+    return std::strcmp(LangCurrent(), "zh-CN") == 0 ? zh : en;
+}
+
+static void RefreshActionButton();
 
 static void RefreshNumber() {
     if (s_ui.number_lbl == nullptr) {
         return;
     }
     lv_label_set_text(s_ui.number_lbl, PhoneFormatNumber(s_number).c_str());
+    if (s_number[0] == '\0') {
+        lv_obj_remove_flag(s_ui.placeholder, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_add_flag(s_ui.placeholder, LV_OBJ_FLAG_HIDDEN);
+    }
+    RefreshActionButton();   // 没号码时「拨打」是空心的
+}
+
+// 通话中：名字（通讯录里有）或号码居中，号码另起一行
+static void RefreshCallParty() {
+    if (s_ui.call_name == nullptr) {
+        return;
+    }
+    const std::string number = PhoneFormatNumber(s_number);
+    std::string name;
+    if (const PhoneContactList contacts = PhoneContactsGet()) {
+        for (const auto& c : *contacts) {
+            if (c.number == s_number) {
+                name = c.name;
+                break;
+            }
+        }
+    }
+    // 名字可能是中文，数字字库没有，换界面字库的大号粗体
+    lv_obj_set_style_text_font(s_ui.call_name, name.empty() ? DigitFont() : UiFont(UiFontRole::LargeEmphasis), 0);
+    lv_label_set_text(s_ui.call_name, name.empty() ? number.c_str() : name.c_str());
+    lv_label_set_text(s_ui.call_number, name.empty() ? "" : number.c_str());
+    if (name.empty()) {
+        lv_obj_add_flag(s_ui.call_number, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_remove_flag(s_ui.call_number, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+// 通话中藏起号码区和按键、页面藏起分栏；拨打按钮始终贴在内容区底部
+static void ApplyCallMode() {
+    if (s_ui.root == nullptr) {
+        return;
+    }
+    PhoneShellSetCallMode(s_calling);
+    if (s_calling) {
+        RefreshCallParty();
+        lv_obj_add_flag(s_ui.dial_group, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_remove_flag(s_ui.call_group, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_remove_flag(s_ui.dial_group, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_ui.call_group, LV_OBJ_FLAG_HIDDEN);
+    }
+    // 号码层按不通话时的内容区排好；通话中内容区往上多出分栏的高度，号码层跟着往下挪，留在原处
+    const lv_coord_t height = lv_obj_get_height(s_ui.root);
+    lv_obj_set_y(s_ui.dial_group, s_calling ? kPhoneTabsH : 0);
+    lv_obj_set_y(s_ui.action_btn, height - kActionH - kActionGap);
+    lv_obj_update_layout(s_ui.call_group);
+    lv_obj_set_y(s_ui.call_group, std::max<lv_coord_t>(0, (height - kActionH - lv_obj_get_height(s_ui.call_group)) / 2));
 }
 
 static void RefreshActionButton() {
     if (s_ui.action_btn == nullptr) {
         return;
     }
-    const lv_color_t fill = s_calling ? UiColorBackground() : UiColorForeground();
-    const lv_color_t text = s_calling ? UiColorForeground() : UiColorBackground();
+    // 拨打 / 挂断都是黑底；没号码时「拨打」空心，点了也没用
+    const bool hollow = !s_calling && s_number[0] == '\0';
+    const lv_color_t fill = hollow ? UiColorBackground() : UiColorForeground();
+    const lv_color_t text = hollow ? UiColorForeground() : UiColorBackground();
     lv_obj_set_style_bg_color(s_ui.action_btn, fill, 0);
-    lv_obj_set_style_border_width(s_ui.action_btn, s_calling ? 3 : 0, 0);
+    lv_obj_set_style_border_width(s_ui.action_btn, hollow ? 2 : 0, 0);
     lv_obj_set_style_text_color(s_ui.action_icon, text, 0);
     lv_obj_set_style_text_color(s_ui.action_lbl, text, 0);
     lv_label_set_text(s_ui.action_lbl, s_calling ? LangString_PHONE_HANGUP : LangString_PHONE_DIAL);
@@ -126,8 +205,12 @@ static const char* EndText(PhoneCallEnd end) {
 }
 
 static void ApplySnapshot(const PhoneCallSnapshot& snap, int elapsed_s) {
+    const bool was_calling = s_calling;
     s_calling = snap.phase != PhoneCallPhase::Idle;
     RefreshActionButton();
+    if (was_calling != s_calling) {
+        ApplyCallMode();
+    }
     char text[48];
     const char* status = "";
     switch (snap.phase) {
@@ -157,7 +240,14 @@ static void ApplySnapshot(const PhoneCallSnapshot& snap, int elapsed_s) {
             status = LangString_PHONE_ENDING;
             break;
     }
+    if (snap.phase == PhoneCallPhase::Idle && status[0] == '\0' &&
+        Board::GetInstance().GetNetworkStatus().kind == NetworkKind::Wifi) {
+        status = ZhEn("拨号时自动切到 4G", "Calls switch to 4G automatically");
+    }
     lv_label_set_text(s_ui.status_lbl, status);
+    if (s_ui.call_status != nullptr) {
+        lv_label_set_text(s_ui.call_status, status);
+    }
 }
 
 static void AppendChar(char c) {
@@ -275,6 +365,7 @@ static lv_obj_t* CreateBackspaceButton(lv_obj_t* parent) {
     static const lv_point_precise_t kCross2[] = {{W * 15 / 20, H * 3 / 10}, {W * 9 / 20, H * 7 / 10}};
 
     lv_obj_t* btn = PhoneCreateIconButton(parent, "", kBackspaceSize);
+    lv_obj_set_style_border_width(btn, 0, 0);   // Valet：只有图标，没有框
     lv_obj_t* glyph = lv_obj_create(btn);
     lv_obj_remove_style_all(glyph);
     lv_obj_set_size(glyph, W, H);
@@ -287,17 +378,76 @@ static lv_obj_t* CreateBackspaceButton(lv_obj_t* parent) {
     for (const auto& part : kParts) {
         lv_obj_t* line = lv_line_create(glyph);
         lv_line_set_points(line, part.points, part.count);
-        lv_obj_set_style_line_width(line, 2, 0);
+        lv_obj_set_style_line_width(line, 3, 0);
         lv_obj_set_style_line_rounded(line, true, 0);
         lv_obj_set_style_line_color(line, UiColorForeground(), 0);
     }
     return btn;
 }
 
+static bool s_calling_at_create() {
+    return PhoneCallGetSnapshot().phase != PhoneCallPhase::Idle;
+}
+
+// 内容区里的一层：不画东西，只用来整组藏起
+static lv_obj_t* Layer(lv_obj_t* parent, lv_coord_t w, lv_coord_t h) {
+    lv_obj_t* obj = lv_obj_create(parent);
+    lv_obj_remove_style_all(obj);
+    lv_obj_set_size(obj, w, h);
+    lv_obj_clear_flag(obj, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
+    return obj;
+}
+
+static lv_obj_t* CallLabel(lv_obj_t* parent, const lv_font_t* font) {
+    lv_obj_t* label = lv_label_create(parent);
+    lv_label_set_text(label, "");
+    lv_obj_set_style_text_font(label, font, 0);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(label, lv_pct(100));
+    lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
+    return label;
+}
+
+// 通话中：方框里一个电话图标，下面状态、名字、号码，整组在按钮上面居中
+static void CreateCallGroup(lv_obj_t* root, lv_coord_t width) {
+    s_ui.call_group = Layer(root, width - 2 * kPad, LV_SIZE_CONTENT);
+    lv_obj_set_x(s_ui.call_group, kPad);
+    lv_obj_set_flex_flow(s_ui.call_group, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(s_ui.call_group, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_t* box = Layer(s_ui.call_group, kCallIcon, kCallIcon);
+    lv_obj_set_style_border_width(box, 2, 0);
+    lv_obj_set_style_border_color(box, UiColorForeground(), 0);
+    lv_obj_t* icon = lv_image_create(box);
+    if (HomeIconSetFullSource(icon, "A:ic_app_home_phone.spng")) {
+        constexpr lv_coord_t kEdge = 64;
+        const lv_coord_t natural = std::max<lv_coord_t>(1, lv_image_get_src_width(icon));
+        lv_obj_set_size(icon, natural, natural);
+        lv_image_set_pivot(icon, natural / 2, natural / 2);
+        lv_image_set_scale(icon, kEdge * LV_SCALE_NONE / natural);
+        lv_obj_set_style_image_recolor(icon, UiColorForeground(), 0);
+        lv_obj_set_style_image_recolor_opa(icon, LV_OPA_COVER, 0);
+        lv_obj_center(icon);
+    }
+    lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);
+    const lv_font_t* small = fontpack_lv_font_get(25, 2);
+    s_ui.call_status = CallLabel(s_ui.call_group, small ? small : UiFont(UiFontRole::Caption));
+    lv_obj_set_style_margin_top(s_ui.call_status, 45, 0);
+    s_ui.call_name = CallLabel(s_ui.call_group, DigitFont());
+    lv_obj_set_style_margin_top(s_ui.call_name, 14, 0);
+    s_ui.call_number = CallLabel(s_ui.call_group, UiFont());
+    lv_obj_set_style_margin_top(s_ui.call_number, 14, 0);
+    lv_obj_add_flag(s_ui.call_group, LV_OBJ_FLAG_HIDDEN);
+}
+
 void DialpadViewCreate(const PhoneViewArea& area) {
     s_ui = {};
-    lv_obj_t* root = area.root;
+    s_ui.root = area.root;
     const lv_coord_t content_w = area.width - 2 * kPad;
+    // 号码区、状态行和按键放在一层里，通话中整层藏起
+    const lv_coord_t dial_h = area.height - (s_calling_at_create() ? kPhoneTabsH : 0);
+    lv_obj_t* root = Layer(area.root, area.width, dial_h);
+    s_ui.dial_group = root;
 
     // 号码区：大号号码居中，右侧退格；下方分隔线
     const lv_coord_t number_mid = kNumberAreaH / 2;
@@ -308,6 +458,11 @@ void DialpadViewCreate(const PhoneViewArea& area) {
     lv_label_set_long_mode(s_ui.number_lbl, LV_LABEL_LONG_SCROLL);
     lv_obj_set_width(s_ui.number_lbl, content_w - 2 * (kBackspaceSize + UiSx(6)));
     lv_obj_set_pos(s_ui.number_lbl, kPad + kBackspaceSize + UiSx(6), number_mid - number_font->line_height / 2);
+    s_ui.placeholder = lv_label_create(root);
+    lv_label_set_text(s_ui.placeholder, ZhEn("输入号码", "Enter a number"));
+    lv_obj_set_style_text_font(s_ui.placeholder, UiFont(), 0);
+    lv_obj_align(s_ui.placeholder, LV_ALIGN_TOP_MID, 0, number_mid - lv_font_get_line_height(UiFont()) / 2);
+    lv_obj_clear_flag(s_ui.placeholder, LV_OBJ_FLAG_CLICKABLE);
 
     lv_obj_t* backspace = CreateBackspaceButton(root);
     lv_obj_align(backspace, LV_ALIGN_TOP_RIGHT, -kPad, number_mid - kBackspaceSize / 2);
@@ -317,10 +472,10 @@ void DialpadViewCreate(const PhoneViewArea& area) {
     const lv_coord_t line_y = kNumberAreaH;
     lv_obj_t* line = lv_obj_create(root);
     lv_obj_remove_style_all(line);
-    lv_obj_set_size(line, content_w, 1);
-    lv_obj_set_pos(line, kPad, line_y);
+    lv_obj_set_size(line, content_w, 2);
+    lv_obj_set_pos(line, kPad, line_y - 2);
     lv_obj_set_style_bg_color(line, UiColorForeground(), 0);
-    lv_obj_set_style_bg_opa(line, LV_OPA_50, 0);
+    lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
 
     // 状态行：单行，居中于分隔线与按键之间
     const lv_coord_t status_h = ScreenTextHeight(UiFont(UiFontRole::Caption), 1);
@@ -332,11 +487,11 @@ void DialpadViewCreate(const PhoneViewArea& area) {
     lv_obj_set_size(s_ui.status_lbl, content_w, status_h);
     lv_obj_set_pos(s_ui.status_lbl, kPad, line_y + std::max<lv_coord_t>(0, (kKeysTopGap - status_h) / 2));
 
-    // 底部通栏「拨打」按钮
-    s_ui.action_btn = lv_obj_create(root);
+    // 底部通栏「拨打」按钮：在号码层外面，通话中还在（变「挂断」）
+    s_ui.action_btn = lv_obj_create(area.root);
     lv_obj_remove_style_all(s_ui.action_btn);
     lv_obj_set_size(s_ui.action_btn, content_w, kActionH);
-    lv_obj_align(s_ui.action_btn, LV_ALIGN_BOTTOM_MID, 0, -kActionGap);
+    lv_obj_set_pos(s_ui.action_btn, kPad, area.height - kActionH - kActionGap);
     lv_obj_set_style_bg_opa(s_ui.action_btn, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(s_ui.action_btn, UiColorForeground(), 0);
     lv_obj_set_style_radius(s_ui.action_btn, kRadius, 0);
@@ -355,7 +510,7 @@ void DialpadViewCreate(const PhoneViewArea& area) {
 
     // 4×3 圆角按键，填满状态行与拨打按钮之间
     const lv_coord_t keys_top = line_y + std::max(kKeysTopGap, status_h);
-    const lv_coord_t keys_bottom = area.height - kActionH - kActionGap - kKeysBottomGap;
+    const lv_coord_t keys_bottom = dial_h - kActionH - kActionGap - kKeysBottomGap;
     const lv_coord_t key_w = (content_w - 2 * kKeyGapX) / 3;
     const lv_coord_t key_h = (keys_bottom - keys_top - 3 * kKeyGapY) / 4;
     for (const auto& k : kKeys) {
@@ -363,13 +518,16 @@ void DialpadViewCreate(const PhoneViewArea& area) {
         lv_obj_set_pos(btn, kPad + k.col * (key_w + kKeyGapX), keys_top + k.row * (key_h + kKeyGapY));
     }
 
+    CreateCallGroup(area.root, area.width);
+
     const PhoneCallSnapshot snap = PhoneCallGetSnapshot();
     s_seen_sequence = snap.sequence;
-    s_seen_elapsed = -1;
+    s_seen_elapsed = -2;   // 下一次轮询一定刷新状态行（结束原因、「拨号时自动切到 4G」）
     s_calling = snap.phase != PhoneCallPhase::Idle;
     s_long_pressed = false;
     RefreshNumber();
     RefreshActionButton();
+    ApplyCallMode();
 }
 
 void DialpadViewPoll() {

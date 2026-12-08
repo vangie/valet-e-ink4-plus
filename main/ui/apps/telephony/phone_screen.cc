@@ -6,6 +6,8 @@
 #include <esp_log.h>
 #include "assets/lang_cellular.h"
 #include "assets/lang_screen.h"
+#include "assets/lang_config.h"
+#include "business/network/network_settings.h"
 #include "business/telephony/phone_call.h"
 #include "business/telephony/phone_contacts.h"
 #include "ui/apps/telephony/phone_screen.h"
@@ -23,17 +25,18 @@
 #include "ui/common/widgets/ime/zh_CN/screen_pinyin_input.h"
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/screen_scrollbar.h"
+#include "ui/home/valet_page.h"
 
+// Valet 设计（模拟器 sim/ 新设计 → 电话）：统一页头「电话 · 外置卡」，下面一排斜切分栏
+// 「拨号键盘 / 通话记录 / 通讯录」，最下面是统一页脚「‹ 返回名」。直角，没有圆角。
+// 通话中藏起分栏，拨号页换成通话中的样子（见 dialpad_view.cc）。
 static constexpr const char* kScreenId = "phone";
-static constexpr lv_coord_t kPad = UiSx(14);
-static constexpr lv_coord_t kTitleH = UiSy(52);
-static constexpr lv_coord_t kBackSize = UiSx(36);
-static constexpr lv_coord_t kTabBarH = UiSy(64);
-static constexpr lv_coord_t kTabInset = UiSx(8);
-static constexpr lv_coord_t kRadius = UiSx(10);
+static constexpr lv_coord_t kPad = kValetPageSide;
+static constexpr lv_coord_t kTabsH = kPhoneTabsH;   // 斜切分栏高（同模拟器 .v-slant 32 px）
+static constexpr lv_coord_t kRadius = 0;
 static constexpr uint32_t kPollMs = 200;
 
-// 前三项对应底部分栏顺序；AddContact / EditContact 为通讯录的子页，隐藏分栏
+// 前三项是分栏（枚举值不是分栏顺序，见 kTabOrder）；AddContact / EditContact 为通讯录的子页，隐藏分栏
 enum class PhoneTab : uint8_t {
     CallLog,      // 通话记录
     Contacts,     // 通讯录
@@ -42,17 +45,20 @@ enum class PhoneTab : uint8_t {
     EditContact,  // 修改联系人
 };
 
+// 分栏从左到右：拨号键盘、通话记录、通讯录
+static constexpr PhoneTab kTabOrder[3] = {PhoneTab::Dialpad, PhoneTab::CallLog, PhoneTab::Contacts};
+
 struct PhoneShellUi {
     lv_obj_t* screen = nullptr;     // 页面根控件
-    lv_obj_t* title_row = nullptr;  // 子页标题栏
-    lv_obj_t* title = nullptr;      // 子页标题
+    ValetPageHead head;             // 页头：「电话」或子页标题
+    lv_obj_t* tabs = nullptr;       // 斜切分栏
+    lv_obj_t* tab_icons[3] = {};    // 分栏里的小图标（选中时画白色）
+    lv_obj_t* foot = nullptr;       // 页脚页码标签（用来找返回名字）
     lv_obj_t* content = nullptr;    // 当前分栏内容
-    lv_obj_t* tab_bar = nullptr;    // 底部分栏容器
-    lv_obj_t* tabs[3] = {};         // 底部分栏按钮
     lv_coord_t content_top = 0;     // 状态栏下沿
     lv_coord_t content_w = 0;       // 内容区宽度
     lv_coord_t content_h = 0;       // 状态栏以下的整屏高度
-    lv_coord_t tab_bar_h = 0;       // 底部分栏实际高度
+    bool call_mode = false;         // 通话中：分栏藏起，内容从页头下面开始
 };
 
 static PhoneShellUi s_ui;
@@ -73,10 +79,14 @@ static bool IsContactForm(PhoneTab tab) {
     return tab == PhoneTab::AddContact || tab == PhoneTab::EditContact;
 }
 
+static const char* ZhEn(const char* zh, const char* en) {
+    return std::strcmp(LangCurrent(), "zh-CN") == 0 ? zh : en;
+}
+
 static const char* TabTitle(PhoneTab tab) {
     switch (tab) {
         case PhoneTab::CallLog:
-            return LangString_PHONE_TAB_CALLS;
+            return ZhEn("通话记录", "Recents");
         case PhoneTab::Contacts:
             return LangString_PHONE_TAB_CONTACTS;
         case PhoneTab::AddContact:
@@ -119,27 +129,48 @@ static void DestroyActiveView(bool clean) {
 
 static void RefreshTabBar();
 
+// 页头、分栏、页脚和内容区的位置随当前子页和通话状态走
+static void PlaceContent() {
+    const bool form = IsContactForm(s_tab);
+    const bool tabs = !form && !(s_ui.call_mode && s_tab == PhoneTab::Dialpad);
+    if (form) {
+        ValetPageHeadSet(s_ui.head, TabTitle(s_tab), "");
+    } else {
+        const bool internal = NetworkSettingsSimSlot() == 1;  // 1 = 内置卡（同 phone_call.cc kSimSlotInternal）
+        ValetPageHeadSet(s_ui.head, ZhEn("电话", "Phone"),
+                         internal ? LangString_SETTINGS_NET_SIM_INT : LangString_SETTINGS_NET_SIM_EXT);
+    }
+    ValetPageFootSetBack(ValetPageFootBackLabel(s_ui.foot), form ? TabTitle(PhoneTab::Contacts) : ValetBackName());
+    if (tabs) {
+        lv_obj_remove_flag(s_ui.tabs, LV_OBJ_FLAG_HIDDEN);
+        RefreshTabBar();
+    } else {
+        lv_obj_add_flag(s_ui.tabs, LV_OBJ_FLAG_HIDDEN);
+    }
+    const lv_coord_t top = kValetPageHeadH + (tabs ? kTabsH : 0);
+    lv_obj_set_pos(s_ui.content, 0, s_ui.content_top + top);
+    lv_obj_set_height(s_ui.content, s_ui.content_h - top - kValetPageFootH);
+    lv_obj_update_layout(s_ui.content);
+}
+
+void PhoneShellSetCallMode(bool calling) {
+    if (s_ui.screen == nullptr || s_ui.call_mode == calling) {
+        return;
+    }
+    s_ui.call_mode = calling;
+    if (s_tab == PhoneTab::Dialpad) {
+        PlaceContent();
+    }
+}
+
 static void ShowTab(PhoneTab tab) try {
     if (s_ui.screen == nullptr) {
         return;
     }
     DestroyActiveView(true);
     s_tab = tab;
-    // 三个分栏页无标题行，内容紧贴状态栏；新增/修改联系人页显示带返回键的标题行并隐藏底部分栏
-    const bool sub_page = IsContactForm(tab);
-    const lv_coord_t top = sub_page ? kTitleH : 0;
-    const lv_coord_t height = s_ui.content_h - top - (sub_page ? 0 : s_ui.tab_bar_h);
-    lv_obj_set_pos(s_ui.content, 0, s_ui.content_top + top);
-    lv_obj_set_height(s_ui.content, height);
-    if (sub_page) {
-        lv_label_set_text(s_ui.title, TabTitle(tab));
-        lv_obj_remove_flag(s_ui.title_row, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(s_ui.tab_bar, LV_OBJ_FLAG_HIDDEN);
-    } else {
-        lv_obj_add_flag(s_ui.title_row, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_remove_flag(s_ui.tab_bar, LV_OBJ_FLAG_HIDDEN);
-        RefreshTabBar();
-    }
+    PlaceContent();
+    const lv_coord_t height = lv_obj_get_height(s_ui.content);
     const PhoneViewArea area{s_ui.content, s_ui.content_w, height};
     switch (tab) {
         case PhoneTab::CallLog:
@@ -153,7 +184,7 @@ static void ShowTab(PhoneTab tab) try {
             break;
         case PhoneTab::AddContact:
         case PhoneTab::EditContact:
-            AddContactViewCreate(area, s_ui.tab_bar_h, tab == PhoneTab::EditContact ? &s_editing_contact : nullptr);
+            AddContactViewCreate(area, tab == PhoneTab::EditContact ? &s_editing_contact : nullptr);
             break;
     }
 } catch (const std::bad_alloc&) {
@@ -173,54 +204,82 @@ static void RequestTab(PhoneTab tab) {
     }
 }
 
-static void CreateGridGlyph(lv_obj_t* parent, lv_color_t color) {
-    // 九宫格图标：图标字体中没有，用 3×3 圆点绘制
-    const lv_coord_t dot = UiSx(5);
-    const lv_coord_t gap = UiSx(3);
-    lv_obj_t* grid = lv_obj_create(parent);
-    lv_obj_remove_style_all(grid);
-    lv_obj_set_size(grid, dot * 3 + gap * 2, dot * 3 + gap * 2);
-    lv_obj_clear_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_clear_flag(grid, LV_OBJ_FLAG_CLICKABLE);
-    for (int i = 0; i < 9; ++i) {
-        lv_obj_t* d = lv_obj_create(grid);
-        lv_obj_remove_style_all(d);
-        lv_obj_set_size(d, dot, dot);
-        lv_obj_set_pos(d, (i % 3) * (dot + gap), (i / 3) * (dot + gap));
-        lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_style_bg_color(d, color, 0);
-        lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
-        lv_obj_clear_flag(d, LV_OBJ_FLAG_CLICKABLE);
+// 分栏图标：九宫格、钟、人像，画在 28 px 的格子里；选中的那一栏是黑底，图标画白色
+static void DrawTabIcon(lv_event_t* e) {
+    auto* obj = static_cast<lv_obj_t*>(lv_event_get_target(e));
+    const auto tab = static_cast<PhoneTab>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
+    const lv_color_t color = tab == s_tab ? lv_color_white() : lv_color_black();
+    lv_area_t a;
+    lv_obj_get_coords(obj, &a);
+    auto* layer = lv_event_get_layer(e);
+    const lv_coord_t size = lv_area_get_width(&a);
+    if (tab == PhoneTab::Dialpad) {
+        lv_draw_rect_dsc_t dot;
+        lv_draw_rect_dsc_init(&dot);
+        dot.bg_color = color;
+        dot.radius = LV_RADIUS_CIRCLE;
+        const lv_coord_t d = size * 5 / 24, step = size / 3;
+        for (int i = 0; i < 9; ++i) {
+            const lv_coord_t x = a.x1 + (i % 3) * step + (step - d) / 2, y = a.y1 + (i / 3) * step + (step - d) / 2;
+            const lv_area_t area{x, y, x + d - 1, y + d - 1};
+            lv_draw_rect(layer, &dot, &area);
+        }
+        return;
     }
+    lv_draw_arc_dsc_t arc;
+    lv_draw_arc_dsc_init(&arc);
+    arc.color = color;
+    if (tab == PhoneTab::CallLog) {
+        const lv_coord_t cx = a.x1 + size / 2, cy = a.y1 + size / 2;
+        arc.center = {static_cast<lv_value_precise_t>(cx), static_cast<lv_value_precise_t>(cy)};
+        arc.radius = size / 2;
+        arc.width = 3;
+        arc.start_angle = 0;
+        arc.end_angle = 360;
+        lv_draw_arc(layer, &arc);
+        lv_draw_line_dsc_t line;
+        lv_draw_line_dsc_init(&line);
+        line.color = color;
+        line.width = 3;
+        line.round_start = line.round_end = 1;
+        line.p1 = {static_cast<lv_value_precise_t>(cx), static_cast<lv_value_precise_t>(a.y1 + size * 6 / 24)};
+        line.p2 = {static_cast<lv_value_precise_t>(cx), static_cast<lv_value_precise_t>(cy)};
+        lv_draw_line(layer, &line);
+        line.p1 = line.p2;
+        line.p2 = {static_cast<lv_value_precise_t>(cx + size * 4 / 24), static_cast<lv_value_precise_t>(cy + size * 3 / 24)};
+        lv_draw_line(layer, &line);
+        return;
+    }
+    // 人像：实心头，下面半圆肩膀
+    const lv_coord_t cx = a.x1 + size / 2;
+    arc.center = {static_cast<lv_value_precise_t>(cx), static_cast<lv_value_precise_t>(a.y1 + size * 6 / 24)};
+    arc.radius = size * 5 / 24;
+    arc.width = arc.radius;
+    arc.start_angle = 0;
+    arc.end_angle = 360;
+    lv_draw_arc(layer, &arc);
+    lv_draw_rect_dsc_t body;
+    lv_draw_rect_dsc_init(&body);
+    body.bg_color = color;
+    body.radius = size * 7 / 24;
+    const lv_area_t shoulders{a.x1 + size * 2 / 24, a.y1 + size * 13 / 24, a.x2 - size * 2 / 24, a.y2};
+    lv_draw_rect(layer, &body, &shoulders);
 }
 
 static void RefreshTabBar() {
+    if (s_ui.tabs == nullptr) {
+        return;
+    }
+    uint32_t fill = 0;
     for (int i = 0; i < 3; ++i) {
-        lv_obj_t* cell = s_ui.tabs[i];
-        if (cell == nullptr) {
-            continue;
+        if (kTabOrder[i] == s_tab) {
+            fill = 1u << i;
         }
-        lv_obj_clean(cell);
-        const bool active = static_cast<int>(s_tab) == i;
-        const lv_color_t fg = active ? UiColorBackground() : UiColorForeground();
-        lv_obj_set_style_bg_color(cell, UiColorForeground(), 0);
-        lv_obj_set_style_bg_opa(cell, active ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-        if (i == static_cast<int>(PhoneTab::Dialpad)) {
-            CreateGridGlyph(cell, fg);
-        } else {
-            lv_obj_t* icon = lv_label_create(cell);
-            lv_label_set_text(icon, i == static_cast<int>(PhoneTab::CallLog) ? FONT_AWESOME_CLOCK : FONT_AWESOME_USER);
-            lv_obj_set_style_text_font(icon, &font_awesome_30_1, 0);
-            lv_obj_set_style_text_color(icon, fg, 0);
-        }
-        lv_obj_t* label = lv_label_create(cell);
-        lv_label_set_text(label, TabTitle(static_cast<PhoneTab>(i)));
-        lv_obj_set_style_text_font(label, UiFont(active ? UiFontRole::CaptionEmphasis : UiFontRole::Caption), 0);
-        lv_obj_set_style_text_color(label, fg, 0);
-        for (uint32_t c = 0; c < lv_obj_get_child_count(cell); ++c) {
-            lv_obj_clear_flag(lv_obj_get_child(cell, c), LV_OBJ_FLAG_CLICKABLE);
+        if (s_ui.tab_icons[i] != nullptr) {
+            lv_obj_invalidate(s_ui.tab_icons[i]);
         }
     }
+    ValetSlantSetFill(s_ui.tabs, fill);
 }
 
 static void OnTabClicked(lv_event_t* e) {
@@ -231,35 +290,35 @@ static void OnTabClicked(lv_event_t* e) {
 }
 
 static void CreateTabBar(lv_obj_t* scr) {
-    // 字号不随屏幕比例缩放，按图标与说明文字的实际行高撑开分栏
-    const lv_coord_t text_h = lv_font_get_line_height(&font_awesome_30_1) + UiSy(2) +
-                              lv_font_get_line_height(UiFont(UiFontRole::CaptionEmphasis));
-    const lv_coord_t cell_h = LV_MAX(kTabBarH - 2 * kTabInset, text_h + UiSy(4));
-    const lv_coord_t bar_h = cell_h + 2 * kTabInset;
-    s_ui.tab_bar_h = bar_h;
-    lv_obj_t* bar = lv_obj_create(scr);
-    lv_obj_remove_style_all(bar);
-    lv_obj_set_size(bar, LV_HOR_RES, bar_h);
-    lv_obj_align(bar, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_clear_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
-    PhoneCreateFooterRule(bar, LV_HOR_RES, 0);
-    const lv_coord_t cell_w = (LV_HOR_RES - 2 * kTabInset) / 3;
+    const char* labels[3];
+    intptr_t users[3];
     for (int i = 0; i < 3; ++i) {
-        lv_obj_t* cell = lv_obj_create(bar);
-        lv_obj_remove_style_all(cell);
-        lv_obj_set_size(cell, cell_w - 2 * kTabInset, cell_h);
-        lv_obj_set_pos(cell, kTabInset + i * cell_w + kTabInset, kTabInset);
-        lv_obj_set_style_radius(cell, kRadius, 0);
-        lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_flex_align(cell, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_row(cell, UiSy(2), 0);
-        lv_obj_clear_flag(cell, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_add_flag(cell, LV_OBJ_FLAG_CLICKABLE);
-        HapticAttachClick(cell);
-        lv_obj_add_event_cb(cell, OnTabClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<uintptr_t>(i)));
-        s_ui.tabs[i] = cell;
+        labels[i] = TabTitle(kTabOrder[i]);
+        users[i] = static_cast<intptr_t>(kTabOrder[i]);
     }
-    s_ui.tab_bar = bar;
+    const lv_coord_t width = LV_HOR_RES - 2 * kPad;
+    s_ui.tabs = ValetSlantCreate(scr, width, kTabsH, labels, 3, 1u, false, OnTabClicked, nullptr, users);
+    lv_obj_set_pos(s_ui.tabs, kPad, s_ui.content_top + kValetPageHeadH);
+    // 每一栏：图标 + 名字，一起居中
+    constexpr lv_coord_t kIcon = 26, kGap = 9;
+    for (int i = 0; i < 3; ++i) {
+        lv_obj_t* cell = ValetSlantCell(s_ui.tabs, i);
+        lv_obj_t* label = cell ? lv_obj_get_child(cell, 0) : nullptr;
+        if (label == nullptr) {
+            continue;
+        }
+        lv_obj_update_layout(label);
+        const lv_coord_t total = kIcon + kGap + lv_obj_get_width(label);
+        const lv_coord_t x = (lv_obj_get_width(cell) - total) / 2;
+        lv_obj_t* icon = lv_obj_create(cell);
+        lv_obj_remove_style_all(icon);
+        lv_obj_set_size(icon, kIcon, kIcon);
+        lv_obj_align(icon, LV_ALIGN_LEFT_MID, x, 0);
+        lv_obj_clear_flag(icon, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+        lv_obj_add_event_cb(icon, DrawTabIcon, LV_EVENT_DRAW_MAIN, reinterpret_cast<void*>(static_cast<uintptr_t>(users[i])));
+        s_ui.tab_icons[i] = icon;
+        lv_obj_align(label, LV_ALIGN_LEFT_MID, x + kIcon + kGap, 0);
+    }
 }
 
 // 页面生命周期与按键
@@ -325,6 +384,10 @@ static void OnLeave() {
     PhoneCallHangup();
     DestroyActiveView(false);
     s_ui = {};
+}
+
+static void OnFootBack(lv_event_t* e) {
+    OnBackClicked(e);
 }
 
 static bool OnVkKey(const char* key) {
@@ -442,12 +505,13 @@ std::string PhoneFormatNumber(std::string_view raw) {
 }
 
 void PhoneCreateEmptyHint(lv_obj_t* parent, const char* text) {
+    // Valet：贴左边线，列表顶下面一点，和列表行的文字对齐
     lv_obj_t* label = lv_label_create(parent);
     lv_label_set_text(label, text);
     lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(label, lv_pct(80));
-    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_center(label);
+    lv_obj_set_width(label, LV_HOR_RES - 2 * kPad);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_set_pos(label, kPad, 56);
 }
 
 lv_obj_t* PhoneCreateSingleLineInput(lv_obj_t* parent, const char* hint, lv_coord_t width, lv_coord_t height,
@@ -557,16 +621,6 @@ void PhoneCreateListDivider(lv_obj_t* parent, lv_coord_t x, lv_coord_t y, lv_coo
     lv_obj_set_style_bg_opa(line, LV_OPA_40, 0);
 }
 
-void PhoneCreateFooterRule(lv_obj_t* parent, lv_coord_t width, lv_coord_t y) {
-    lv_obj_t* rule = lv_obj_create(parent);
-    lv_obj_remove_style_all(rule);
-    lv_obj_set_size(rule, width - 2 * kPad, 2);
-    lv_obj_set_pos(rule, kPad, y);
-    lv_obj_set_style_bg_color(rule, UiColorForeground(), 0);
-    lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
-    lv_obj_clear_flag(rule, LV_OBJ_FLAG_CLICKABLE);
-}
-
 void PhoneShellShowContactForm(const PhoneContact* contact) try {
     if (contact != nullptr) {
         s_editing_contact = *contact;
@@ -605,6 +659,7 @@ void PhoneShellDial(const std::string& number) try {
 
 lv_obj_t* PhoneScreen::Create() {
     s_ui = {};
+    s_ui.call_mode = PhoneCallGetSnapshot().phase != PhoneCallPhase::Idle;
     s_seen_call_sequence = PhoneCallGetSnapshot().sequence;
     s_tab = PhoneTab::Dialpad;
     ScreenSetIsHome(false);
@@ -620,18 +675,6 @@ lv_obj_t* PhoneScreen::Create() {
     // 公共状态栏：左上角网络信号、时间与电量
     const EpdStatusBar status = ScreenCreateStatusBar(scr);
 
-    s_ui.title_row = lv_obj_create(scr);
-    lv_obj_remove_style_all(s_ui.title_row);
-    lv_obj_set_size(s_ui.title_row, LV_HOR_RES, kTitleH);
-    lv_obj_set_pos(s_ui.title_row, 0, status.height);
-    lv_obj_clear_flag(s_ui.title_row, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_t* back = PhoneCreateIconButton(s_ui.title_row, FONT_AWESOME_ANGLE_LEFT, kBackSize);
-    lv_obj_align(back, LV_ALIGN_LEFT_MID, kPad, 0);
-    lv_obj_add_event_cb(back, OnBackClicked, LV_EVENT_CLICKED, nullptr);
-    s_ui.title = lv_label_create(s_ui.title_row);
-    lv_obj_set_style_text_font(s_ui.title, UiFont(UiFontRole::TitleEmphasis), 0);
-    lv_obj_align(s_ui.title, LV_ALIGN_LEFT_MID, kPad + kBackSize + UiSx(12), 0);
-
     s_ui.content_top = status.height;
     s_ui.content_w = LV_HOR_RES;
     s_ui.content_h = LV_VER_RES - status.height;
@@ -641,6 +684,9 @@ lv_obj_t* PhoneScreen::Create() {
     lv_obj_set_pos(s_ui.content, 0, s_ui.content_top);
     lv_obj_clear_flag(s_ui.content, LV_OBJ_FLAG_SCROLLABLE);
 
+    s_ui.head = ValetPageHeadCreate(scr, ZhEn("电话", "Phone"), "");
+    lv_obj_set_y(s_ui.head.box, status.height);
+    s_ui.foot = ValetPageFootCreate(scr, "", ValetBackName(), OnFootBack);
     CreateTabBar(scr);
     DialpadViewClearNumber();
     ShowTab(PhoneTab::Dialpad);

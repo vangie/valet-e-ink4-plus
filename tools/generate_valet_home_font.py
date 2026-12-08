@@ -89,15 +89,17 @@ if __name__ == "__main__":
     big, big_bytes, _ = font_source("kValetBigDateFont", "Light", 212, "0123456789", bpp=1)
     # 待机页最大的那行字（AI 终端优先）：「按住，直接问」，50 px 半粗
     hero, hero_bytes, _ = font_source("kValetHeroFont", "Demibold", 50, "按住，直接问")
-    clock_bytes += date_bytes + big_bytes + hero_bytes
+    # 电话拨号页：号码和按键上的数字（模拟器 21 px 半粗），界面字库只到 30 px
+    dial, dial_bytes, _ = font_source("kValetDialFont", "Demibold", 44, "0123456789+*# ")
+    clock_bytes += date_bytes + big_bytes + hero_bytes + dial_bytes
     banner = "// 由 tools/generate_valet_home_font.py 生成；源字体 tools/ttf-fonts/MiSans\n"
-    names = ["kValetClockFont", "kValetTitleFont", "kValetDateFont", "kValetBigDateFont", "kValetHeroFont"]
+    names = ["kValetClockFont", "kValetTitleFont", "kValetDateFont", "kValetBigDateFont", "kValetHeroFont", "kValetDialFont"]
     output = Path(args.output)
     output.with_suffix(".h").write_text(
         banner + "#pragma once\n#include <lvgl.h>\n"
-        "// 时钟（140 px 半粗，含冒号）、大标题（40 px 半粗）、日期行（34 px）、待机页日期（212 px，1 bpp）、待机页大字（50 px 半粗）。\n"
+        "// 时钟（140 px 半粗，含冒号）、大标题（40 px 半粗）、日期行（34 px）、待机页日期（212 px，1 bpp）、待机页大字（50 px 半粗）、拨号数字（44 px 半粗）。\n"
         + "".join("extern const lv_font_t %s;\n" % n for n in names), encoding="utf-8", newline="")
     output.with_suffix(".cc").write_text(
-        banner + '#include "home_valet_font.h"\n' + clock + "\n" + title + "\n" + date + "\n" + big + "\n" + hero + "\n",
+        banner + '#include "home_valet_font.h"\n' + clock + "\n" + title + "\n" + date + "\n" + big + "\n" + hero + "\n" + dial + "\n",
         encoding="utf-8", newline="")
     print("Valet home fonts:", clock_bytes + title_bytes, "bytes; digit height", cap, "px")

@@ -15,12 +15,12 @@
 #include "ui/common/runtime/input/screen_gesture.h"
 #include "ui/common/widgets/screen_common.h"
 
-static constexpr lv_coord_t kPad = UiSx(14);
+static constexpr lv_coord_t kPad = UiSx(23);  // Valet 左右边线 33 px
 static constexpr lv_coord_t kRowH = UiSy(66);
 static constexpr lv_coord_t kAvatar = UiSx(40);
 static constexpr lv_coord_t kCallBtn = UiSx(40);
-static constexpr lv_coord_t kBarTop = UiSy(12);
-static constexpr lv_coord_t kBarH = UiSy(40);
+static constexpr lv_coord_t kBarTop = UiSy(16);
+static constexpr lv_coord_t kBarH = UiSy(50);
 static constexpr lv_coord_t kBarBorder = 2;
 static constexpr uint32_t kDeleteHoldMs = 800;     // 长于 LVGL 默认长按，避免点按稍慢就弹删除
 static constexpr lv_coord_t kHoldSlop = UiSx(12);  // 按住期间位移超过此值视为滑动，不再触发长按或点击
@@ -255,7 +255,7 @@ static void CreateSearchBar(lv_obj_t* parent, lv_coord_t width) {
     lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(bar, UiColorForeground(), 0);
     lv_obj_set_style_border_width(bar, kBarBorder, 0);
-    lv_obj_set_style_radius(bar, UiSx(10), 0);
+    lv_obj_set_style_radius(bar, 0, 0);  // Valet：直角
     lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_clear_flag(bar, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));

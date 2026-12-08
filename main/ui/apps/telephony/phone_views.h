@@ -10,6 +10,9 @@ LV_FONT_DECLARE(font_awesome_30_1);
 
 struct PhoneContact;
 
+// 页头下面那排斜切分栏的高度；通话中分栏藏起，拨号页的内容区就高出这么多
+inline constexpr lv_coord_t kPhoneTabsH = 89;
+
 struct PhoneViewArea {
     lv_obj_t* root = nullptr;  // 内容区，切页时清空
     lv_coord_t width = 0;      // 内容区宽度
@@ -62,15 +65,15 @@ lv_obj_t* PhoneCreateListCallButton(lv_obj_t* row, lv_coord_t x, lv_coord_t y, l
 /** @brief 创建列表分隔线。 */
 void PhoneCreateListDivider(lv_obj_t* parent, lv_coord_t x, lv_coord_t y, lv_coord_t width);
 
-/** @brief 创建电话页底部操作区的分隔线。 */
-void PhoneCreateFooterRule(lv_obj_t* parent, lv_coord_t width, lv_coord_t y);
-
 // 页面调度
 /**
  * @brief 下一轮 UI 打开联系人表单并隐藏底部分栏
  * @param contact 空指针表示新增，否则在调度前复制要编辑的联系人
  */
 void PhoneShellShowContactForm(const PhoneContact* contact = nullptr);
+
+/** @brief 通话开始或结束：通话中藏起分栏，拨号页从页头下面开始。 */
+void PhoneShellSetCallMode(bool calling);
 
 /** @brief 回到通讯录分栏；推迟到下一轮 UI 执行。 */
 void PhoneShellShowContacts();
@@ -111,8 +114,8 @@ void ContactsViewCloseOverlay();
 void ContactsViewDestroy();
 
 // 联系人表单
-/** @brief 创建联系人表单，底部操作区沿用上一级分栏高度；editing 非空时编辑该联系人。 */
-void AddContactViewCreate(const PhoneViewArea& area, lv_coord_t footer_height, const PhoneContact* editing);
+/** @brief 创建联系人表单，「保存」贴在内容区底部；editing 非空时编辑该联系人。 */
+void AddContactViewCreate(const PhoneViewArea& area, const PhoneContact* editing);
 
 /** @brief 关闭挂在屏幕上的输入键盘浮层；仅在切页时调用，离页删除时随屏幕回收。 */
 void AddContactViewCloseOverlay();
