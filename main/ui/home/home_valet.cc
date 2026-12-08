@@ -739,20 +739,22 @@ void BuildFoot(lv_obj_t* root, int height) {
         lv_obj_align(button, LV_ALIGN_LEFT_MID, kSide, 0);
         lv_obj_add_event_cb(button, DrawPhoneButton, LV_EVENT_DRAW_MAIN, nullptr);
         auto* icon = lv_image_create(button);
-        if (HomeIconSetFullSource(icon, UiGetAppInfo(UiAppId::Phone).icon_path)) {
-            constexpr int kEdge = 30;
+        // 42 px 的专门画过一张（竖条按整像素画），缩小 120 px 那张竖条只剩 1 px
+        if (HomeIconSetFullSource(icon, "A:ic_app_home_phone_small.spng")) {
+            constexpr int kEdge = 42;
             const int natural = std::max(1, static_cast<int>(lv_image_get_src_width(icon)));
             lv_obj_set_size(icon, natural, natural);
             lv_image_set_pivot(icon, natural / 2, natural / 2);
             lv_image_set_scale(icon, kEdge * LV_SCALE_NONE / natural);
             lv_obj_set_style_image_recolor(icon, lv_color_black(), 0);
             lv_obj_set_style_image_recolor_opa(icon, LV_OPA_COVER, 0);
-            lv_obj_set_pos(icon, 17 + kEdge / 2 - natural / 2, 32 - natural / 2);
+            // 图标墨迹在图里居中；中线对着「打电话」三个字的墨迹中线（比按钮中线高 3 px）
+            lv_obj_set_pos(icon, 14 + kEdge / 2 - natural / 2, 29 - natural / 2);
         }
         lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);
         const lv_font_t* bold = fontpack_lv_font_emphasis(30, 4, 1);
         auto* label = Label(button, Text("打电话", "Make a call"), bold ? bold : Strong());
-        lv_obj_align(label, LV_ALIGN_LEFT_MID, 57, -1);
+        lv_obj_align(label, LV_ALIGN_LEFT_MID, 64, -1);
     }
     if (!home && last > 1) {
         char page[16];

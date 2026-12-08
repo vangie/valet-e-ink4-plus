@@ -86,7 +86,8 @@ const V2_ICONS = {
   sun: '<circle cx="12" cy="12" r="3.6"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
   device: '<rect x="6.5" y="2.5" width="11" height="19" rx="2"/><path d="M10 18h4"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20 20"/>',
-  phone: PHONE_GLYPHS.call,
+  // 打电话：听筒 + 声纹（照 SF Symbols phone.and.waveform.fill 的排法，听筒用我们自己的画法）；固件 ic_app_home_phone.png 由 tools/assets/build_phone_icon.py 从这里生成
+  phone: '<path fill="currentColor" stroke="none" transform="matrix(0.9766 0 0 0.9766 -1.077 0.614)" d="M6.55 2.3A1.8 1.8 0 0 1 8.5 3.5l1.3 3.6a1.8 1.8 0 0 1-.53 2l-1.5 1.25a13 13 0 0 0 5.92 5.92l1.25-1.5a1.8 1.8 0 0 1 2-.53l3.6 1.3a1.8 1.8 0 0 1 1.18 1.95l-.4 2.82a1.8 1.8 0 0 1-1.77 1.55A17.4 17.4 0 0 1 2.15 4.45c0-.89.66-1.65 1.55-1.77z"/><g fill="currentColor" stroke="none"><rect x="11.94" y="5.55" width="1.28" height="2.53" rx="0.64"/><rect x="14.36" y="3.82" width="1.28" height="5.98" rx="0.64"/><rect x="16.81" y="2.03" width="1.28" height="9.57" rx="0.64"/><rect x="19.26" y="3.03" width="1.28" height="7.58" rx="0.64"/><rect x="21.74" y="5.02" width="1.28" height="3.59" rx="0.64"/></g>',
   sliders: '<path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.3" fill="var(--paper)"/><circle cx="15" cy="17" r="2.3" fill="var(--paper)"/>',
   shelf: '<path d="M5 4v15.5M9.5 4v15.5M13.5 5.5l4.5 14M3 20h18"/>',
   // 壁纸：画框和书架图标一样宽，里面一座山、一个太阳；线条同一套

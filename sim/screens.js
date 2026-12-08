@@ -684,7 +684,7 @@ function valetPhoneInCall() {
   const contact = phoneDemo.contacts.find(({number}) => number === phoneDemo.number);
   const number = esc(phoneNumberText(phoneDemo.number));
   return `<section class="v-phone-in-call">
-      <i>${phoneGlyph("call")}</i>
+      <i>${ic("phone")}</i>
       <p role="status">${phoneDemo.switching ? L("正在切换到 4G…", "Switching to 4G…") : phoneDemo.connected ? L("通话中", "In call") : L("正在呼叫…", "Calling…")}</p>
       <b>${contact ? esc(contact.name) : number}</b>${contact ? `<small>${number}</small>` : ""}
     </section>

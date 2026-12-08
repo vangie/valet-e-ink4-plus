@@ -132,7 +132,7 @@ body { font-family: "PingFang SC", "Avenir Next", "Helvetica Neue", sans-serif; 
    外层填墨色并裁成斜块，里面再垫一层纸色，留出 1px 的框。 */
 .v-home-foot .v-home-phone { position: relative; isolation: isolate; height: 23px; padding: 0 15px 0 6px; gap: 4px; border: 0; background: var(--ink); font-size: 10px; font-weight: 600; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
 .v-home-foot .v-home-phone::before { content: ""; position: absolute; inset: 1px; z-index: -1; background: var(--paper); clip-path: polygon(0 0, calc(100% - 0.4px) 0, calc(100% - 7.7px) 100%, 0 100%); }
-.v-home-phone .ic { width: 10px; height: 10px; }
+.v-home-phone .ic { width: 13px; height: 13px; }   /* 听筒 + 声纹，和旁边粗体字一样重（固件 42 px） */
 /* 文字按字体行框居中会偏下，往上提到框内上下等距（图标本来就居中） */
 .v-home-phone span { position: relative; top: -0.3px; }
 
@@ -1281,7 +1281,7 @@ div.v-row { box-sizing: border-box; }
 .v-phone form footer button { height: 32px; }
 .v-phone-in-call { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; overflow: hidden; }
 .v-phone-in-call > i { width: 50px; height: 50px; border: 1px solid; display: grid; place-items: center; }
-.v-phone-in-call > i svg { width: 24px; height: 24px; }
+.v-phone-in-call > i svg, .sim-phone .v-phone-in-call > i .ic { width: 24px; height: 24px; }
 .v-phone-in-call p { margin: 16px 0 5px; color: var(--g1); font-size: 10px; }
 .v-phone-in-call b { max-width: 100%; overflow-wrap: anywhere; font-size: 21px; }
 .v-phone-in-call small { margin-top: 5px; font-size: 11px; }
