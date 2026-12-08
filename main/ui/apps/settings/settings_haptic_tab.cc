@@ -92,7 +92,7 @@ void SettingsHapticTab_BuildValet(lv_obj_t* page) {
 void SettingsHapticTab_Build(lv_obj_t* page) {
     s_ui = {};
 
-    auto* toggle_section = SettingsCreateSection(page, std::strcmp(LangCode, "zh-CN") == 0 ? "震动开关" : "Haptic switch");
+    auto* toggle_section = SettingsCreateSection(page, LangString_SETTINGS_HAPTIC_SWITCH);
     auto* group = SettingsCreateListGroup(toggle_section);
     s_ui.toggle = SettingsCreateToggle(group, LangString_SETTINGS_HAPTIC_TITLE, OnOptionClicked);
 

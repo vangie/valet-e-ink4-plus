@@ -1,5 +1,5 @@
 {
- "release": "2.0.85",
+ "release": "2.0.89",
  "sourceAvailable": true,
  "defaultDecision": "accept-all-when-source-available",
  "items": [
@@ -240,6 +240,76 @@
    "firmware": "merged-2.0.85",
    "classic": "firmware-only",
    "valet": "hardware-validation-required"
+  },
+  {
+   "id": "cellular-phone",
+   "change": "国内 4G 版电话、外置 SIM 拨号、联系人及呼出记录",
+   "firmware": "main/business/telephony; 板级识别及音频选路待真机",
+   "classic": "拨号、联系人及记录交互",
+   "valet": "两种设计可操作，实机 IMS/通话音频未验收"
+  },
+  {
+   "id": "cellular-settings",
+   "change": "蜂窝硬件识别、独立开关及 SIM 设置",
+   "firmware": "保留硬件识别和调制解调器操作；Valet 保留不重启切网和代理",
+   "classic": "蜂窝网络入口与重启确认",
+   "valet": "沿用联网方式入口，测试设备未验证"
+  },
+  {
+   "id": "refresh-settings",
+   "change": "均衡默认、10/15/20 次阈值、界面直接刷新和推白",
+   "firmware": "显示设置与 EPD 路径；小更新累计到 96 次且间隔至少 60 秒",
+   "classic": "浏览器验证阈值与选项",
+   "valet": "保持原页减少全刷策略，物理刷新待验收"
+  },
+  {
+   "id": "reader-layout-2089",
+   "change": "边距上限 128，直接刷新，自定义阅读信息位置",
+   "firmware": "阅读偏好及信息栏布局；保留 Valet 默认页眉",
+   "classic": "独立进度、页码和位置选择",
+   "valet": "自定义布局渲染，物理屏及横屏待验收"
+  },
+  {
+   "id": "cpu-modes-2089",
+   "change": "省电、正常、性能模式",
+   "firmware": "采用上游三组时钟策略，保留插电不自动待机",
+   "classic": "三档设置",
+   "valet": "三档设置，实机耗电待验收"
+  },
+  {
+   "id": "wifi-keyboard-2089",
+   "change": "Wi-Fi 与搜索共用键盘，键盘内横滑由键盘消费",
+   "firmware": "Wi-Fi 共用 ScreenKeyboardCreate；保留 Valet 输入补全",
+   "classic": "Wi-Fi 密码页与书架共享键盘布局",
+   "valet": "真机键盘触控待验收"
+  },
+  {
+   "id": "keykey-2089",
+   "change": "KeyKey Mini / Pro HID 翻页器",
+   "firmware": "keykey_buttons.h 和 ble_page_turner.cc",
+   "classic": "固件能力",
+   "valet": "蓝牙连接和并发待真机"
+  },
+  {
+   "id": "elf-2089",
+   "change": "E-Ink 4 应用商店，以及 ELF 旋转、SD 管理、下载与流式音频",
+   "firmware": "主机接口和 minimp3 已合入，ESP32-S31 构建通过",
+   "classic": "仅展示应用商店",
+   "valet": "运行 ELF、音频、397 板型待真机"
+  },
+  {
+   "id": "platform-fixes-2089",
+   "change": "触摸震动、阅读翻页、Wi-Fi 启停与内存优化",
+   "firmware": "合入驱动、事件生命周期和内存优化；渲染器 LTO 通过分区构建检查",
+   "classic": "固件能力",
+   "valet": "硬件时序、并发和残影待真机"
+  },
+  {
+   "id": "official-ui-2089",
+   "change": "官方蓝牙管理及文件传输改版",
+   "firmware": "采用新蓝牙管理和下载队列；旧云端壁纸预览及蓝牙芯片改名入口随上游移除",
+   "classic": "现有模拟蓝牙和传输页面覆盖部分交互",
+   "valet": "保留本地壁纸、传输及 U 盘入口，未复刻全部改版"
   }
  ]
 }

@@ -49,10 +49,14 @@ void Notify(uint32_t bit) {
     if (s_task) xTaskNotify(s_task, bit, eSetBits);
 }
 
+bool InCall() {
+    return ValetProtocol::Live() || PowerPolicy::GetInstance().IsHeld(PowerNeed::PhoneCall);
+}
+
 // 正在提问、通话或下载：这时网好好的，不去换它
 bool Busy() {
     const auto state = SystemState::GetInstance().Device();
-    return ValetProtocol::Live() || state == kDeviceStateListening || state == kDeviceStateSpeaking ||
+    return InCall() || state == kDeviceStateListening || state == kDeviceStateSpeaking ||
            PowerPolicy::GetInstance().IsHeld(PowerNeed::OtaDownload);
 }
 
@@ -116,7 +120,7 @@ void Task(void*) {
     while (true) {
         uint32_t bits = 0;
         const bool timed_out = xTaskNotifyWait(0, UINT32_MAX, &bits, pdMS_TO_TICKS(s_after_call ? kAfterCallPollMs : kPeriodMs)) != pdTRUE;
-        if (timed_out && s_after_call && !ValetProtocol::Live()) {
+        if (timed_out && s_after_call && !Busy()) {
             s_after_call = false;
             bits |= kForce;   // 挂断了：马上看看
         }
@@ -135,7 +139,7 @@ void Task(void*) {
         if (dual->GetNetworkType() != NetworkType::CELLULAR || StandbyPresentation::IsActive()) continue;
         const bool force = (bits & kForce) != 0;
         const bool probe = (bits & (kProbe | kForce)) != 0;
-        if (ValetProtocol::Live()) {                  // 通话中绝不换：挂断后再看
+        if (InCall()) {                  // 通话中绝不换：挂断后再看
             s_after_call = true;
             continue;
         }
@@ -150,7 +154,7 @@ void Task(void*) {
             ESP_LOGI(TAG, "saved network too weak (%d dBm), staying on 4G", rssi);
             continue;
         }
-        if (ValetProtocol::Live()) {                  // 扫的时候来了通话
+        if (InCall()) {                  // 扫的时候来了通话
             s_after_call = true;
             continue;
         }

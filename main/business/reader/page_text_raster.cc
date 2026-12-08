@@ -27,7 +27,7 @@ static uint8_t* GlyphScratch() {
         if (s == nullptr) {
             std::lock_guard<std::mutex> lock(firmware_internal_budget_mutex);
             if (heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) >=
-                kFirmwareInternalFloorBytes + size_t(kGlyphScratch) * kGlyphScratch) {
+                size_t(kGlyphScratch) * kGlyphScratch) {
                 s = static_cast<uint8_t*>(
                     heap_caps_malloc(size_t(kGlyphScratch) * kGlyphScratch, MALLOC_CAP_8BIT));
             }
@@ -112,7 +112,7 @@ static void DrawUnderline(RasterImage& img, int x0, int x1, int y, int mode) {
     for (int dy = 0; dy < kReaderUnderlineThickness; ++dy) {
         const int py = y + dy;
         for (int x = x0; x <= x1; ++x) {
-            if (mode == 2 && ((x - x0) % 10) >= 6) {
+            if (mode == 2 && !ReaderDashedUnderlineInk(x - x0, dy)) {
                 continue;
             }
             PlotInk(img, x, py);
@@ -400,7 +400,6 @@ bool RasterPageTextToL8(const Page& page, const lv_font_t* font, int spacing_per
         // 章名可能含「第N章\\n章节名」：按行画并垂直推进
         if (item.chapter_title && std::strchr(txt, '\n') != nullptr) {
             const char* p = txt;
-            int end_x = 0;
             while (p != nullptr && *p != '\0') {
                 const char* nl = std::strchr(p, '\n');
                 std::string line = nl ? std::string(p, static_cast<size_t>(nl - p)) : std::string(p);
@@ -412,15 +411,11 @@ bool RasterPageTextToL8(const Page& page, const lv_font_t* font, int spacing_per
                 }
                 const int line_y = y + layout.TextOffset(row);
                 int ink_bottom = -1;
-                if (!DrawUtf8Line(out, font, text_x, line_y, line.c_str(), true, &end_x, false, antialias, &ink_bottom,
+                if (!DrawUtf8Line(out, font, text_x, line_y, line.c_str(), true, nullptr, false, antialias, &ink_bottom,
                                   spacing, style.letter_gap, cancelled,
                                   GlyphSink{glyphs, this_item, static_cast<size_t>(p - txt)})) {
                     out.Reset();
                     return false;
-                }
-                if (underline_mode > 0 && ink_bottom >= 0) {
-                    const int ul_y = line_y + ReaderUnderlineTop(ink_bottom) + style.underline_offset;
-                    DrawUnderline(out, text_x, end_x - 1, ul_y, underline_mode);
                 }
                 y += layout.CellHeight(row++);
                 p = nl ? nl + 1 : nullptr;
@@ -448,7 +443,7 @@ bool RasterPageTextToL8(const Page& page, const lv_font_t* font, int spacing_per
             out.Reset();
             return false;
         }
-        if (underline_mode > 0 && ink_bottom >= 0) {
+        if (!item.chapter_title && underline_mode > 0 && ink_bottom >= 0) {
             const int ul_y = line_y + ReaderUnderlineTop(ink_bottom) + style.underline_offset;
             DrawUnderline(out, text_x, end_x - 1, ul_y, underline_mode);
         }
@@ -510,11 +505,11 @@ bool RasterPageVerticalTextToL8(const Page& page, const lv_font_t* font, int spa
             out.Reset();
             return false;
         }
-        if (rule_mode > 0) {
+        if (!item.chapter_title && rule_mode > 0) {
             const int rule_x =
-                column_x + cell + kReaderUnderlineGap + (item.chapter_title ? 1 : 0) + style.underline_offset;
+                column_x + cell + kReaderUnderlineGap + style.underline_offset;
             for (int y = 0; y < page_h; ++y) {
-                if (rule_mode != 2 || y % 10 < 6) {
+                if (rule_mode != 2 || ReaderDashedUnderlineInk(y, 0)) {
                     PlotInk(out, rule_x, y);
                 }
             }

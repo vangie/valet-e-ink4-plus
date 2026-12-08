@@ -64,6 +64,8 @@ static std::atomic<unsigned> s_recent_generation{0};
 struct RecentProgressWork : ScreenUiCompletion {
     unsigned generation = 0;         // 阅读首页代次
     lv_obj_t* screen = nullptr;      // 仅在 UI 回调中比较，不由后台访问
+    int initial_progress[kBookHomeSnapshotRecentMax]{};
+    bool changed = false;
     std::vector<std::string> paths;  // 最近阅读（MRU，最多 kBookHomeSnapshotRecentMax 本）
     std::vector<std::pair<std::string, std::string>> meta; // 每本书 OPF/ebook 里的书名、作者（空 = 没读到）
     int cover_w = 0, cover_h = 0;      // 最上面那本封面的尺寸（UI 线程排版时定的）
@@ -78,11 +80,14 @@ static void LoadRecentProgress(void* arg) {
     try {
         SdAccessTransaction transaction;
         if (transaction) {
-            for (const auto& path : work->paths) {
+            for (size_t i = 0; i < work->paths.size(); ++i) {
+                const auto& path = work->paths[i];
                 if (work->generation != s_recent_generation.load() || SdAccessIsQuiescing()) {
                     break;
                 }
-                BookProgressCacheUpsert(path.c_str(), BookSession::PeekProgress(path.c_str()));
+                const auto loaded = BookSession::PeekProgress(path.c_str());
+                work->changed |= work->initial_progress[i] != loaded.progress_x10;
+                BookProgressCacheUpsert(path.c_str(), loaded);
             }
             // 最近阅读的书脊要写书名和作者：首页只知道文件名，这里补读元数据。
             for (const auto& path : work->paths) {
@@ -285,6 +290,9 @@ static lv_obj_t* CreateBookHome(bool continue_latest, const std::string& resume_
             work->generation = s_recent_generation.load();
             ReadingHome_TopCoverSize(work->cover_w, work->cover_h);
             for (const auto& info : st.shelf.books) {
+                BookSession::ProgressPeek initial;
+                BookProgressCacheTryGet(info.path.c_str(), initial);
+                work->initial_progress[work->paths.size()] = initial.progress_x10;
                 work->paths.push_back(info.path);
             }
             // 开 EPUB 读元数据、解封面要大栈：用 PSRAM 栈的本地解码通道（只读 SD，不碰 Flash）。

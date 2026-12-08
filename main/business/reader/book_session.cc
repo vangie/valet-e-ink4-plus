@@ -43,76 +43,8 @@
 #include "txt_chapter.h"
 #include "vertical_text.h"
 
-#ifndef EBOOK_EMULATOR
-static const char* UiBlank() {
-    return LangString_BOOK_BLANK;
-}
-
-static const char* UiChapterNoText() {
-    return LangString_BOOK_CHAPTER_NO_TEXT;
-}
-
-static const char* UiChapterFmt() {
-    return LangString_BOOK_CHAPTER_FMT;
-}
-
-static const char* UiPageFmt() {
-    return LangString_BOOK_PAGE_FMT;
-}
-
-static const char* UiBookmarkLayoutBusy() {
-    return LangString_BOOK_BOOKMARK_LAYOUT_BUSY;
-}
-
-static const char* UiBookmarkAddMemory() {
-    return LangString_BOOK_BOOKMARK_ADD_MEMORY;
-}
-
-static const char* UiBookmarkImageSuffix() {
-    return LangString_BOOK_BOOKMARK_IMAGE_SUFFIX;
-}
-
-static const char* UiBookmarkImage() {
-    return LangString_BOOK_BOOKMARK_IMAGE;
-}
-static const char* UiIllustration() {
-    return LangString_BOOK_ILLUSTRATION;
-}
-#else
-static const char* UiBlank() {
-    return "(Blank)";
-}
-
-static const char* UiChapterNoText() {
-    return "(No text in chapter)";
-}
-
-static const char* UiChapterFmt() {
-    return "Ch.%d";
-}
-
-static const char* UiPageFmt() {
-    return "Page %d";
-}
-
-static const char* UiBookmarkLayoutBusy() {
-    return "Laying out text. Add the bookmark shortly.";
-}
-
-static const char* UiBookmarkAddMemory() {
-    return "Not enough memory to add a bookmark";
-}
-
-static const char* UiBookmarkImageSuffix() {
-    return " (Image or chapter page)";
-}
-
-static const char* UiBookmarkImage() {
-    return "Image or chapter page";
-}
-static const char* UiIllustration() {
-    return "[Illustration]";
-}
+#ifdef EBOOK_EMULATOR
+#include "lang_literals.h"
 #endif
 
 static constexpr const char* TAG = "BookSession";
@@ -249,7 +181,7 @@ static bool IsPlaceholderChapterTitle(const std::string& t) {
 
 static std::string FormatChapterOrdinalTitle(int n) {
     char buf[48];
-    std::snprintf(buf, sizeof(buf), UiChapterFmt(), n > 0 ? n : 1);
+    std::snprintf(buf, sizeof(buf), LangString_BOOK_CHAPTER_FMT, n > 0 ? n : 1);
     return std::string(buf);
 }
 
@@ -458,7 +390,7 @@ struct BookSessionTxtByteStream {
             buf = static_cast<uint8_t*>(std::malloc(kTxtReadChunk));
 #else
             const uint32_t caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
-            if (heap_caps_get_free_size(caps) >= kFirmwareInternalFloorBytes + kTxtReadChunk) {
+            if (heap_caps_get_free_size(caps) >= kTxtReadChunk) {
                 buf = static_cast<uint8_t*>(heap_caps_malloc(kTxtReadChunk, caps));
             }
 #endif
@@ -1454,7 +1386,7 @@ uint32_t BookSession::FontFingerprint() const {
     h = h * 131u + static_cast<uint32_t>(text_style_.indent_chars);
     h = h * 131u + static_cast<uint32_t>(text_style_.justify);
     if (!text_style_.inline_images && info_.format != BookFormat::kTxt) {
-        for (const char* p = UiIllustration(); *p; ++p) {
+        for (const char* p = LangString_BOOK_ILLUSTRATION; *p; ++p) {
             h = h * 131u + static_cast<unsigned char>(*p);
         }
     }
@@ -2097,7 +2029,7 @@ bool BookSession::OpenEpub(const char* path) {
         for (int i = 0; i < chapter_count_; ++i) {
             TocEntry item;
             char title[48];
-            std::snprintf(title, sizeof(title), UiPageFmt(), i + 1);
+            std::snprintf(title, sizeof(title), LangString_BOOK_PAGE_FMT, i + 1);
             item.title = title;
             toc_.push_back(std::move(item));
         }
@@ -2160,7 +2092,7 @@ uint32_t BookSession::StructureFingerprint() const {
     uint32_t hash = kSourcePositionVersion;
     if (info_.format != BookFormat::kTxt) {
         // 旧逻辑兼容：生成标题参与源块映射，缓存须匹配当前标题格式，但不依赖字体或视口。
-        for (const char* text = UiChapterFmt(); *text; ++text) {
+        for (const char* text = LangString_BOOK_CHAPTER_FMT; *text; ++text) {
             hash = (hash ^ static_cast<uint8_t>(*text)) * 16777619u;
         }
     }
@@ -2545,7 +2477,20 @@ bool BookSession::BuildReadingChapters(uint32_t generation) {
         txt_mode_ = false;
     } else {
         // 只扫描正文结构和目录锚点，不查询字形、不生成未读章节页码。
+#ifndef EBOOK_EMULATOR
+        TickType_t last_yield = xTaskGetTickCount();
+#endif
+        const auto yield_scan = [&] {
+#ifndef EBOOK_EMULATOR
+            // 跨章节累计时间，短章节也需让出 CPU；阻塞一拍使低优先级字体任务可运行。
+            if (xTaskGetTickCount() - last_yield >= pdMS_TO_TICKS(20)) {
+                vTaskDelay(1);
+                last_yield = xTaskGetTickCount();
+            }
+#endif
+        };
         for (int chapter = structure_scan_source_; chapter < source_chapter_count_; ++chapter) {
+            yield_scan();
             bool first = true, inserted = false, removed = false;
             std::string raw_first, displayed_first;
             uint64_t bytes = 0;
@@ -2597,6 +2542,7 @@ bool BookSession::BuildReadingChapters(uint32_t generation) {
                 }
                 bytes += length;
                 block_offset += length;
+                yield_scan();
                 return !StructureScanInterrupted(generation);
             };
             const auto sink = [&](ContentBlock&& block) {
@@ -2623,11 +2569,22 @@ bool BookSession::BuildReadingChapters(uint32_t generation) {
                 }
                 return true;
             };
-            const bool ok = epub ? epub->StreamChapterBlocks(chapter, sink, anchors) :
-                                   ebook->StreamChapterBlocks(ebook_spine_[chapter], sink);
+            bool ok = false;
+            BookReadError stream_error = BookReadError::kNone;
+            {
+                // 共享流按正文文件串行读取，避免整书持锁延长继承的高优先级。
+                std::lock_guard<std::mutex> lock(owner->chapter_io_mu_);
+                if (StructureScanInterrupted(generation)) {
+                    return false;
+                }
+                ok = epub ? epub->StreamChapterBlocks(chapter, sink, anchors) :
+                            ebook->StreamChapterBlocks(ebook_spine_[chapter], sink);
+                if (!ok) {
+                    stream_error = epub ? epub->Error() : ebook->Error();
+                }
+            }
             if (!ok) {
-                error_ = StructureScanInterrupted(generation) ? BookReadError::kCancelled :
-                         (epub ? epub->Error() : ebook->Error());
+                error_ = StructureScanInterrupted(generation) ? BookReadError::kCancelled : stream_error;
                 if (Error() != BookReadError::kCancelled) {
                     ESP_LOGE(TAG, "chapter catalog scan failed source=%d error=%d", chapter, static_cast<int>(Error()));
                 }
@@ -2996,7 +2953,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
         illustration_placeholder = block.kind == ContentKind::kImage && !text_style_.inline_images;
         if (illustration_placeholder) {
             block.kind = ContentKind::kText;
-            block.text = UiIllustration();
+            block.text = LangString_BOOK_ILLUSTRATION;
             first_line = false;
         }
         if (block.kind == ContentKind::kText) {
@@ -3287,7 +3244,7 @@ bool BookSession::PaginateSourceChapter(int chapter, BookPageStore& built, uint3
         if (ok && built.empty() && !range && !preview) {
             Page empty;
             PageItem item;
-            item.text = UiChapterNoText();
+            item.text = LangString_BOOK_CHAPTER_NO_TEXT;
             empty.items.push_back(std::move(item));
             ok = built.Push(std::move(empty));
         }
@@ -3368,7 +3325,7 @@ size_t BookSession::PageImageCacheBudgetLocked(size_t used) const {
     #else
     (void)used;
     constexpr size_t available = 64 * 1024 * 1024;
-    constexpr size_t reserve = 2 * 1024 * 1024;
+    constexpr size_t reserve = 1024 * 1024;
     return std::min(available / 2, available - reserve);
     #endif
 }
@@ -3783,7 +3740,7 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
     if (txt_empty_) {
         PageItem item;
         item.kind = ContentKind::kText;
-        item.text = UiBlank();
+        item.text = LangString_BOOK_BLANK;
         live_preview_page_.items.push_back(std::move(item));
         live_preview_active_ = true;
         return true;
@@ -4116,7 +4073,7 @@ bool BookSession::FillTxtLivePreview(uint32_t byte_off, bool at_para_start) {
     if (live_preview_page_.items.empty()) {
         PageItem item;
         item.kind = ContentKind::kText;
-        item.text = UiBlank();
+        item.text = LangString_BOOK_BLANK;
         live_preview_page_.items.push_back(std::move(item));
     }
     live_preview_active_ = true;
@@ -4177,7 +4134,6 @@ bool BookSession::BeginLiveRelayout(LayoutAnchor* anchor_inout) {
 }
 
 bool BookSession::FinishStructureLayout(const LayoutAnchor& anchor, uint32_t generation) {
-    std::lock_guard<std::mutex> lock(chapter_io_mu_);
     if (!pending_structure_) {
         auto pending = std::make_unique<BookSession>();
         auto& staged = *pending;
@@ -4245,6 +4201,10 @@ bool BookSession::FinishStructureLayout(const LayoutAnchor& anchor, uint32_t gen
     const BookSourcePosition position = anchor.txt ? BookSourcePosition{0, 0, anchor.txt_byte_off} :
         BookSourcePosition{anchor.source_chapter, anchor.source_block, anchor.source_offset};
     const int chapter = staged.ReadingChapterForPosition(position);
+    std::lock_guard<std::mutex> lock(chapter_io_mu_);
+    if (StructureScanInterrupted(generation)) {
+        return false;
+    }
     pending_pages_.clear();
     if (chapter < 0 || !pending_pages_.Open(info_.path) ||
         !staged.PaginateChapter(chapter, pending_pages_, generation) || !pending_pages_.Finish()) {
@@ -4559,7 +4519,7 @@ bool BookSession::CaptureCurrentPageBookmark(BookBookmark& entry, std::string& e
     try {
         entry = {};
         if (!CaptureBookmarkRange(entry.start, entry.end)) {
-            error = UiBookmarkLayoutBusy();
+            error = LangString_BOOK_BOOKMARK_LAYOUT_BUSY;
             return false;
         }
         entry.page = std::max(0, CurrentPage());
@@ -4593,14 +4553,14 @@ bool BookSession::CaptureCurrentPageBookmark(BookBookmark& entry, std::string& e
             }
         }
         if (entry.excerpt.empty()) {
-            entry.excerpt = CurrentTocTitle() + UiBookmarkImageSuffix();
+            entry.excerpt = CurrentTocTitle() + LangString_BOOK_BOOKMARK_IMAGE_SUFFIX;
         }
         if (entry.excerpt.size() > BookBookmarkStore::kMaxExcerptBytes) {
-            entry.excerpt = UiBookmarkImage();
+            entry.excerpt = LangString_BOOK_BOOKMARK_IMAGE;
         }
         return true;
     } catch (const std::bad_alloc&) {
-        error = UiBookmarkAddMemory();
+        error = LangString_BOOK_BOOKMARK_ADD_MEMORY;
         return false;
     }
 }
@@ -4721,7 +4681,7 @@ bool BookSession::GoToToc(int index) {
 std::string BookSession::CurrentTocTitle() const {
     if (page_images_mode_) {
         char title[48];
-        std::snprintf(title, sizeof(title), UiPageFmt(), chapter_index_ + 1);
+        std::snprintf(title, sizeof(title), LangString_BOOK_PAGE_FMT, chapter_index_ + 1);
         return title;
     }
     const int index = CurrentTocIndex();

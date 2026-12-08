@@ -30,39 +30,144 @@
 #include "business/reader/book_reader_prefs.h"
 #include "ui/common/drawing/ui_theme.h"
 
-static void SetInformationRow(lv_obj_t* left, lv_obj_t* right, const char* left_text, const char* right_text) {
-    auto* parent = lv_obj_get_parent(left);
-    lv_obj_update_layout(parent);
-    const int width = std::max<int>(0, lv_obj_get_width(parent) - UiSx(16));
-    const int right_width = std::min<int>(width / 2, ScreenMeasureTextWidth(Book_ItemFont(), right_text));
-    const bool header = parent == Book_State().reader.info_header;
-    lv_obj_set_width(right, right_width);
-    lv_obj_set_style_text_align(right, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_align(right, header ? LV_ALIGN_BOTTOM_RIGHT : LV_ALIGN_TOP_RIGHT, -UiSx(8), 0);
-    lv_obj_set_width(left, std::max<int>(0, width - right_width - (right_width ? UiSx(8) : 0)));
-    lv_obj_set_style_text_align(left, LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_align(left, header ? LV_ALIGN_BOTTOM_LEFT : LV_ALIGN_TOP_LEFT, UiSx(8), 0);
-    if (std::strcmp(lv_label_get_text(left), left_text) != 0) {
-        lv_label_set_text(left, left_text);
+struct BookInformationText {
+    std::string title; // 章节名按实际长度保存
+    char values[kBookInformationCount][32] = {}; // 数字信息使用有界缓冲区
+
+    const char* Value(int item) const {
+        return item == kBookInformationTitle ? title.c_str() : values[item];
     }
-    if (std::strcmp(lv_label_get_text(right), right_text) != 0) {
-        lv_label_set_text(right, right_text);
+};
+
+static BookInformationText ReadBookInformationText(int mask) {
+    BookInformationText result;
+    auto& session = Book_State().reader.session;
+    if (session->StructurePending() && session->Info().format != BookFormat::kTxt) {
+        std::memcpy(result.values[kBookInformationPercent], "--%", 4);
+    } else {
+        const int percent = session->ReadingProgressX10();
+        std::snprintf(result.values[kBookInformationPercent], sizeof(result.values[0]), "%d.%d%%", percent / 10, percent % 10);
+    }
+    if ((session->Info().format == BookFormat::kTxt && session->TocCount() == 0) || session->PageCountsEstimated()) {
+        std::memcpy(result.values[kBookInformationPages], "--/--", 6);
+    } else {
+        std::snprintf(result.values[kBookInformationPages], sizeof(result.values[0]), "%d / %d",
+                      session->CurrentPage() + 1, std::max(1, session->PageCount()));
+    }
+    if (mask & kBookReaderFooterTitle) {
+        result.title = session->CurrentTocTitle();
+        if (result.title.empty() && !session->StructurePending()) {
+            result.title = LangString_BOOK_BODY;
+        }
+    }
+    if (mask & kBookReaderFooterTime) {
+        const std::time_t now = std::time(nullptr);
+        if (struct tm* local = std::localtime(&now)) {
+            std::strftime(result.values[kBookInformationTime], sizeof(result.values[0]), "%H:%M", local);
+        }
+    }
+    int level = 0;
+    bool charging = false, discharging = false;
+    if ((mask & kBookReaderFooterBattery) && Board::GetInstance().GetBatteryLevel(level, charging, discharging)) {
+        std::snprintf(result.values[kBookInformationBattery], sizeof(result.values[0]), charging ? "%d%%+" : "%d%%", level);
+    }
+    return result;
+}
+
+void CreateBookInformationLabels(BookInformationView& view) {
+    for (auto& label : view.labels) {
+        label = lv_label_create(view.rows[0]);
+        lv_label_set_text(label, "");
+        lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
+        Book_DisableScroll(label);
+        lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
     }
 }
 
-void AppendFooterPart(char* buf, size_t buf_len, const char* part) {
-    if (buf == nullptr || buf_len == 0 || part == nullptr || part[0] == '\0') {
-        return;
+void UpdateBookInformationView(BookInformationView& view, uint32_t positions, const char* const* text,
+                               const lv_font_t* font, int inset, int gap, bool bottom_align_top) {
+    bool displayed[kBookInformationCount] = {};
+    std::string shortened_title;
+    const char* title = text[kBookInformationTitle];
+    for (int row = 0; row < 2; ++row) {
+        auto* host = view.rows[row];
+        lv_obj_update_layout(host);
+        const int width = std::max<int>(0, lv_obj_get_width(host) - 2 * inset);
+        int natural[3] = {}, minimum[3] = {}, counts[3] = {};
+        for (int i = 0; i < kBookInformationCount; ++i) {
+            const int position = BookInformationPosition(positions, i) - 1;
+            if (position < row * 3 || position >= row * 3 + 3 || text[i][0] == '\0') {
+                continue;
+            }
+            const int column = position % 3;
+            const int separator = counts[column]++ ? gap : 0;
+            const int measured = ScreenMeasureTextWidth(font, text[i]);
+            natural[column] += measured + separator;
+            minimum[column] += (i == kBookInformationTitle ? 0 : measured) + separator;
+        }
+        int budgets[3] = {width, 0, width};
+        if (counts[1]) {
+            budgets[1] = std::min(natural[1], std::max(0, width - 2 * std::max(minimum[0], minimum[2]) - 2 * gap));
+            budgets[0] = budgets[2] = std::max(0, (width - budgets[1]) / 2 - gap);
+        } else if (counts[0] && counts[2]) {
+            budgets[0] = std::min(width, std::max(minimum[0], std::min(natural[0], width - minimum[2] - gap)));
+            budgets[2] = std::max(0, width - budgets[0] - gap);
+        }
+        for (int column = 0; column < 3; ++column) {
+            int part_widths[kBookInformationCount] = {};
+            int used = 0, count = 0;
+            for (int index = 0; index < kBookInformationCount; ++index) {
+                const int i = BookInformationItemAt(positions, index);
+                if (BookInformationPosition(positions, i) != row * 3 + column + 1 || text[i][0] == '\0') {
+                    continue;
+                }
+                const char* part = text[i];
+                int text_budget = budgets[column];
+                if (i == kBookInformationTitle) {
+                    text_budget = std::max(0, budgets[column] - minimum[column]);
+                    if (!text_budget) {
+                        title = "";
+                    } else if (ScreenMeasureTextWidth(font, title) > text_budget) {
+                        shortened_title = ScreenEllipsizeText(title, font, text_budget);
+                        title = shortened_title.c_str();
+                    }
+                    part = title;
+                }
+                const int available = std::max(0, budgets[column] - used - (count ? gap : 0));
+                part_widths[i] = std::min<int>({available, text_budget, ScreenMeasureTextWidth(font, part)});
+                if (part_widths[i] > 0) {
+                    used += part_widths[i] + (count++ ? gap : 0);
+                }
+            }
+            int x = inset + (column == 1 ? (width - used) / 2 : column == 2 ? width - used : 0);
+            for (int index = 0; index < kBookInformationCount; ++index) {
+                const int i = BookInformationItemAt(positions, index);
+                if (!part_widths[i]) {
+                    continue;
+                }
+                auto* label = view.labels[i];
+                if (lv_obj_get_parent(label) != host) {
+                    lv_obj_set_parent(label, host);
+                }
+                lv_obj_set_style_text_font(label, font, 0);
+                lv_obj_set_style_text_color(label, UiColorForeground(), 0);
+                lv_obj_set_size(label, part_widths[i], font->line_height);
+                const char* part = i == kBookInformationTitle ? title : text[i];
+                if (std::strcmp(part, lv_label_get_text(label)) != 0) {
+                    lv_label_set_text(label, part);
+                }
+                lv_obj_set_pos(label, x, row == 0 && bottom_align_top ? lv_obj_get_height(host) - font->line_height : 0);
+                lv_obj_clear_flag(label, LV_OBJ_FLAG_HIDDEN);
+                displayed[i] = true;
+                x += part_widths[i] + gap;
+            }
+        }
     }
-    const size_t used = std::strlen(buf);
-    if (used >= buf_len) {
-        return;
+    for (int i = 0; i < kBookInformationCount; ++i) {
+        if (!displayed[i]) {
+            lv_obj_add_flag(view.labels[i], LV_OBJ_FLAG_HIDDEN);
+        }
     }
-    if (used == 0) {
-        std::snprintf(buf, buf_len, "%s", part);
-        return;
-    }
-    std::snprintf(buf + used, buf_len - used, " · %s", part);
 }
 
 void OnFooterClockTick(lv_timer_t* /*t*/) {
@@ -126,6 +231,7 @@ int ReaderHeaderLineCount() {
     return ScreenMeasureTextWidth(Book_ItemFont(), title.c_str()) <= avail ? 1 : 2;
 }
 
+
 void UpdateReadFooter() {
     auto& st = Book_State();
     if (st.reader.standby_paused) {
@@ -153,6 +259,9 @@ void UpdateReadFooter() {
         lv_obj_add_flag(st.reader.title_label, LV_OBJ_FLAG_HIDDEN);
     }
     if (st.reader.read_chrome == BookUiState::ReadChrome::kToc) {
+        for (auto* label : st.reader.information_labels) {
+            if (label) lv_obj_add_flag(label, LV_OBJ_FLAG_HIDDEN);
+        }
         const int n = st.reader.session->TocCount();
         const int pages = std::max(1, (n + st.reader.toc_page_size - 1) / st.reader.toc_page_size);
         std::snprintf(buf, sizeof(buf), LangString_BOOK_TOC_PAGE_FMT, st.reader.toc_list_page + 1, pages);
@@ -169,17 +278,14 @@ void UpdateReadFooter() {
     }
 
     char hint[16] = "";
-    const bool busy = IsLayoutHintBusy();
-    const bool show_done =
-        !busy && st.reader.layout_hint_done_until_us > 0 && esp_timer_get_time() < st.reader.layout_hint_done_until_us;
-    if (show_done) {
-        std::snprintf(hint, sizeof(hint), "%s", LangString_BOOK_LAYOUT_DONE);
+    if (IsLayoutHintBusy()) {
+        std::snprintf(hint, sizeof(hint), "%s", LangString_BOOK_LAYOUT_WAIT);
     }
 
     char percent[16] = "";
     char pages[32] = "";
     char prog[64] = "";
-    if ((mask & kBookReaderFooterProgress) != 0) {
+    if ((mask & (kBookReaderFooterPercent | kBookReaderFooterPages)) != 0) {
         const int cur = st.reader.session->CurrentPage() + 1;
         const int total = std::max(1, st.reader.session->PageCount());
         if (st.reader.session->StructurePending() && st.reader.session->Info().format != BookFormat::kTxt) {
@@ -229,27 +335,26 @@ void UpdateReadFooter() {
             }
         }
     };
-    if (BookReaderPrefsFooterLayout() == kBookReaderFooterSplit) {
-        // 上下分栏：章节与百分比在顶部，时间、电量与页数在底部；Valet 页眉/页脚标签收起
+    if (BookReaderPrefsFooterLayout() != kBookReaderFooterBottom) {
         hide_title();
-        for (lv_obj_t* l : {st.reader.footer_left, st.reader.footer_right}) {
-            if (l != nullptr && lv_obj_is_valid(l)) {
-                lv_label_set_text(l, "");
-            }
+        for (auto* label : {st.reader.footer_left, st.reader.footer_right, st.reader.info_title, st.reader.info_progress, st.reader.page_label, st.reader.info_pages}) {
+            if (label && lv_obj_is_valid(label)) lv_label_set_text(label, "");
         }
-        std::string title;
-        if ((mask & kBookReaderFooterTitle) != 0) {
-            title = st.reader.session->CurrentTocTitle();
-            if (title.empty()) {
-                title = LangString_BOOK_BODY;
-            }
+        BookInformationView view;
+        view.rows[0] = st.reader.info_header;
+        view.rows[1] = st.reader.footer_host;
+        std::copy(std::begin(st.reader.information_labels), std::end(st.reader.information_labels), view.labels);
+        const auto information = ReadBookInformationText(BookReaderPrefsFooterMask());
+        const char* text[kBookInformationCount];
+        for (int i = 0; i < kBookInformationCount; ++i) {
+            text[i] = information.Value(i);
         }
-        char lower_left[32] = "";
-        AppendFooterPart(lower_left, sizeof(lower_left), (mask & kBookReaderFooterTime) != 0 ? tim : "");
-        AppendFooterPart(lower_left, sizeof(lower_left), batt);
-        SetInformationRow(st.reader.info_title, st.reader.info_progress, title.c_str(), percent);
-        SetInformationRow(st.reader.page_label, st.reader.info_pages, lower_left, pages);
+        UpdateBookInformationView(view, BookReaderPrefsFooterPositions(true), text, footer_font,
+                                  UiSx(8), ScreenMeasureTextWidth(footer_font, "  "), true);
         return;
+    }
+    for (auto* label : st.reader.information_labels) {
+        if (label) lv_obj_add_flag(label, LV_OBJ_FLAG_HIDDEN);
     }
 
     // 底部布局（Valet 设计稿）：章节放在页面顶上，页脚三段：时间、页码、进度
@@ -324,7 +429,7 @@ void UpdateReadFooter() {
     }
     char page_no[16] = "";
     char right[40] = "";
-    if ((mask & kBookReaderFooterProgress) != 0) {
+    if ((mask & (kBookReaderFooterPercent | kBookReaderFooterPages)) != 0) {
         // 上游 2.0.84 起不再后台给全书分页，页码改为本章的「当前页 / 总页数」（无目录 TXT 不给总页数）
         const int chapter_pages = st.reader.session->PageCount();
         if (chapter_pages > 0) {

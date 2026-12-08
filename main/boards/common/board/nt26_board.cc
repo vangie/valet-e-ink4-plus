@@ -16,6 +16,8 @@
 #include "assets/lang_cellular.h"
 #include "assets/lang_config.h"
 #include "board.h"
+#include "config.h"
+#include "infra/storage/settings.h"
 #include "boards/common/audio/audio_codec.h"
 #include "dual_network_board.h"
 #include "ui/common/drawing/display.h"
@@ -149,7 +151,7 @@ void Nt26Board::SignalWaitBits(uint32_t bits) {
     }
 }
 
-bool Nt26Board::StartOrRestartModem(int timeout_ms) {
+bool Nt26Board::StartOrRestartModem(int timeout_ms, bool resume) {
     // 整段单飞：EnsureNetworkReady 与 P14 上升沿恢复不得并行 TearDown 彼此
     const int budget_ms = timeout_ms > 0 ? timeout_ms : kNetworkWaitTimeoutMs;
     const int64_t deadline_us = esp_timer_get_time() + int64_t(budget_ms) * 1000;
@@ -158,9 +160,13 @@ bool Nt26Board::StartOrRestartModem(int timeout_ms) {
         return IsNetworkReady();
     }
 
-    if (!powered_.load(std::memory_order_acquire)) {
+    if (!powered_.load(std::memory_order_acquire) || !user_enabled_.load()) {
         return false;
     }
+    if (!resume && policy_paused_.load()) {
+        return false;
+    }
+    policy_paused_.store(false);
     const int64_t settle_us =
         int64_t(kCellularBootSettleMs) * 1000 - (esp_timer_get_time() - power_restored_us_.load());
     if (settle_us > 0) {
@@ -220,7 +226,7 @@ bool Nt26Board::StartOrRestartModem(int timeout_ms) {
         }
         network_wait_event_ = wait_eg;
 
-        UartEthModem::Config config = {.uart_num = UART_NUM_2,
+        UartEthModem::Config config = {.uart_num = NT26_UART_PORT,
                                        .baud_rate = 2000000,
                                        .tx_pin = tx_pin_,
                                        .rx_pin = rx_pin_,
@@ -325,6 +331,11 @@ void Nt26Board::CellularRecoverTask(void* arg) {
         return;
     }
 
+    if (!self->IsUserEnabled()) {
+        self->recover_busy_.store(false, std::memory_order_release);
+        vTaskDelete(nullptr);
+        return;
+    }
     if (self->IsNetworkReady()) {
         ESP_LOGI(TAG, "P14 cellular recover skipped (already ready)");
         self->recover_busy_.store(false, std::memory_order_release);
@@ -333,7 +344,7 @@ void Nt26Board::CellularRecoverTask(void* arg) {
     }
 
     ESP_LOGI(TAG, "P14 rising: re-init 4G modem");
-    const bool ok = self->EnsureNetworkReady(kRecoverWaitMs);
+    const bool ok = self->StartOrRestartModem(kRecoverWaitMs, false);
     ESP_LOGI(TAG, "P14 cellular recover %s", ok ? "ok" : "failed");
 
     if (auto* display = Board::GetInstance().GetDisplay()) {
@@ -346,6 +357,8 @@ void Nt26Board::CellularRecoverTask(void* arg) {
 
 Nt26Board::Nt26Board(gpio_num_t tx_pin, gpio_num_t rx_pin, gpio_num_t dtr_pin, gpio_num_t ri_pin)
     : tx_pin_(tx_pin), rx_pin_(rx_pin), dtr_pin_(dtr_pin), ri_pin_(ri_pin) {
+    Settings settings("network");
+    user_enabled_.store(settings.GetInt("cell_enabled", 1) != 0);
     ESP_ERROR_CHECK(esp_register_shutdown_handler(StopCellularBeforeRestart));
     // 勿用 ESP_INTR_FLAG_IRAM：OTA/NVS 写 Flash 时 Cache 关闭，若 GPIO ISR 仍跑
     // 会踩 Flash 映射区（Cache error）。无 IRAM 标志时驱动会在 Cache off 窗口屏蔽本 ISR。
@@ -368,10 +381,16 @@ std::string Nt26Board::GetBoardType() {
 }
 
 void Nt26Board::StartNetwork() {
+    if (!IsUserEnabled()) {
+        return;
+    }
     StartOrRestartModem(static_cast<int>(kNetworkWaitTimeoutMs));
 }
 
 bool Nt26Board::EnsureNetworkReady(int timeout_ms) {
+    if (!user_enabled_.load()) {
+        return false;
+    }
     if (IsNetworkReady()) {
         return true;
     }
@@ -379,6 +398,10 @@ bool Nt26Board::EnsureNetworkReady(int timeout_ms) {
         return false;
     }
     return StartOrRestartModem(timeout_ms);
+}
+
+const char* Nt26Board::GetNetworkErrorText(const char* fallback) {
+    return IsUserEnabled() ? fallback : LangString_CELLULAR_DISABLED;
 }
 
 bool Nt26Board::IsNetworkReady() {
@@ -393,10 +416,6 @@ void Nt26Board::SetNetworkEventCallback(NetworkEventCallback callback) {
 NetworkInterface* Nt26Board::GetNetwork() {
     static EspNetwork network;
     return &network;
-}
-
-void Nt26Board::SetPowerSaveMode(bool enabled) {
-    (void)enabled;
 }
 
 NetworkStatus Nt26Board::GetNetworkStatus() {
@@ -423,75 +442,27 @@ NetworkStatus Nt26Board::GetNetworkStatus() {
 }
 
 std::string Nt26Board::GetDeviceStatusJson() try {
-    const auto failed = []() {
-        ESP_LOGE(TAG, "operation=device_status stage=encode result=no_memory");
-        return std::string{};
-    };
-    auto& board = Board::GetInstance();
-    std::unique_ptr<cJSON, decltype(&cJSON_Delete)> root(cJSON_CreateObject(), cJSON_Delete);
-    if (!root) {
-        return failed();
-    }
-    auto* speaker = cJSON_AddObjectToObject(root.get(), "audio_speaker");
-    auto* codec = board.GetAudioCodec();
-    if (!speaker || (codec && !cJSON_AddNumberToObject(speaker, "volume", codec->output_volume()))) {
-        return failed();
-    }
-    auto* screen = cJSON_AddObjectToObject(root.get(), "screen");
-    auto* backlight = board.GetBacklight();
-    if (!screen || (backlight && !cJSON_AddNumberToObject(screen, "brightness", backlight->brightness()))) {
-        return failed();
-    }
-    auto* display = board.GetDisplay();
-    if (display && display->height() > 64) {
-        auto* theme = display->GetTheme();
-        if (theme && !cJSON_AddStringToObject(screen, "theme", theme->name().c_str())) {
-            return failed();
-        }
-    }
-    int level = 0;
-    bool charging = false;
-    bool discharging = false;
-    if (board.GetBatteryLevel(level, charging, discharging)) {
-        auto* battery = cJSON_AddObjectToObject(root.get(), "battery");
-        if (!battery || !cJSON_AddNumberToObject(battery, "level", level) ||
-            !cJSON_AddBoolToObject(battery, "charging", charging)) {
-            return failed();
-        }
-    }
-    auto* network = cJSON_AddObjectToObject(root.get(), "network");
-    if (!network || !cJSON_AddStringToObject(network, "type", "cellular")) {
-        return failed();
-    }
     std::shared_ptr<UartEthModem> modem;
     {
         std::lock_guard<std::mutex> lock(lifecycle_mu_);
         modem = modem_;
     }
-    if (modem) {
-        if (!cJSON_AddStringToObject(network, "carrier", modem->GetCarrierName().c_str())) {
-            return failed();
-        }
-        const int csq = modem->GetSignalStrength();
-        const char* signal = nullptr;
-        if (csq == 99 || csq == -1) {
-            signal = "unknown";
-        } else if (csq >= 0 && csq <= 14) {
-            signal = "weak";
-        } else if (csq >= 15 && csq <= 24) {
-            signal = "medium";
-        } else if (csq >= 25 && csq <= 31) {
-            signal = "strong";
-        }
-        if (signal && !cJSON_AddStringToObject(network, "signal", signal)) {
-            return failed();
-        }
+    if (!modem) {
+        return EncodeDeviceStatusJson("cellular", nullptr, nullptr, nullptr, false);
     }
-    std::unique_ptr<char, decltype(&cJSON_free)> encoded(cJSON_PrintUnformatted(root.get()), cJSON_free);
-    if (!encoded) {
-        return failed();
+    const std::string carrier = modem->GetCarrierName();
+    const int csq = modem->GetSignalStrength();
+    const char* signal = nullptr;
+    if (csq == 99 || csq == -1) {
+        signal = "unknown";
+    } else if (csq >= 0 && csq <= 14) {
+        signal = "weak";
+    } else if (csq >= 15 && csq <= 24) {
+        signal = "medium";
+    } else if (csq >= 25 && csq <= 31) {
+        signal = "strong";
     }
-    return std::string(encoded.get());
+    return EncodeDeviceStatusJson("cellular", "carrier", carrier.c_str(), signal, false);
 } catch (const std::bad_alloc&) {
     ESP_LOGE(TAG, "operation=device_status stage=allocate result=no_memory");
     return {};
@@ -545,9 +516,10 @@ void Nt26Board::OnPowerRestored() {
 }
 
 void Nt26Board::RecoverAfterPowerOnAsync() {
-    if (!powered_.load(std::memory_order_acquire)) {
+    if (!powered_.load(std::memory_order_acquire) || !IsUserEnabled()) {
         return;
     }
+    policy_paused_.store(false);
     bool expected = false;
     if (!recover_busy_.compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
         ESP_LOGW(TAG, "P14 cellular recover already pending");
@@ -562,6 +534,74 @@ void Nt26Board::RecoverAfterPowerOnAsync() {
         recover_busy_.store(false, std::memory_order_release);
         ESP_LOGW(TAG, "P14 cellular recover task create failed");
     }
+}
+
+bool Nt26Board::IsModemReady() {
+    std::lock_guard<std::mutex> lock(lifecycle_mu_);
+    return powered_.load() && user_enabled_.load() && modem_ && modem_->IsInitialized();
+}
+
+esp_err_t Nt26Board::DisableRadioLocked() {
+    TearDownModem();
+    if (!powered_.load()) {
+        return ESP_OK;
+    }
+    UartEthModem::Config config = {.uart_num = NT26_UART_PORT,
+                                   .baud_rate = 2000000,
+                                   .tx_pin = tx_pin_,
+                                   .rx_pin = rx_pin_,
+                                   .mrdy_pin = dtr_pin_,
+                                   .srdy_pin = ri_pin_};
+    UartEthModem control(config);
+    const auto error = control.DisableRadio();
+    retry_needed_.store(true);
+    if (error != ESP_OK) {
+        ESP_LOGW(TAG, "operation=cell_radio stage=offline code=%d", int(error));
+    }
+    return error;
+}
+
+esp_err_t Nt26Board::PauseNetwork() {
+    std::lock_guard<std::timed_mutex> start_lock(start_mu_);
+    if (!user_enabled_.load() || policy_paused_.load()) {
+        return ESP_OK;
+    }
+    const auto error = DisableRadioLocked();
+    if (error == ESP_OK) {
+        policy_paused_.store(true);
+        OnNetworkEvent(NetworkEvent::Disconnected);
+        ESP_LOGI(TAG, "Cellular paused by power policy");
+    }
+    return error;
+}
+
+esp_err_t Nt26Board::SetUserEnabled(bool enabled) {
+    std::lock_guard<std::timed_mutex> start_lock(start_mu_);
+    const bool previous = user_enabled_.load();
+    if (enabled == previous) {
+        return ESP_OK;
+    }
+    if (!enabled && powered_.load()) {
+        const auto error = DisableRadioLocked();
+        if (error != ESP_OK) {
+            return error;
+        }
+        user_enabled_.store(false);
+    }
+    Settings settings("network", true);
+    if (previous != enabled && (!settings.SetInt("cell_enabled", enabled ? 1 : 0) || !settings.Commit())) {
+        user_enabled_.store(previous);
+        retry_needed_.store(true);
+        ESP_LOGE(TAG, "operation=cell_switch stage=save result=failed");
+        return ESP_FAIL;
+    }
+    user_enabled_.store(enabled);
+    retry_needed_.store(true);
+    if (!enabled) {
+        OnNetworkEvent(NetworkEvent::Disconnected);
+    }
+    ESP_LOGI(TAG, "Cellular user switch enabled=%d", int(enabled));
+    return ESP_OK;
 }
 
 esp_err_t Nt26Board::SendAtCommand(const std::string& cmd, std::string& response, uint32_t timeout_ms,

@@ -33,7 +33,7 @@ def validate(root=ROOT):
         ids.add(item['id'])
         assert all(item.get(k) for k in ('change','firmware','classic','valet')), 'Missing implementation disposition'
     assert config['policy'] == 'merge-all-add-valet'
-    assert 'src="upstream.js"' in (root/'sim/index.html').read_text()
+    assert re.search(r'src="upstream\.js(?:\?[^"\s]*)?"', (root/'sim/index.html').read_text())
     print(f"Baseline {version}@{config['commit'][:8]}, release {config['reviewedRelease']}, both simulator tabs and {len(ids)} release items consistent")
 
 if __name__ == '__main__':

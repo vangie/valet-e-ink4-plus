@@ -104,7 +104,10 @@ const state = {
   proxyAddr: "",     // 地址:端口，空 = 没设置
   proxyUser: "",     // 账号，空 = 不用
   proxyTest: "",     // 上一次测试的结果
-  refresh: "fast",
+  refresh: "balanced",
+  refreshCount: 15,
+  screenEffect: "direct",
+  cpuMode: "normal",
   shakeTurn: false,
   shakeLevel: 3,
   logOn: false,
@@ -195,7 +198,8 @@ const state = {
   systemFont: "",        // 系统字体：SD 卡 fonts_ttf 里的文件名，空 = 默认字体
   textAlign: "justify",  // 文字排版 → 对齐方式：left 左对齐 | justify 两端对齐（默认）
   inlineImages: true,    // 文字排版 → 页内插图，关闭后居中显示「[插图]」
-  footerMask: 3,         // 底栏信息：bit0 章节名、bit1 进度、bit2 电量、bit3 时间（BOARD_READER_FOOTER_MASK_DEFAULT）
+  footerMask: 49,
+  footerPositions: {1: "tl", 16: "tr", 32: "br", 8: "bl", 4: "bc"},         // 底栏信息布局（与 2.0.89 的字段相同）
   footerLayout: "bottom", // 信息布局：bottom 全部底部 | split 上下分栏
   imeDict: true,         // SD 卡 fonts_ime/zh-CN/pinyin-dictionary.bin 在不在（官方设计的拼音候选全靠它）
 };

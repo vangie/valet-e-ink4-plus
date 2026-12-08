@@ -17,16 +17,16 @@
 
 static constexpr uint32_t kSignalPollMs = 2000;  // 采样周期；4G 查询需占用 AT 通道
 static constexpr size_t kSignalTextMax = 48;
-static constexpr size_t kIccidTextMax = 32;  // ICCID 号码及占位文本的显示缓冲
 
 static lv_obj_t* s_signal_value = nullptr;
 static lv_obj_t* s_iccid_value = nullptr;
 static bool s_grouped = false; // 设置页使用分组信息行，自动测试保留测试行样式
+static bool s_cellular = false; // 当前页面展示蜂窝信号
 static UiPageLifecycle s_page;
 static std::shared_ptr<const NetworkSignalResult> s_request;
 static uint32_t s_last_sample_ms = 0;
 static char s_last_signal_text[kSignalTextMax] = {};
-static char s_last_iccid_text[kIccidTextMax] = {};
+static char s_last_iccid_text[64] = {};
 
 // ── Valet status card: the connection's state for the top of the network page.
 enum class LinkState : uint8_t {
@@ -260,22 +260,22 @@ static void PollNetworkSignal() {
             } else if (result->kind == NetworkSignalKind::CellSignal) {
                 format = "%d";
             } else if (result->kind == NetworkSignalKind::WifiDisconnected) {
-                format = std::strcmp(LangCode, "zh-CN") == 0 ? "未连接" : "Not connected";
+                format = LangString_SETTINGS_NOT_CONNECTED;
             } else {
                 format = "--";
             }
         }
         std::snprintf(text, sizeof(text), format, result->strength);
-        if (std::strcmp(s_last_signal_text, text) != 0) {
+        if (std::strcmp(lv_label_get_text(s_signal_value), text) != 0) {
             lv_label_set_text(s_signal_value, text);
-            std::snprintf(s_last_signal_text, sizeof(s_last_signal_text), "%s", text);
         }
         if (s_iccid_value) {
             ShowIccid(result->iccid[0] ? result->iccid : LangString_SETTINGS_TEST_SIGNAL_ICCID_UNKNOWN);
         }
     }
     if (!s_request && lv_tick_get() - s_last_sample_ms >= kSignalPollMs) {
-        KickSignalSample();
+        s_request = NetworkSettingsSampleSignal(s_cellular);
+        s_last_sample_ms = lv_tick_get();
     }
 }
 
@@ -323,18 +323,18 @@ static lv_obj_t* CreateInfoRow(lv_obj_t* page, const char* title_text, const cha
     return value;
 }
 
-void SettingsNetworkSignal_Build(lv_obj_t* parent, bool grouped) {
+void SettingsNetworkSignal_Build(lv_obj_t* parent, bool grouped, bool cellular_only) {
     InvalidateSignalSession();
     s_grouped = grouped;
-    const bool cellular = IsCellularMode();
+    s_cellular = cellular_only || NetworkSettingsSupportsSim();
     const char* title = LangString_SETTINGS_TEST_SIGNAL_TITLE;
     if (grouped) {
-        title = cellular ? (std::strcmp(LangCode, "zh-CN") == 0 ? "4G 信号" : "4G signal")
-                         : (std::strcmp(LangCode, "zh-CN") == 0 ? "Wi-Fi 信号" : "Wi-Fi signal");
+        title = s_cellular ? (LangString_SETTINGS_4G_SIGNAL)
+                         : (LangString_SETTINGS_WI_FI_SIGNAL);
     }
     auto* rows = grouped ? SettingsCreateListGroup(parent) : parent;
-    s_signal_value = CreateInfoRow(rows, title, LangString_SETTINGS_TEST_SIGNAL_READING);
-    if (cellular) {
+    s_signal_value = CreateInfoRow(rows, title, s_cellular ? "--" : LangString_SETTINGS_TEST_SIGNAL_READING);
+    if (s_cellular) {
         s_iccid_value = CreateInfoRow(rows, grouped ? "ICCID" : LangString_SETTINGS_TEST_SIGNAL_ICCID_TITLE,
                                       LangString_SETTINGS_TEST_SIGNAL_ICCID_UNKNOWN);
     }
@@ -347,7 +347,8 @@ void SettingsNetworkSignal_Build(lv_obj_t* parent, bool grouped) {
         },
         LV_EVENT_DELETE, nullptr);
     s_page.Bind(parent, {PollNetworkSignal, nullptr, InvalidateSignalSession, 100}, true);
-    KickSignalSample();
+    s_last_sample_ms = lv_tick_get() - kSignalPollMs;
+    PollNetworkSignal();
 }
 
 void SettingsNetworkSignal_BuildCard(lv_obj_t* parent) {

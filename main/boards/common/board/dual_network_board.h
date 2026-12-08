@@ -30,6 +30,7 @@ private:
     std::atomic<NetworkMode> network_mode_{NetworkMode::AUTO};
     NetworkEventCallback network_event_callback_;
     std::mutex switch_mu_;
+    int32_t hardware_type_ = -1;
 
     // Cellular(NT26) pin configuration
     gpio_num_t cellular_tx_pin_;
@@ -43,19 +44,33 @@ private:
     Board& BoardFor(NetworkType type);
     Board& Active() const { return *active_.load(std::memory_order_acquire); }
 
+protected:
+    /** @brief SD 配置导入后初始化联网板；供电就绪时检测尚未确认的网络硬件。 */
+    void InitializeNetwork(bool detect_hardware);
+
+    /** @brief 板级供电就绪、其他 UART 使用者启动前确认并保存网络硬件类型。 */
+    void DetectNetworkHardware();
+
 public:
-    /** @brief 读取联网偏好并创建活动板卡，蜂窝握手引脚由板级传入 */
+    /** @brief 保存蜂窝握手引脚；联网配置在板级存储就绪后加载。 */
     DualNetworkBoard(gpio_num_t cellular_tx_pin, gpio_num_t cellular_rx_pin, gpio_num_t cellular_dtr_pin,
-                     gpio_num_t cellular_ri_pin, int32_t default_net_type);
+                     gpio_num_t cellular_ri_pin);
 
     virtual ~DualNetworkBoard() = default;
 
     /** @brief 读取联网偏好，无记录时按默认值选择；全球产品固定使用 Wi-Fi */
     static NetworkType LoadNetworkTypeFromSettings(int32_t default_net_type);
 
-    /** @brief 切到指定网络，不重启：停掉当前网络的射频，换上另一个并在后台连网。
-     *         正在用的连接会断开（上层自己重连）。会写 NVS，须在内部内存栈的任务里调用。
-     *         已是目标类型返回 true；传输热点占着 Wi-Fi 射频时不切，返回 false。 */
+    /** @brief 查询已确认的蜂窝硬件能力，未检测时不开放蜂窝入口。 */
+    bool HasCellularHardware() const {
+        #if CONFIG_PRODUCT_GLOBAL
+        return false;
+        #else
+        return hardware_type_ == 1;
+        #endif
+    }
+
+    /** @brief 切到目标网络并在后台连网，无需重启 */
     bool SwitchToNetworkType(NetworkType type);
     /** @brief 切换完成后调用（例如按新网络重新套用代理）。只设一次。 */
     using SwitchedHook = void (*)(NetworkType type);
@@ -93,7 +108,6 @@ public:
 
     /** @brief 返回当前联网状态与原始信号强度。 */
     NetworkStatus GetNetworkStatus() override;
-    virtual void SetPowerSaveMode(bool enabled) override;
     virtual std::string GetBoardJson() override;
     virtual std::string GetDeviceStatusJson() override;
 };

@@ -694,13 +694,13 @@ static void ShowGroup(int group) {
             lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
             // One row per thing to manage, each with its current state, grouped as in the design.
             char line[128];
-            const int mhz = PowerPolicy::GetInstance().GetIdleCpuMhz();
+            const auto mode = PowerPolicy::GetInstance().GetCpuMode();
             const int ma = ChargerControl_GetChargeCurrentMa();
             char amps[16];
             if (ma % 1000 == 0) std::snprintf(amps, sizeof(amps), "%d", ma / 1000);
             else std::snprintf(amps, sizeof(amps), "%d.%d", ma / 1000, (ma % 1000) / 100);
             std::snprintf(line, sizeof(line), Text("%s · %d 分钟待机 · 充电 %s A", "%s · standby after %d min · charging %s A"),
-                          mhz <= BOARD_IDLE_CPU_LOW_MHZ ? Text("最省电", "Saver") : mhz <= BOARD_IDLE_CPU_MID_MHZ ? Text("均衡", "Balanced") : Text("最流畅", "Smooth"),
+                          mode == PowerCpuMode::Saving ? Text("最省电", "Saver") : mode == PowerCpuMode::Normal ? Text("均衡", "Balanced") : Text("最流畅", "Smooth"),
                           BOARD_IDLE_TO_STANDBY_SECONDS / 60, amps);
             AddTab(SettingsTab::kPower, line);
             AddTab(SettingsTab::kStorage, SettingsStoragePage_Summary());

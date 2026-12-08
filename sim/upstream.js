@@ -1,9 +1,9 @@
 // Generated baseline identity is checked by tools/upstream/validate.py.
 const UPSTREAM = Object.freeze({
-  sourceVersion: "2.0.85",
-  sourceCommit: "f9c15614146ff6258459992c47219f8f34b96c50",
-  releaseVersion: "2.0.85",
-  prototypeVersion: "2.0.85",
+  sourceVersion: "2.0.89",
+  sourceCommit: "4b607a161517022ec3994007ba69a91e6725b5f4",
+  releaseVersion: "2.0.89",
+  prototypeVersion: "2.0.89",
   prototypeBasis: "source-verified",
 });
 // 官方设计里的云服务：官方固件只有官方那一家（百问 / 网易，看版本），没有自建。

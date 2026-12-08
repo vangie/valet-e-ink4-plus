@@ -127,6 +127,7 @@ function uTabs() {
   const refresh = { clear: L("清晰", "Clear"), balanced: L("均衡", "Balanced"), fast: L("快速", "Fast") };
   return {
     wifi: ["Wi-Fi", "wifi", state.link === "wifi" ? "Metalio-Home" : L("未连接", "Not connected")],
+    cell: [L("蜂窝网络", "Cellular network"), "wifi", state.link === "4G" ? "4G" : L("未启用", "Off")],
     bt: [L("蓝牙", "Bluetooth"), "bt", bt[state.btMode] || L("未知", "Unknown")],
     pager: [L("翻页器", "Page turner"), "pager", state.pagerOn ? "PageTurner-A" : L("未连接", "Not connected")],
     theme: [L("主题", "Theme"), "theme", themes[state.theme] || ""],
@@ -144,7 +145,7 @@ function uTabs() {
     net: [L("网络设置", "Network settings"), "wifi", ""],
   };
 }
-const U_GROUPS = [["连接", "Connections", ["wifi", "bt", "pager"]], ["显示", "Display", ["theme", "font", "light", "screen"]],
+const U_GROUPS = [["连接", "Connections", ["wifi", "bt", "cell", "pager"]], ["显示", "Display", ["theme", "font", "light", "screen"]],
   ["使用偏好", "Preferences", ["haptic", "keys", "talk", "power", "lang"]], ["系统", "System", ["test", "log", "about"]]];
 // 测试与 v2 共用 settingsTab；首页用 "home"。
 function settingsTabs() { return Object.keys(uTabs()).filter((id) => id !== "net"); }
@@ -160,7 +161,7 @@ function settingsPane() {
   const zh = state.lang !== "en";
   if (id === "home" || !uTabs()[id]) return settingsHome();
   if (id === "wifi") {
-    const top = uGroup(uToggle("Wi-Fi", state.wifiOn !== false, "data-u-wifi") + uRow(L("网络设置", "Network settings"), state.link === "wifi" ? "Wi-Fi" : "4G", 'data-u-tab="net"'));
+    const top = uGroup(uToggle("Wi-Fi", state.link === "wifi" && state.wifiOn !== false, "data-u-wifi"));
     if (state.link !== "wifi") return top;
     if (state.wifiOn === false) return `${top}<p class="u-hint">${L("Wi-Fi 已关闭", "Wi-Fi is off.")}</p>`;
     const saved = WIFI.filter((w) => w.saved), fresh = WIFI.filter((w) => !w.saved);
@@ -168,6 +169,11 @@ function settingsPane() {
     return `${top}${head(L(`已保存（${saved.length}）`, `Saved (${saved.length})`), `<button class="u-mini" data-wscan>${L("刷新", "Refresh")}</button>`)}
       ${uGroup(saved.map((w, i) => `<div class="u-row still"><span class="u-t">${i === 0 ? L(`${w.ssid}（默认）`, `${w.ssid} (default)`) : w.ssid}</span><button class="u-mini">${L("置顶", "Default")}</button><button class="u-mini" data-wdel="${w.ssid}">${L("删除", "Delete")}</button></div>`).join(""))}
       ${head(L(`未保存（${fresh.length}）`, `Unsaved (${fresh.length})`))}${uGroup(fresh.map((w) => uRow(w.ssid, "", `data-wjoin="${w.ssid}"`)).join(""))}`;
+  }
+  if (id === "cell") {
+    const active = state.link === "4G" && state.cellOn !== false;
+    return uGroup(uToggle(L("蜂窝网络", "Cellular network"), active, "data-u-cell"))
+      + (active ? uSec(L("SIM 卡", "SIM"), uRadios([["ext", L("外置卡", "External SIM")], ["int", L("内置卡", "Internal SIM")]], state.sim, "data-sim")) : "");
   }
   if (id === "net") {
     // 从 Wi-Fi 页进来的「网络设置」，返回回到 Wi-Fi 页（OpenNetworkMode / return_to_wifi）。
@@ -209,7 +215,9 @@ function settingsPane() {
       ? uSec(L("黑色深度", "Black depth"), uGroup(uRow("VCOM", `${state.vcom} mV`)))
       : uSec(L("黑色深度", "Black depth"), uRadios([["standard", L("默认", "Default")], ["medium", L("中", "Medium")], ["deep", L("强", "Strong")]], state.blackDepth, "data-black-depth"),
         L("提高黑色深度可能影响屏幕寿命，并增加底色变化风险，建议优先使用默认档。", "Higher black depth may shorten panel life and shift the background tone. Prefer Default."));
-    return uSec(L("刷新模式", "Refresh mode"), uRadios([["clear", L("清晰", "Clear")], ["balanced", L("均衡", "Balanced")], ["fast", L("快速", "Fast")]], state.refresh, "data-refresh"), hint) + depth;
+    return uSec(L("刷新模式", "Refresh mode"), uRadios([["clear", L("清晰", "Clear")], ["balanced", L("均衡", "Balanced")], ["fast", L("快速", "Fast")]], state.refresh, "data-refresh"), hint)
+      + uSec(L("全刷间隔", "Full refresh interval"), uRadios([10, 15, 20].map(n => [n, L(`${n} 次`, `${n} updates`)]), state.refreshCount, "data-refresh-count"))
+      + uSec(L("切换界面", "Screen transition"), uRadios([["direct", L("直接刷新", "Direct refresh")], ["wipe", L("推白翻页", "White wipe")]], state.screenEffect, "data-screen-effect")) + depth;
   }
   if (id === "haptic") {
     return uSec(L("震动开关", "Haptic switch"), uGroup(uToggle(L("震动反馈", "Haptic feedback"), state.haptic === "on", "data-u-haptic")))
@@ -231,7 +239,7 @@ function settingsPane() {
   }
   if (id === "power") {
     // settings_power_tab.cc：空闲 CPU 频率、空闲保网、待机自动关机（2.0.83 四档）、充电电流、浅睡待机（只显示）。
-    return uSec(L("空闲 CPU 频率", "Idle CPU frequency"), uRadios([["160", "160"], ["240", "240"], ["320", "320"]], state.idleMhz, "data-mhz"), L("无操作空闲时的 CPU 频率", "CPU clock when idle"))
+    return uSec(L("CPU 模式", "CPU mode"), uRadios([["saving", L("省电模式", "Power saving")], ["normal", L("正常模式", "Normal")], ["performance", L("性能模式", "Performance")]], state.cpuMode, "data-cpu-mode"))
       + uSec(L("空闲保网", "Keep network when idle"), uRadios([["30", L("30 秒", "30 s")], ["60", L("60 秒", "60 s")], ["120", L("120 秒", "120 s")], ["0", L("永不", "Never")]], state.netGrace, "data-grace"), L("无联网需求后继续保持联网的时间", "Time to stay online after network access is no longer needed"))
       + uSec(L("待机自动关机", "Power off in standby"), uRadios([["1800", L("30 分钟", "30 min")], ["3600", L("1 小时", "1 hour")], ["10800", L("3 小时", "3 hours")], ["86400", L("24 小时", "24 hours")]], state.standbyOff, "data-u-standbyoff"), L("待机累计达到时长后自动关机", "Powers off after the total time in standby"))
       + uSec(L("充电电流", "Charge current"), uRadios([["500", "500 mA"], ["1000", "1000 mA"], ["1500", "1500 mA"]], state.chargeMa, "data-charge"))
@@ -259,7 +267,7 @@ function settings() {
   let title = home ? L("设置", "Settings") : tabs[state.settingsTab][0];
   if (state.settingsTab === "font" && state.fontPreview !== undefined && state.fontPreview !== null) title = esc(systemFontName(state.fontPreview));
   if (state.settingsTab === "test" && state.diagnostic) title = tabs.test[0];
-  const dialog = state.uDialog === "keyreset" ? uDialog(L("恢复默认设置", "Restore default settings"), `<button data-u-dialog="cancel">${L("取消", "Cancel")}</button><button data-u-dialog="keyreset">${L("恢复默认", "Restore defaults")}</button>`) : "";
+  const dialog = state.uDialog === "keyreset" ? uDialog(L("恢复默认设置", "Restore default settings"), `<button data-u-dialog="cancel">${L("取消", "Cancel")}</button><button data-u-dialog="keyreset">${L("恢复默认", "Restore defaults")}</button>`) : state.uDialog === "net-switch" ? uDialog(L("切换联网方式需要重启设备。", "Changing the connection mode restarts the device."), `<button data-u-dialog="cancel">${L("取消", "Cancel")}</button><button data-u-dialog="net-switch">${L("确定", "Confirm")}</button>`) : "";
   const help = state.uKeyHelp ? keyHelpOverlay() : "";
   return `${bar()}<div class="u-set" style='font-family:${systemFontFamily()}'><header class="u-head">${home ? "" : '<button class="u-back" data-u-back aria-label="返回"><i></i></button>'}<b>${title}</b></header>
     <div class="u-pane" data-u-pane>${settingsPane()}</div><i class="u-sbar" hidden></i>${dialog}${help}</div>`;
@@ -364,7 +372,16 @@ panel.addEventListener("click", (e) => {
   let el;
   if ((el = hit("[data-u-tab]"))) { e.stopImmediatePropagation(); return openUTab(el.dataset.uTab); }
   if (hit("[data-u-back]")) { e.stopImmediatePropagation(); return state.screen === "keyedit" ? back() : (classicSettingsBack() || back()); }
-  if (hit("[data-u-wifi]")) { state.wifiOn = state.wifiOn === false; return done(); }
+  if (hit("[data-u-wifi]")) {
+    if (state.link === "4G") { state.pendingClassicLink = "wifi"; state.uDialog = "net-switch"; }
+    else state.wifiOn = state.wifiOn === false;
+    return done();
+  }
+  if (hit("[data-u-cell]")) {
+    if (state.link === "wifi") { state.pendingClassicLink = "4G"; state.uDialog = "net-switch"; }
+    else state.cellOn = state.cellOn === false;
+    return done();
+  }
   if (hit("[data-u-pagerauto]")) { state.pagerAuto = !state.pagerAuto; return done(); }
   if (hit("[data-u-haptic]")) { state.haptic = state.haptic === "on" ? "off" : "on"; return done(); }
   if (hit("[data-u-tts]")) { state.tts = !state.tts; return done(); }
@@ -382,6 +399,7 @@ panel.addEventListener("click", (e) => {
   if ((el = hit("[data-u-act]"))) { e.stopImmediatePropagation(); return chooseKeyAction(Number(el.dataset.uAct)); }
   if ((el = hit("[data-u-dialog]"))) {
     const what = el.dataset.uDialog;
+    if (what === "net-switch") { state.link = state.pendingClassicLink; state.cellOn = true; state.wifiOn = true; state.uDialog = ""; e.stopImmediatePropagation(); return reboot(false); }
     if (what === "keyreset") { keyReset(); toast(L("已恢复默认", "Defaults restored")); log("按键功能恢复默认（手势开关不变）。"); }
     if (what === "share" && state.uPending) { keySet(state.keyEdit, state.keyEditLong, state.uPending); log(`共用：${keyActionName(state.uPendingAction)}。`); }
     state.uDialog = ""; state.uPending = 0;

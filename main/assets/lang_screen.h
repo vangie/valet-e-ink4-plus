@@ -39,6 +39,11 @@ extern const char* LangString_SETTINGS_SCREEN_MARGIN_TOP;
 extern const char* LangString_SETTINGS_SCREEN_MARGIN_BOTTOM;
 extern const char* LangString_SETTINGS_SCREEN_MARGIN_LEFT;
 extern const char* LangString_SETTINGS_SCREEN_MARGIN_RIGHT;
+extern const char* LangString_SETTINGS_SCREEN_FULL_REFRESH_COUNT;
+extern const char* LangString_SETTINGS_SCREEN_FULL_REFRESH_HINT;
+extern const char* LangString_SETTINGS_SCREEN_PAGE_EFFECT;
+extern const char* LangString_SETTINGS_SCREEN_PAGE_WIPE;
+extern const char* LangString_SETTINGS_SCREEN_PAGE_DIRECT;
 extern const char* LangString_SETTINGS_SCREEN_REFRESH_CLEAR;
 extern const char* LangString_SETTINGS_SCREEN_REFRESH_CLEAR_HINT;
 extern const char* LangString_SETTINGS_SCREEN_REFRESH_BALANCED_HINT;
@@ -106,6 +111,17 @@ extern const char* LangString_AUDIO_MODULE_NOT_READY;
 extern const char* LangString_AUDIO_SERVICE_START_FAILED;
 extern const char* LangString_ASSISTANT_AI_PREFIX;
 
-extern const char* LangString_SETTINGS_APPEARANCE_MODE;
-extern const char* LangString_SETTINGS_APPEARANCE_LIGHT;
-extern const char* LangString_SETTINGS_APPEARANCE_DARK;
+extern const char* LangString_CLOUD_DOWNLOAD;
+extern const char* LangString_CLOUD_DOWNLOADED;
+extern const char* LangString_CLOUD_PROCESSING;
+extern const char* LangString_CLOUD_SYNCING;
+extern const char* LangString_CLOUD_SYNC_PENDING;
+extern const char* LangString_CLOUD_DOWNLOAD_COUNTS_FMT;
+
+extern const char* LangString_TRANSFER_WAITING;
+extern const char* LangString_TRANSFER_CANCELLING;
+
+extern const char* LangString_PINYIN_DICT_MISSING;
+extern const char* LangString_PINYIN_DICT_INVALID;
+extern const char* LangString_DICTIONARY_FETCH_FAILED;
+extern const char* LangString_DICTIONARY_PROGRESS_FMT;

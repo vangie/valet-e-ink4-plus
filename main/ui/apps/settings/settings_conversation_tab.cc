@@ -769,10 +769,6 @@ static void BuildAssistants(lv_obj_t* page) {
     }
 }
 
-static const char* CloudText(const char* zh, const char* en) {
-    return std::strcmp(LangCode, "zh-CN") == 0 ? zh : en;
-}
-
 static void SetStatus(const char* text) {
     if (s_ui.status_lbl != nullptr) {
         lv_label_set_text(s_ui.status_lbl, text != nullptr ? text : "");
@@ -983,4 +979,8 @@ void SettingsConversationTab_OnActivated() {
     }
     SetStatus(s_request ? LangString_SETTINGS_CONV_CONNECTING : LangString_SETTINGS_CONV_BUSY);
     RefreshOptions();
+}
+
+static const char* CloudText(const char* zh, const char* en) {
+    return std::strcmp(LangCode, "zh-CN") == 0 ? zh : en;
 }

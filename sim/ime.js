@@ -1,4 +1,4 @@
-// 输入法：官方 2.0.85 的拼音键盘（官方设计）和 Valet 固件的键盘（新设计），外加一个可以单独打开的查看器。
+// 输入法：官方 2.0.89 的拼音键盘（官方设计）和 Valet 固件的键盘（新设计），外加一个可以单独打开的查看器。
 //
 // 官方（ui/common/widgets/screen_keyboard.cc + ime/zh_CN/screen_pinyin_input.cc + infra/ime/zh_CN/*）：
 // - 字母直接打进输入框，末尾那段字母就是「组合串」；没有单独的拼音栏。
@@ -394,6 +394,25 @@ class ValetIme {
 }
 
 const classicIme = new UpstreamIme(80);
+const wifiIme = new UpstreamIme(63);
+wifiIme.plain = true;
+function openWifiPassword(ssid) {
+  wifiIme.reset();
+  state.wifiPasswordSsid = ssid;
+  render();
+}
+function closeWifiPassword() {
+  const ssid = state.wifiPasswordSsid;
+  state.wifiPasswordSsid = "";
+  wifiIme.reset();
+  render();
+  return ssid;
+}
+function wifiPasswordHtml() {
+  if (!state.wifiPasswordSsid) return "";
+  return `<div class="sim-wifi-password"><div><b>${esc(state.wifiPasswordSsid)}</b><p>${"•".repeat(wifiIme.text.length) || L("请输入 Wi-Fi 密码", "Enter the Wi-Fi password")}</p><button class="u-btn" data-wifi-password-close>${L("取消", "Cancel")}</button></div>${imeUpstreamHtml(wifiIme, "wifi-password")}</div>`;
+}
+
 
 // ── 画键盘 ───────────────────────────────────────────────────────────────
 // 官方四行键盘：高 = 屏高 × 13/40，键距 UiSx(7)，第二行缩到 90.5% 居中，第三行两端的键 1.48 倍宽，
@@ -527,7 +546,7 @@ const ImeViewer = {
     el.className = "ime-viewer";
     el.setAttribute("role", "dialog");
     el.setAttribute("aria-label", "输入法查看器");
-    el.innerHTML = `<div class="ime-card"><header><b>输入法</b><span>官方 2.0.85 的拼音键盘和 Valet 的键盘，用同一串按键比较。点键盘上的键，或者直接用电脑键盘打字（Tab = 语言键，Enter = ✓，Shift+Backspace = 长按删除清空，← → = 候选翻页，Esc = 关闭）。</span><button class="ime-x" data-ime-close aria-label="关闭">×</button></header>
+    el.innerHTML = `<div class="ime-card"><header><b>输入法</b><span>官方 2.0.89 的拼音键盘和 Valet 的键盘，用同一串按键比较。点键盘上的键，或者直接用电脑键盘打字（Tab = 语言键，Enter = ✓，Shift+Backspace = 长按删除清空，← → = 候选翻页，Esc = 关闭）。</span><button class="ime-x" data-ime-close aria-label="关闭">×</button></header>
       <div class="ime-tools"><label><input type="checkbox" data-ime-dict> SD 卡有 fonts_ime 词库</label><button data-ime-reset>清空重来</button></div>
       <div class="ime-body"><div class="ime-screens"></div><aside class="ime-states"><h3>状态</h3><div class="ime-state-list">${IME_STATES.map(([id, name, note]) => `<button data-ime-state="${id}"><b>${name}</b><span>${note}</span></button>`).join("")}</div></aside></div></div>`;
     document.body.appendChild(el);
@@ -575,7 +594,7 @@ const ImeViewer = {
     const barHtml = `<div class="bar"><i class="sig"><b></b><b></b><b></b><b></b></i><span class="c">10:48</span><span class="right"><span class="pct">${state.battery}%</span><i class="batt" data-fill="3"></i></span></div>`;
     const head = up ? `<div class="shelf-head ime-head"><b>${e.plain ? "Metalio-Home" : L("我的书架", "My bookshelf")}</b></div>` : `<div class="ime-vhead">${e.plain ? "Metalio-Home" : "搜书"}</div>`;
     const kb = up ? imeUpstreamHtml(e, "view-up") : imeValetHtml(e, "view-valet");
-    return `<div class="ime-screen-wrap"><p class="ime-label">${up ? "官方设计 · 2.0.85" : "新设计 · Valet 固件"}</p>
+    return `<div class="ime-screen-wrap"><p class="ime-label">${up ? "官方设计 · 2.0.89" : "新设计 · Valet 固件"}</p>
       <div class="ime-shell"><div class="panel ime-screen${up ? "" : " is-valet"}">${barHtml}${head}${field}${kb}</div></div><p class="ime-now">${esc(e.describe())}</p></div>`;
   },
   draw() {
@@ -584,7 +603,7 @@ const ImeViewer = {
     this.el.querySelectorAll("[data-ime-state]").forEach((b) => b.classList.toggle("on", b.dataset.imeState === this.current));
     this.el.querySelector(".ime-screens").innerHTML = this.screenHtml("up") + this.screenHtml("valet");
   },
-  engine(host) { return host === "view-up" ? this.up : host === "view-valet" ? this.valet : host === "shelf" ? classicIme : null; },
+  engine(host) { return host === "view-up" ? this.up : host === "view-valet" ? this.valet : host === "shelf" ? classicIme : host === "wifi-password" ? wifiIme : null; },
 };
 function imeRedraw() {
   if (ImeViewer.isOpen()) ImeViewer.draw();
@@ -598,6 +617,14 @@ function imeApply(host, fn) {
   if (!e) return;
   fn(e);
   if (host === "shelf" && e.confirmed) { e.confirmed = false; closeShelfSearch(true); return render(); }
+  if (host === "wifi-password") {
+    if (e.confirmed && e.text) {
+      const ssid = closeWifiPassword();
+      return toast(L(`已连接 ${ssid}（模拟）`, `Connected to ${ssid} (demo)`));
+    }
+    e.confirmed = false;
+    return render();
+  }
   e.confirmed = false;
   if (host === "shelf") render(); else ImeViewer.draw();
 }
@@ -635,6 +662,7 @@ panel.addEventListener("click", (ev) => { if (ev.target.closest("[data-ime]")) {
 // 电脑键盘：输入法开着时打字进输入法，不再当设备按键（A、W、S、P、M、← →）。
 function imeActiveHosts() {
   if (ImeViewer.isOpen()) return ["view-up", "view-valet"];
+  if (state.wifiPasswordSsid && !state.off && !state.standby) return ["wifi-password"];
   if (!isV2() && state.screen === "shelf" && state.shelfSearch && !state.off && !state.standby) return ["shelf"];
   return [];
 }
@@ -646,7 +674,7 @@ imeKeyTarget.addEventListener("keydown", (ev) => {
   const k = ev.key;
   let handled = true;
   for (const host of hosts) {
-    if (k === "Escape") { if (host === "shelf") closeShelfSearch(false); else ImeViewer.close(); break; }
+    if (k === "Escape") { if (host === "shelf") closeShelfSearch(false); else if (host === "wifi-password") closeWifiPassword(); else ImeViewer.close(); break; }
     if (k === "Backspace") imeApply(host, (e) => e.key(ev.shiftKey || ev.altKey || ev.ctrlKey ? "clear" : "bs"));
     else if (k === "Enter") imeApply(host, (e) => e.key("ok"));
     else if (k === " ") imeApply(host, (e) => e.key("space"));

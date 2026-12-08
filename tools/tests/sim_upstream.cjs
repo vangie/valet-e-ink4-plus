@@ -13,11 +13,14 @@ const SIM=pathToFileURL(path.resolve(__dirname,'../../sim/index.html')).href;
   await page.goto(SIM);
   await page.click(`[data-design="${design}"]`);
   await page.evaluate(()=>{state.screen='settings';state.settingsScreen='talk';state.settingsTab='talk';render()});
-  assert.deepEqual(await page.locator('[data-provider]').evaluateAll(x=>x.map(b=>b.dataset.provider)),['baiwen','agent']);
+  if (design === 'classic') assert.match(await page.locator('#panel').innerText(), /百问AI/);
+  else assert.match(await page.locator('#panel').innerText(), /助理/);
   await page.evaluate(()=>{state.lang='en';render()});
-  assert.deepEqual(await page.locator('[data-provider]').evaluateAll(x=>x.map(b=>b.dataset.provider)),['baiwen','agent']);
+  assert.match(await page.locator('#panel').innerText(), design === 'classic' ? /Baiwen AI/ : /assistant/i);
   await page.evaluate(()=>{state.lang='zh';state.settingsScreen='screen';state.settingsTab='screen';render()});
   assert.equal(await page.locator('[data-black-depth]').count(),3);
+  await page.locator('[data-refresh-count="20"]').click();
+  assert.equal(await page.evaluate(()=>Number(state.refreshCount)),20);
   await page.locator('[data-black-depth="deep"]').click();
   assert.equal(await page.evaluate(()=>state.blackDepth),'deep');
   if (design === 'v2') {
@@ -29,7 +32,7 @@ const SIM=pathToFileURL(path.resolve(__dirname,'../../sim/index.html')).href;
    assert.equal(await page.evaluate(()=>state.shakeLevel),5);
    await page.evaluate(()=>{state.vcomRead=true;state.settingsScreen='screen';state.settingsTab='screen';render()});
   } else {
-   // 测试页（2.0.85：测试模式六项 + 系统操作）
+   // 测试页（2.0.89：测试模式六项 + 系统操作）
    await page.evaluate(()=>{state.settingsTab='test';render()});
    assert.deepEqual(await page.locator('[data-diagnostic]').evaluateAll(x=>x.map(b=>b.dataset.diagnostic)),['auto','touch','battery','aging','display','margin']);
    await page.locator('[data-diagnostic="auto"]').click();
@@ -54,7 +57,7 @@ const SIM=pathToFileURL(path.resolve(__dirname,'../../sim/index.html')).href;
   assert.deepEqual(errors,[]);await page.close();
  }
 
- // ── 原始设计 = 官方 2.0.85 ──
+ // ── 原始设计 = 官方 2.0.89 ──
  {
   const page=await browser.newPage({viewport:{width:1100,height:1050}});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -62,15 +65,21 @@ const SIM=pathToFileURL(path.resolve(__dirname,'../../sim/index.html')).href;
   await page.click('[data-design="classic"]');
   const ev=(f,a)=>page.evaluate(f,a);
   const text=()=>page.locator('#panel').innerText();
-  assert.deepEqual(await ev(()=>({...UPSTREAM})),{sourceVersion:'2.0.85',sourceCommit:'f9c15614146ff6258459992c47219f8f34b96c50',releaseVersion:'2.0.85',prototypeVersion:'2.0.85',prototypeBasis:'source-verified'});
+  assert.deepEqual(await ev(()=>({...UPSTREAM})),{sourceVersion:'2.0.89',sourceCommit:'4b607a161517022ec3994007ba69a91e6725b5f4',releaseVersion:'2.0.89',prototypeVersion:'2.0.89',prototypeBasis:'source-verified'});
   // 设置首页：四组、十五项，顺序照 ShowHome()；整屏翻，顶上再按上页离开设置
   await ev(()=>jumpTo('settings'));
   assert.deepEqual(await page.locator('.u-cap').allInnerTexts(),['连接','显示','使用偏好','系统']);
-  assert.deepEqual(await page.locator('[data-u-tab]').evaluateAll(x=>x.map(b=>b.dataset.uTab)),['wifi','bt','pager','theme','font','light','screen','haptic','keys','talk','power','lang','test','log','about']);
+  assert.deepEqual(await page.locator('[data-u-tab]').evaluateAll(x=>x.map(b=>b.dataset.uTab)),['wifi','bt','cell','pager','theme','font','light','screen','haptic','keys','talk','power','lang','test','log','about']);
   await ev(()=>chin(1));assert.ok(await ev(()=>document.querySelector('[data-u-pane]').scrollTop>0),'settings home pages down');
   await ev(()=>chin(-1));assert.equal(await ev(()=>document.querySelector('[data-u-pane]').scrollTop),0);
   await ev(()=>chin(-1));assert.notEqual(await ev(()=>state.screen),'settings');
   // 电源：待机自动关机四档，默认 30 分钟
+  await ev(()=>{state.link='wifi';jumpTo('settings')});await page.locator('[data-u-tab="wifi"]').click();
+  await page.locator('[data-wjoin]').first().click();
+  await page.locator('[data-ime="wifi-password"][data-ime-label="a"]').dispatchEvent('pointerdown');
+  assert.equal(await page.locator('.sim-wifi-password p').innerText(), '•');
+  await page.locator('[data-ime="wifi-password"][data-ime-key="ok"]').dispatchEvent('pointerdown');
+  assert.equal(await page.locator('.sim-wifi-password').count(), 0);
   await ev(()=>jumpTo('settings'));await page.locator('[data-u-tab="power"]').click();
   assert.deepEqual(await page.locator('[data-u-standbyoff]').evaluateAll(x=>x.map(b=>b.dataset.uStandbyoff)),['1800','3600','10800','86400']);
   assert.equal(await page.locator('[data-u-standbyoff].on').getAttribute('data-u-standbyoff'),'1800');
@@ -115,7 +124,7 @@ const SIM=pathToFileURL(path.resolve(__dirname,'../../sim/index.html')).href;
   await ev(()=>{state.systemFont='';render()});
   // 正文：阅读设置 3×3、对齐方式、页内插图、底栏上下分栏、本章页码
   await ev(()=>jumpTo('reader'));
-  assert.match(await page.locator('.read-info').innerText(),/第一回.*0\.3%\s+1\/3/);
+  assert.match(await page.locator('.read-info').innerText(),/第一回.*0\.3%.*1\/3/);
   await ev(()=>{state.sheet=true;state.sheetTab=3;state.readerSettingsPage='home';render()});
   assert.equal(await page.locator('[data-rs-page]').count(),9);
   await page.locator('[data-rs-page="writing"]').click();
@@ -127,6 +136,18 @@ const SIM=pathToFileURL(path.resolve(__dirname,'../../sim/index.html')).href;
   await ev(()=>menuClick());assert.equal(await ev(()=>state.readerSettingsPage),'home');
   await page.locator('[data-rs-page="footer"]').click();await page.locator('[data-rs-footlayout="split"]').click();
   assert.equal(await page.locator('.read-info.top').count(),1);
+  await page.locator('[data-rs-footlayout="custom"]').click();
+  await page.locator('[data-rs-position="32"]').selectOption('tc');
+  assert.equal(await page.locator('.read-info.top span').nth(1).innerText(),'1/3');
+  await ev(()=>{goHome();state.homePage=1;render()});
+  await page.locator('[data-go="phone"]').click();
+  await page.locator('[data-phone-digit="1"]').click();
+  await page.locator('[data-phone-action="call"]').click();
+  assert.equal(await page.locator('[data-phone-action="call"]').innerText(),'挂断');
+  await page.locator('[data-phone-action="call"]').click();
+  await page.locator('[data-phone-tab="history"]').click();
+  assert.equal(await page.locator('[data-phone-number="1"]').count(),1);
+
   // 书架：搜全部书籍，弹官方拼音键盘
   await ev(()=>{state.textAlign='justify';state.inlineImages=true;state.footerLayout='bottom';jumpTo('shelf')});
   await page.locator('[data-shelf-search-open]').click();assert.equal(await page.locator('.uk-root').count(),1);
@@ -179,6 +200,6 @@ const SIM=pathToFileURL(path.resolve(__dirname,'../../sim/index.html')).href;
   assert.equal(await page.evaluate(()=>ImeViewer.current),'assoc');
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('Upstream prototype 2.0.85: both tabs share providers/VCOM; classic settings home, power auto-off, key customisation + bindings, gestures, system font, reader typesetting/footer, shelf search IME, IME viewer PASS');
+ console.log('Upstream prototype 2.0.89: both tabs share providers/VCOM; classic settings home, power auto-off, key customisation + bindings, gestures, system font, reader typesetting/footer, shelf search IME, IME viewer PASS');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

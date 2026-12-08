@@ -5,6 +5,8 @@
 #include "assets/lang_cellular.h"
 #include "assets/lang_config.h"
 #include "infra/storage/settings.h"
+#include "config.h"
+#include "uart_eth_modem.h"
 #include "nt26_board.h"
 #include "ui/common/drawing/display.h"
 #include "wifi_board.h"
@@ -29,27 +31,70 @@ constexpr uint32_t kStartStack = 6144;
 DualNetworkBoard::DualNetworkBoard(gpio_num_t cellular_tx_pin,
     gpio_num_t cellular_rx_pin,
     gpio_num_t cellular_dtr_pin,
-    gpio_num_t cellular_ri_pin,
-    int32_t default_net_type)
+    gpio_num_t cellular_ri_pin)
 : Board(),
 cellular_tx_pin_(cellular_tx_pin),
 cellular_rx_pin_(cellular_rx_pin),
 cellular_dtr_pin_(cellular_dtr_pin),
 cellular_ri_pin_(cellular_ri_pin) {
-    // 开机只建当前网络的板卡对象；另一个在第一次切过去时才建
-    const NetworkType type = LoadNetworkTypeFromSettings(default_net_type);
+}
+
+void DualNetworkBoard::InitializeNetwork(bool detect_hardware) {
+    Settings settings("network", false);
+    hardware_type_ = settings.GetInt("hardware", -1);
+    if (detect_hardware) DetectNetworkHardware();
+    const auto type = HasCellularHardware() ? LoadNetworkTypeFromSettings(1) : NetworkType::WIFI;
     network_type_.store(type);
     {
         #if CONFIG_PRODUCT_GLOBAL
         network_mode_.store(NetworkMode::WIFI);
         #else
         Settings settings("network", false);
-        const int mode = settings.GetInt("mode", static_cast<int>(NetworkMode::AUTO));
+        const int mode = HasCellularHardware() ? settings.GetInt("mode", static_cast<int>(NetworkMode::AUTO)) : 0;
         network_mode_.store(mode == 0 ? NetworkMode::WIFI : mode == 1 ? NetworkMode::CELLULAR : NetworkMode::AUTO);
         #endif
     }
     ESP_LOGI(TAG, "Initialize %s board", type == NetworkType::CELLULAR ? "cellular" : "WiFi");
     active_.store(&BoardFor(type));
+}
+
+void DualNetworkBoard::DetectNetworkHardware() try {
+    if (hardware_type_ != -1) {
+        return;
+    }
+    #if CONFIG_PRODUCT_GLOBAL
+    hardware_type_ = 0;
+    #else
+    const auto gpio_error = gpio_install_isr_service(0);
+    if (gpio_error != ESP_OK && gpio_error != ESP_ERR_INVALID_STATE) {
+        ESP_LOGE(TAG, "operation=detect_hardware stage=gpio code=%d", int(gpio_error));
+        return;
+    }
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    UartEthModem::Config config = {.uart_num = NT26_UART_PORT,
+                                   .baud_rate = 2000000,
+                                   .tx_pin = cellular_tx_pin_,
+                                   .rx_pin = cellular_rx_pin_,
+                                   .mrdy_pin = cellular_dtr_pin_,
+                                   .srdy_pin = cellular_ri_pin_};
+    esp_err_t result;
+    {
+        UartEthModem probe(config);
+        result = probe.Detect();
+    }
+    if (result != ESP_OK && result != ESP_ERR_NOT_FOUND) {
+        ESP_LOGE(TAG, "operation=detect_hardware result=incomplete code=%d; flag remains unknown", int(result));
+        return;
+    }
+    hardware_type_ = result == ESP_OK ? 1 : 0;
+    #endif
+    Settings settings("network", true);
+    if (!settings.SetInt("hardware", hardware_type_) || !settings.Commit()) {
+        ESP_LOGE(TAG, "operation=detect_hardware stage=save result=failed");
+    }
+    ESP_LOGI(TAG, "Network hardware confirmed type=%ld source=%s", long(hardware_type_), "detected");
+} catch (const std::bad_alloc&) {
+    ESP_LOGE(TAG, "operation=detect_hardware result=no_memory; flag remains unknown");
 }
 
 NetworkType DualNetworkBoard::LoadNetworkTypeFromSettings(int32_t default_net_type) {
@@ -66,6 +111,14 @@ NetworkType DualNetworkBoard::LoadNetworkTypeFromSettings(int32_t default_net_ty
 }
 
 bool DualNetworkBoard::SaveNetworkTypeToSettings(NetworkType type) try {
+    if (type == NetworkType::WIFI) {
+        // 切换后由 Wi-Fi 板启动驱动，此处只保存用户打开开关的选择。
+        Settings wifi("wifi", true);
+        if (!wifi.SetInt("user_enabled", 1) || !wifi.Commit()) {
+            ESP_LOGE(TAG, "operation=save_network_type stage=enable_wifi result=failed");
+            return false;
+        }
+    }
     Settings settings("network", true);
     int network_type = (type == NetworkType::CELLULAR) ? 1 : 0;
     return settings.SetInt("type", network_type) && settings.Commit();
@@ -97,6 +150,7 @@ void DualNetworkBoard::SetSwitchedHook(SwitchedHook hook) { s_switched_hook.stor
 void DualNetworkBoard::SetWakeHook(WakeHook hook) { s_wake_hook.store(hook); }
 
 bool DualNetworkBoard::SetNetworkMode(NetworkMode mode) {
+    if (!HasCellularHardware() && mode != NetworkMode::WIFI) return false;
     #if CONFIG_PRODUCT_GLOBAL
     if (mode != NetworkMode::WIFI) return false;
     #endif
@@ -116,6 +170,9 @@ bool DualNetworkBoard::SetNetworkMode(NetworkMode mode) {
 }
 
 bool DualNetworkBoard::SwitchToNetworkType(NetworkType type) {
+    if (type == NetworkType::CELLULAR && !HasCellularHardware()) {
+        return false;
+    }
     #if CONFIG_PRODUCT_GLOBAL
     if (type != NetworkType::WIFI) {
         return false;
@@ -123,7 +180,7 @@ bool DualNetworkBoard::SwitchToNetworkType(NetworkType type) {
     #endif
     std::lock_guard<std::mutex> lock(switch_mu_);
     if (type == GetNetworkType()) {
-        return true;
+        return type != NetworkType::CELLULAR || static_cast<Nt26Board&>(Active()).SetUserEnabled(true) == ESP_OK;
     }
     // 传输热点（纯 AP）占着 Wi-Fi 射频：这时不动它
     wifi_mode_t mode = WIFI_MODE_NULL;
@@ -133,10 +190,11 @@ bool DualNetworkBoard::SwitchToNetworkType(NetworkType type) {
     }
     const int64_t t0 = esp_timer_get_time();
     if (type == NetworkType::CELLULAR) {
+        auto& cell = static_cast<Nt26Board&>(BoardFor(NetworkType::CELLULAR));
+        if (cell.SetUserEnabled(true) != ESP_OK) return false;
         // 关掉整个 Wi-Fi 驱动（不只是暂停射频）：它的缓冲区在内部内存里，4G 下用不上
         auto& station = WifiStation::GetInstance();
         if (station.IsStarted()) station.Stop();
-        auto& cell = static_cast<Nt26Board&>(BoardFor(NetworkType::CELLULAR));
         cell.OnPowerRestored();   // 允许模组再启动（上次切走时 PreparePowerOff 关了它）
         network_type_.store(type, std::memory_order_release);
         active_.store(&cell, std::memory_order_release);
@@ -209,10 +267,6 @@ NetworkInterface* DualNetworkBoard::GetNetwork() {
 
 NetworkStatus DualNetworkBoard::GetNetworkStatus() {
     return Active().GetNetworkStatus();
-}
-
-void DualNetworkBoard::SetPowerSaveMode(bool enabled) {
-    Active().SetPowerSaveMode(enabled);
 }
 
 std::string DualNetworkBoard::GetBoardJson() {

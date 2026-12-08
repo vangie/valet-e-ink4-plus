@@ -228,7 +228,7 @@ void OnReaderUnderlineDraw(lv_event_t* e) {
     size_t left = std::strlen(txt);
     const int letter_space = lv_obj_get_style_text_letter_space(label, LV_PART_MAIN);
     int width = 0, ink_bottom = -1;
-    // 正文和分行章名均为单行 label；同次字形查询同时取得宽度与最低墨迹边界。
+    // 正文为单行 label；同次字形查询同时取得宽度与最低墨迹边界。
     while (left > 0) {
         uint32_t cp = 0, next = 0;
         const size_t n = Utf8Next(p, left, &cp);
@@ -269,12 +269,19 @@ void OnReaderUnderlineDraw(lv_event_t* e) {
     lv_draw_rect_dsc_init(&dsc);
     dsc.bg_color = UiColorForeground();
     dsc.bg_opa = LV_OPA_COVER;
-    const int step = mode == kBookReaderUnderlineDashed ? 10 : width;
-    const int segment = mode == kBookReaderUnderlineDashed ? 6 : width;
     const int end_x = std::min<int>(x + width - 1, coords.x2);
-    for (; x <= end_x; x += step) {
-        lv_area_t area = {x, y, std::min(x + segment - 1, end_x), y + kReaderUnderlineThickness - 1};
+    if (mode == kBookReaderUnderlineSolid) {
+        lv_area_t area = {x, y, end_x, y + kReaderUnderlineThickness - 1};
         lv_draw_rect(layer, &dsc, &area);
+        return;
+    }
+    for (int dy = 0; dy < kReaderUnderlineThickness; ++dy) {
+        for (int px = x; px <= end_x; ++px) {
+            if (ReaderDashedUnderlineInk(px - x, dy)) {
+                lv_area_t area = {px, y + dy, px, y + dy};
+                lv_draw_rect(layer, &dsc, &area);
+            }
+        }
     }
 }
 
@@ -439,18 +446,6 @@ lv_obj_t* CreateReaderScreen(const BookInfo& info) {
     Book_DisableScroll(chapter_num);
     st.reader.title_num = chapter_num;
 
-    auto make_info_label = [](lv_obj_t* parent) {
-        auto* label = lv_label_create(parent);
-        lv_obj_set_style_text_font(label, Book_ItemFont(), 0);
-        lv_obj_set_style_text_color(label, UiColorForeground(), 0);
-        lv_obj_set_height(label, Book_ItemFont()->line_height);
-        lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-        lv_label_set_text(label, "");
-        Book_DisableScroll(label);
-        lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
-        return label;
-    };
-    st.reader.info_pages = make_info_label(foot_host);
     auto* info_header = lv_obj_create(scr);
     lv_obj_remove_style_all(info_header);
     lv_obj_set_style_bg_color(info_header, UiColorBackground(), 0);
@@ -458,8 +453,11 @@ lv_obj_t* CreateReaderScreen(const BookInfo& info) {
     Book_DisableScroll(info_header);
     lv_obj_clear_flag(info_header, LV_OBJ_FLAG_CLICKABLE);
     st.reader.info_header = info_header;
-    st.reader.info_title = make_info_label(info_header);
-    st.reader.info_progress = make_info_label(info_header);
+    BookInformationView custom;
+    custom.rows[0] = info_header;
+    custom.rows[1] = foot_host;
+    CreateBookInformationLabels(custom);
+    std::copy(std::begin(custom.labels), std::end(custom.labels), st.reader.information_labels);
 
     // 信息栏位于正文上方，设置和系统状态栏继续覆盖信息栏。
     lv_obj_move_foreground(sheet);
@@ -640,17 +638,20 @@ void RenderReaderPage() {
         }
         EpdRequestPageTurn(prepared->direction, viewport);
     }
-    EpdSetContentRole(st.reader.content,
-                      !page_images && (BookReaderPrefsAntialias() || BookReaderPrefsBackground() == 3)
-                          ? EpdContentRole::ReaderAntialias
-                          : EpdContentRole::Monochrome);
+    const int background = page_images ? 0 : BookReaderPrefsBackground();
+    auto content_role = BookReaderPrefsAntialias() ? EpdContentRole::UiAntialias : EpdContentRole::UiMonochrome;
+    if (page_images) {
+        content_role = EpdContentRole::Monochrome;
+    } else if (background == 3) {
+        content_role = EpdContentRole::ReaderAntialias;
+    }
+    EpdSetContentRole(st.reader.content, content_role);
     const int64_t t0 = esp_timer_get_time();
 
     const lv_font_t* book_font = BookFont();
     const lv_coord_t max_w = st.reader.viewport_w;
     const auto content_area = ReadContentArea();
     const lv_coord_t content_h = st.reader.viewport_h;
-    const int background = page_images ? 0 : BookReaderPrefsBackground();
     lv_obj_set_style_text_color(st.reader.content, background == 3 ? lv_color_black() : UiColorForeground(), 0);
     const bool background_changed = st.reader.background_image != prepared->background;
     if (background_changed && st.reader.background_layer && lv_obj_is_valid(st.reader.background_layer)) {
@@ -671,7 +672,7 @@ void RenderReaderPage() {
         Book_DisableScroll(slot);
         auto* picture = lv_image_create(slot);
         lv_image_set_src(picture, &image->dsc);
-        EpdSetContentRole(picture, EpdContentRole::ReaderAntialias);
+        EpdSetContentRole(picture, background == 3 ? EpdContentRole::ReaderAntialias : EpdContentRole::UiAntialias);
         lv_obj_clear_flag(picture, LV_OBJ_FLAG_CLICKABLE);
         Book_DisableScroll(picture);
         auto* owner = new std::shared_ptr<RasterImage>(prepared->background);
@@ -681,7 +682,6 @@ void RenderReaderPage() {
             LV_EVENT_DELETE, owner);
     }
     st.reader.background_mode = background;
-    st.reader.background_dark = prepared->dark;
     const int spacing_percent = st.reader.session->LineSpacingPercent();
     const lv_coord_t para_gap = st.reader.session->ParaGap();
 

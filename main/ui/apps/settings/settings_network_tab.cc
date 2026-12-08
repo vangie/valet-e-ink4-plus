@@ -150,7 +150,7 @@ static const char* ValetText(const char* zh, const char* en) {
 }
 static constexpr int kGraceSeconds[] = {30, 60, 120, 0};
 static void RefreshValet() {
-    if (!s_ui.link_seg) return;
+    if (!s_ui.page) return;
     const bool cell = IsCellNetwork();
     const auto mode = CurrentNetworkMode();
     // Segment order: 自动, 4G, Wi-Fi.
@@ -496,7 +496,11 @@ static void BuildValet(lv_obj_t* page) {
     const char* const links[] = {ValetText("自动", "Auto"), "4G", "Wi-Fi"};
     static const intptr_t kLinkValues[] = {static_cast<intptr_t>(NetworkMode::AUTO), static_cast<intptr_t>(NetworkMode::CELLULAR),
                                            static_cast<intptr_t>(NetworkMode::WIFI)};
-    s_ui.link_seg = SettingsValetSegments(page, links, 3, OnValetLinkMode, kLinkValues);
+    if (NetworkSettingsSupportsCellular()) {
+        s_ui.link_seg = SettingsValetSegments(page, links, 3, OnValetLinkMode, kLinkValues);
+    } else {
+        SettingsValetRow(page, "Wi-Fi", "", nullptr, 0, true);
+    }
     const auto mode = CurrentNetworkMode();
     std::string note = mode == NetworkMode::AUTO
         ? ValetText("有存过的 Wi-Fi 就用 Wi-Fi，没有就用 4G。通话中不换。", "Saved Wi-Fi when there is one, otherwise 4G. Not during a call.")

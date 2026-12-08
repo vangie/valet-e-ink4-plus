@@ -66,7 +66,7 @@ function go(screen) {
   stack.push(from);
   state.screen = screen;
   if (screen === "ai") enterAi(from);
-  flash();
+  if (state.screenEffect === "wipe") flash();
   render();
 }
 
@@ -94,6 +94,7 @@ function goLive(from) {
 }
 
 function back() {
+  if (state.wifiPasswordSsid) return void closeWifiPassword();
   if (closeDiagnosticOverlay()) return;
   if (isV2() && v2Back()) return;
   if (!isV2() && state.screen === "settings" && classicSettingsBack()) return;
@@ -108,6 +109,7 @@ function back() {
 }
 
 function goHome() {
+  if (state.wifiPasswordSsid) closeWifiPassword();
   leave(state.screen);
   stack.length = 0;
   state.screen = "home";

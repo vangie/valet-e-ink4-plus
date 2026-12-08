@@ -14,7 +14,10 @@ using ScreenKeyboardCallback = void (*)(ScreenKeyboardEvent, const char*, void*)
 lv_coord_t ScreenKeyboardPreferredHeight();
 
 /** @brief 创建与 Wi-Fi 输入一致的墨水屏键盘，失败返回空指针 */
-lv_obj_t* ScreenKeyboardCreate(lv_obj_t* parent, ScreenKeyboardCallback callback, void* context = nullptr);
+lv_obj_t* ScreenKeyboardCreate(lv_obj_t* parent, ScreenKeyboardCallback callback, void* context = nullptr, bool embedded = false);
+
+lv_coord_t ScreenKeyboardCardPreferredHeight();
+lv_obj_t* ScreenKeyboardCardCreate(lv_obj_t* parent);
 
 /** @brief 恢复英文小写布局并重建按键 */
 void ScreenKeyboardReset(lv_obj_t* keyboard);

@@ -21,6 +21,7 @@
 #include <sys/stat.h>
 #include <zlib.h>
 #include <font_awesome.h>
+#include "ui/common/runtime/haptic_feedback.h"
 #include "infra/tasks/task_create.h"
 #include "business/conversation/conversation_presentation.h"
 #include "business/conversation/activation_polling.h"
@@ -581,7 +582,7 @@ void LvAdapterEpdiy::Unlock() {
     }
 }
 
-bool LvAdapterEpdiy::Init() {
+bool LvAdapterEpdiy::Init(bool cellular_hardware) {
     s_instance = this;
     if (lvgl_ready_) {
         return true;
@@ -613,6 +614,7 @@ bool LvAdapterEpdiy::Init() {
     }
     lv_tick_set_cb(lv_tick_cb);
     s_disp = lv_display_create(width_, height_);
+    ScreenBindCpuRendering(s_disp);
     UiThemeApply(s_disp);
     lv_display_add_event_cb(s_disp, drawable_bounds_cb, LV_EVENT_SCREEN_LOAD_START, nullptr);
     lv_display_add_event_cb(s_disp, drawable_bounds_cb, LV_EVENT_RESOLUTION_CHANGED, nullptr);
@@ -709,7 +711,7 @@ bool LvAdapterEpdiy::Init() {
 
     ESP_LOGI(TAG, "SetupUI: initialize screen %dx%d offset=%d,%d", width_, height_, DisplayUiOffsetX(),
              DisplayUiOffsetY());
-    lv_obj_t* startup = DisplayUiCreateStartup(true, true, boot_resume_factory_);
+    lv_obj_t* startup = DisplayUiCreateStartup(true, true, cellular_hardware, boot_resume_factory_);
     if (!startup) {
         return false;
     }
@@ -780,6 +782,14 @@ void LvAdapterEpdiy::Tick() {
             VkKey_DrainTouch();
             PagerKey_Drain();
             UiInputPoll();
+            if (touch_input_has_pending_edges()) {
+                for (auto* input = lv_indev_get_next(nullptr); input; input = lv_indev_get_next(input)) {
+                    if (lv_indev_get_type(input) == LV_INDEV_TYPE_POINTER && lv_indev_get_display(input) == s_disp) {
+                        lv_indev_read(input);
+                    }
+                }
+                HapticUseInputPress(0);
+            }
         }
         ScreenPollPendingWork();
         if (StandbyPresentation::IsActive() && !s_standby_loading_notice_shown && StandbyWallpaper_IsLoadingSlow()) {
@@ -788,6 +798,7 @@ void LvAdapterEpdiy::Tick() {
         }
         const int64_t t0 = esp_timer_get_time();
         lv_timer_handler();
+        HapticUseInputPress(0);
         const int64_t dt = esp_timer_get_time() - t0;
         const int64_t round_us = esp_timer_get_time() - round_start;
         Unlock();

@@ -39,7 +39,7 @@ void SettingsStyleBrightnessButton(lv_obj_t* button);
 void SettingsCreateSectionTitle(lv_obj_t* page, const char* text);
 
 /** @brief 创建可自动换行的设置说明。 */
-void SettingsCreateSectionHint(lv_obj_t* page, const char* text);
+lv_obj_t* SettingsCreateSectionHint(lv_obj_t* page, const char* text);
 
 /** @brief 创建功能分区，标题、选项与说明紧凑排列，分区间距由父页统一设置。 */
 lv_obj_t* SettingsCreateSection(lv_obj_t* page, const char* title = nullptr);
@@ -59,6 +59,13 @@ bool SettingsScrollPage(lv_obj_t* page, int direction);
 
 /** @brief 为设置内容容器配置对称留白、滚动条和按视口翻动的手势。 */
 void SettingsAttachPagedScroll(lv_obj_t* page);
+
+/**
+ * @brief 设置离散分页范围，翻页和指示条使用同一页码；单页模式保留普通设置滚动
+ * @param index 从 0 开始的当前可视页
+ * @param count 已知页数，目录计数完成前可包含已发现的下一页；0 表示固定页面，关闭分页与指示条
+ */
+void SettingsSetPagedRange(lv_obj_t* page, int index, int count);
 
 /** @brief 按选项数量和文字宽度创建等宽独立方块，指定列数时按该列数排列。 */
 lv_obj_t* SettingsCreateOptionGrid(lv_obj_t* parent, int count, int columns = 0);
@@ -108,3 +115,5 @@ void SettingsValetHalf(lv_obj_t* button, int height = 70);
 lv_obj_t* SettingsValetButton(lv_obj_t* parent, const char* text, lv_event_cb_t cb, intptr_t data = 0, bool solid = false);
 /** @brief Vertical space between two fields. */
 void SettingsValetGap(lv_obj_t* parent, int height = 38);
+/** @brief 显示可翻页的功能说明窗口，由调用方填充正文，返回或离页时关闭。 */
+void SettingsShowFunctionHelp(lv_obj_t* owner, const char* title, void (*build_content)(lv_obj_t*));

@@ -23,7 +23,8 @@ class WifiStation {
 public:
     static WifiStation& GetInstance();
     void AddAuth(const std::string &&ssid, const std::string &&password);
-    void Start();
+    /** @brief 启动 Wi-Fi；驱动初始化失败时释放 STA 网口并返回原始错误码。 */
+    esp_err_t Start();
     void Stop();
     /** @brief 设置并保存 Wi-Fi 用户开关；关闭后禁止后台自动恢复，保存失败时不切换 */
     esp_err_t SetUserEnabled(bool enabled);
@@ -68,7 +69,6 @@ public:
     std::string GetSsid() const { return ssid_; }
     std::string GetIpAddress() const { return ip_address_; }
     uint8_t GetChannel();
-    void SetPowerSaveMode(bool enabled);
 
     void OnConnect(std::function<void(const std::string& ssid)> on_connect);
     void OnConnected(std::function<void(const std::string& ssid)> on_connected);

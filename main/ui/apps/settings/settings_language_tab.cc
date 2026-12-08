@@ -52,7 +52,6 @@ void SettingsLanguageTab_Build(lv_obj_t* page) {
         static const intptr_t kCodes[] = {reinterpret_cast<intptr_t>("zh-CN"), reinterpret_cast<intptr_t>("en-US")};
         auto* seg = SettingsValetSegments(page, kNames, 2, OnLangOptionClicked, kCodes);
         SettingsValetSelect(seg, std::strcmp(LangCode, "zh-CN") == 0 ? 0 : 1);
-        SettingsValetNote(page, LangString_SETTINGS_LANG_HINT);
         return;
     }
     #endif

@@ -699,6 +699,7 @@ function v2AppList() {
     ["tasks", t("todos"), "@tasks"], ["transfer", t("cloud"), "@upload"],
     ["buddy", "workbuddy", "@buddy"], ["wallpaper", t("walls"), "@wall"],
     ["store", t("shop"), "@store"], ["settings", t("gear"), "@tune"],
+    ["phone", L("电话", "Phone"), "phone"],
   ];
 }
 // 第二屏：官方的斜切应用格，四排。设置 → 显示里的样式只管这一屏。
@@ -713,12 +714,13 @@ function v2Apps() {
     }).join("");
     return `${bar()}<main class="v-apps"><h2>${L("全部应用", "All apps")}</h2><div class="v-cells">${cells}</div>${foot}</main>`;
   }
-  const H = 74;
+  const step = Math.floor(328 / Math.ceil(list.length / 2));
+  const H = step - 8;
   const drawn = list.map(([go, name, icon], i) => {
     const row = Math.floor(i / 2);
     const side = i % 2;
     const dark = (row + side) % 2 === 0;
-    const y0 = row * 82 + 0.6;
+    const y0 = row * step + 0.6;
     const y1 = y0 + H;
     const [top, bottom] = row % 2 ? [96, 140] : [140, 96];
     const points = side === 0 ? `12.6,${y0} ${top},${y0} ${bottom},${y1} 12.6,${y1}` : `${top + 7},${y0} 233.4,${y0} 233.4,${y1} ${bottom + 7},${y1}`;
@@ -880,7 +882,8 @@ function v2SheetType() {
     })()}
     <label>${L("对齐方式", "Alignment")}</label>${seg([["justify", L("两端对齐", "Justified")], ["left", L("左对齐", "Left")]], state.textAlign || "justify", "data-v2-align")}
     <label>${L("页内插图", "Inline images")}</label>${seg([["on", L("显示", "Show")], ["off", L("隐藏", "Hide")]], state.inlineImages === false ? "off" : "on", "data-v2-img")}
-    <label>${L("底栏布局", "Footer")}</label>${seg([["bottom", L("全部底部", "Bottom")], ["split", L("上下分栏", "Split")]], state.footerLayout || "bottom", "data-v2-flayout")}
+    <label>${L("底栏布局", "Footer")}</label>${seg([["bottom", L("全部底部", "Bottom")], ["split", L("上下分栏", "Split")], ["custom", L("自定义", "Custom")]], state.footerLayout || "bottom", "data-v2-flayout")}
+    ${state.footerLayout === "custom" ? readerFooterSelectors() : ""}
     <button class="v-pack" data-setting="read"><span>${L("扩展字库", "Extended fonts")}：${state.fontpack ? L("已安装", "installed") : L(miss ? `未安装，这一页缺 ${miss} 个字` : "未安装", "not installed")}</span>${ic("go")}</button>
   </div>`;
 }
@@ -901,11 +904,12 @@ function v2Reader() {
   const pct = Math.round(((state.page + 1) / pages.length) * 100);
   const sheet = state.sheet ? v2Sheet() : "";
   const split = state.footerLayout === "split";
+  const custom = state.footerLayout === "custom" ? readerFooter() : null;
   const bodyStyle = state.textAlign === "left" ? ' style="text-align:left"' : "";
   return `<div class="read v-read${WALLS.some((w) => w[1] === "reading") ? " has-bg" : ""}">
-    <div class="read-head"><span class="v-chap"><b>${hui}</b><em>${split ? `${pct}% · ${state.page + 1}/${pages.length}` : title}</em></span>${marked ? `<button class="v-mark" data-ask>${L("注", "Note")}</button>` : ""}</div>
+    ${custom ? custom.head : `<div class="read-head"><span class="v-chap"><b>${hui}</b><em>${split ? `${pct}% · ${state.page + 1}/${pages.length}` : title}</em></span>${marked ? `<button class="v-mark" data-ask>${L("注", "Note")}</button>` : ""}</div>`}
     <div class="read-body"${bodyStyle}>${v2ReadBody()}</div>
-    <div class="read-foot"><span>${split ? title : "10:48"}</span><b>${split ? "10:48" : state.page + 1}</b>${miss ? `<button class="v-miss" data-fontfix>${L(`缺 ${miss} 字`, `${miss} missing`)}</button>` : `<span>${split ? `${state.page + 1}/${pages.length}` : `${pct}%`}</span>`}</div>
+    ${custom ? custom.foot : `<div class="read-foot"><span>${split ? title : "10:48"}</span><b>${split ? "10:48" : state.page + 1}</b>${miss ? `<button class="v-miss" data-fontfix>${L(`缺 ${miss} 字`, `${miss} missing`)}</button>` : `<span>${split ? `${state.page + 1}/${pages.length}` : `${pct}%`}</span>`}</div>`}
     ${state.sheet ? `<div class="v-shade" data-sheet-shade></div>` : ""}${sheet}${state.float ? v2Float() : ""}${v2.sel && !v2.drag ? v2SelPop() : ""}</div>`;
 }
 
@@ -1129,6 +1133,8 @@ function v2SettingsPane(id) {
     return `${v2Fld(L("前光", "Front light"), v2Seg(Object.entries(LIGHT).map(([k, v]) => [k, pickL(v)]), state.light, "data-light") + v2Level("sun", L("亮度", "Level"), state.brightness, "bright"))}
       ${calibrationControls()}
       ${v2Fld(L("刷新", "Refresh"), v2Seg(Object.entries(REFRESH).map(([k, v]) => [k, pickL(v)]), state.refresh, "data-refresh"), hint)}
+      ${v2Fld(L("全刷间隔", "Full refresh interval"), v2Seg([10, 15, 20].map(n => [n, String(n)]), state.refreshCount, "data-refresh-count"))}
+      ${v2Fld(L("切换界面", "Screen transition"), v2Seg([["direct", L("直接刷新", "Direct refresh")], ["wipe", L("推白翻页", "White wipe")]], state.screenEffect, "data-screen-effect"))}
       ${v2Fld(L("待机时屏上放什么", "Standby shows"), v2Seg([["classic", L("时钟和待办", "Clock & to-dos")], ["wallpaper", L("壁纸", "Wallpaper")]], state.standbyStyle, "data-standby"), state.standbyStyle === "wallpaper" ? L("放「壁纸」里选的待机壁纸。", "Shows the standby wallpaper chosen in Wallpaper.") : L("时间、日期、天气和今天的待办。", "Time, date, weather and today's to-dos."))}
       ${v2Fld(L("应用页样式", "App grid style"), v2Seg(themes, state.theme === "pixel" ? "slash" : state.theme, "data-theme"))}`;
   }
@@ -1185,7 +1191,7 @@ function v2SettingsPane(id) {
       <nav class="v-rows"><button class="v-row" data-go="pager"><span><b>${L("设备管理", "Devices")}</b><em>${L("找附近的翻页器，连接、改按键、忘记", "Find page turners nearby; connect, remap keys, forget")}</em></span>${ic("go", "chev")}</button></nav>`;
   }
   if (id === "device") {
-    const speed = { 160: L("最省电", "Saver"), 240: L("均衡", "Balanced"), 320: L("最流畅", "Smooth") }[state.idleMhz];
+    const speed = { saving: L("最省电", "Saver"), normal: L("均衡", "Balanced"), performance: L("最流畅", "Smooth") }[state.cpuMode];
     return `<div class="v-card">${ic("device")}<span><b>Metalio E-Ink4 Plus</b><em>${L("电量", "Battery")} ${state.battery}% · ${L("SD 卡已插入", "SD card in")}</em></span></div>
       <nav class="v-rows">
         ${v2Row("keys", "", L("按键与手势", "Keys & gestures"), state.gestures ? L("手势开", "Gestures on") : L("手势关", "Gestures off"))}
@@ -1193,7 +1199,7 @@ function v2SettingsPane(id) {
         ${v2Row("storage", "", L("存储与 U 盘", "Storage & USB"), state.usb ? L("电脑正在当 U 盘用", "In use by a computer as a USB disk") : L("SD 卡已插入", "SD card inserted"))}
         ${v2Row("lang", "", L("语言", "Language"), state.lang === "zh" ? "简体中文" : "English")}
         ${v2Row("diag", "", L("诊断", "Diagnostics"), L("日志、测试、关机和重启", "Logs, tests, power off and restart"))}
-        ${v2Row("about", "", L("关于", "About"), "Valet 2.0.85")}
+        ${v2Row("about", "", L("关于", "About"), `Valet · ${UPSTREAM.sourceVersion}`)}
       </nav>`;
   }
   if (id === "keys") {
@@ -1235,7 +1241,7 @@ function v2SettingsPane(id) {
   }
   if (id === "power") {
     return `<div class="v-card">${ic("device")}<span><b>${L("电量", "Battery")} ${state.battery}%</b><em>${state.charging ? L("正在充电", "Charging") : L("没在充电", "Not charging")}</em></span></div>
-      ${v2Fld(L("没操作的时候", "When idle"), v2Seg([["160", L("最省电", "Saver")], ["240", L("均衡", "Balanced")], ["320", L("最流畅", "Smooth")]], state.idleMhz, "data-mhz"), L("越省电，下一次翻页和唤醒越慢一点。", "More saving means a slightly slower page turn and wake."))}
+      ${v2Fld(L("CPU 模式", "CPU mode"), v2Seg([["saving", L("最省电", "Saver")], ["normal", L("均衡", "Balanced")], ["performance", L("最流畅", "Smooth")]], state.cpuMode, "data-cpu-mode"), L("越省电，下一次翻页和唤醒越慢一点。", "More saving means a slightly slower page turn and wake."))}
       <div class="v-rows">
         <div class="v-row"><span><b>${L("5 分钟没操作 → 待机", "5 min idle → standby")}</b><em>${L("屏上留着日期和待办，按电源键醒来", "Date and to-dos stay on screen; the power key wakes")}</em></span></div>
       </div>
@@ -1480,6 +1486,7 @@ function v2Screen() {
   if (s === "wgen") return v2WallGen();
   if (s === "cwall") return v2CommWall();
   if (s === "store") return v2Store();
+  if (s === "phone") return phone();
   const html = { wallpaper, wall, tasks, transfer, store, shelf, book, buddy, wifi, pager }[s]();
   // 还没重画的官方页（Wi-Fi、翻页器……）：去掉它自己的那条状态栏，套上统一页头页脚
   const body = html.startsWith('<div class="bar sb"') ? html.slice(html.indexOf("</span></div>") + "</span></div>".length) : html;

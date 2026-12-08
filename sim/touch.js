@@ -148,7 +148,9 @@ panel.addEventListener("click", (e) => {
     return render();
   }
   if (t.closest("[data-wscan]")) { log("扫描完成，共 3 个网络"); toast("扫描完成"); return render(); }
+  if (t.closest("[data-wifi-password-close]")) return closeWifiPassword();
   if (t.closest("[data-wjoin]")) {
+    if (!isV2()) return openWifiPassword(t.closest("[data-wjoin]").dataset.wjoin);
     if (isV2() && state.assistantSetup) {
       state.link = "wifi";
       state.localService = true;
@@ -208,6 +210,9 @@ panel.addEventListener("click", (e) => {
     return true;
   };
   if (setPick("[data-margin]", "margin")) return;
+  if (setPick("[data-refresh-count]", "refreshCount")) return;
+  if (setPick("[data-screen-effect]", "screenEffect")) return;
+  if (setPick("[data-cpu-mode]", "cpuMode")) return;
   if (setPick("[data-spacing]", "spacing")) return;
   if (setPick("[data-para]", "para")) return;
   if (setPick("[data-turnstyle]", "turnStyle")) return;

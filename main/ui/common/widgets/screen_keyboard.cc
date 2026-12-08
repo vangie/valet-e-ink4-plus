@@ -4,6 +4,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include "ui/common/runtime/input/screen_gesture.h"
 #include <string_view>
 #include <vector>
 #include <esp_log.h>
@@ -1414,7 +1415,44 @@ lv_coord_t ScreenKeyboardPreferredHeight() {
     return UiSx(260);
 }
 
-lv_obj_t* ScreenKeyboardCreate(lv_obj_t* parent, ScreenKeyboardCallback callback, void* context) {
+lv_coord_t ScreenKeyboardCardPreferredHeight() {
+    return ScreenKeyboardPreferredHeight() + UiSy(8) + UiSy(12);
+}
+
+lv_obj_t* ScreenKeyboardCardCreate(lv_obj_t* parent) {
+    if (!parent) {
+        return nullptr;
+    }
+    auto* card = lv_obj_create(parent);
+    if (!card) {
+        ESP_LOGE("Keyboard", "operation=create_card stage=allocate result=no_memory");
+        return nullptr;
+    }
+    Strip(card);
+    lv_obj_add_flag(card, LV_OBJ_FLAG_FLOATING);
+    lv_obj_add_flag(card, kTouchUiOwnsHorizontalDrag);
+    lv_obj_set_width(card, lv_pct(100));
+    lv_obj_set_height(card, ScreenKeyboardCardPreferredHeight());
+    lv_obj_align(card, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_column(card, 0, 0);
+    lv_obj_set_style_pad_row(card, 0, 0);
+    lv_obj_set_style_pad_hor(card, UiSx(12), 0);
+    lv_obj_set_style_pad_top(card, UiSy(8), 0);
+    lv_obj_set_style_pad_bottom(card, UiSy(12), 0);
+    lv_obj_set_style_bg_color(card, UiColorBackground(), 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_add_event_cb(card, [](lv_event_t* event) {
+        if (lv_event_get_target(event) == lv_event_get_current_target(event)) {
+            // 同屏关闭卡片时也作废积压输入，避免旧坐标命中底层页面。
+            auto* root = lv_event_get_current_target_obj(event);
+            lv_display_send_event(lv_obj_get_display(root), LV_EVENT_INDEV_RESET, nullptr);
+        }
+    }, LV_EVENT_DELETE, nullptr);
+    return card;
+}
+
+lv_obj_t* ScreenKeyboardCreate(lv_obj_t* parent, ScreenKeyboardCallback callback, void* context, bool embedded) {
     auto* kb = new (std::nothrow) ScreenKeyboardKeyboard;
     if (kb == nullptr) {
         return nullptr;
@@ -1427,6 +1465,7 @@ lv_obj_t* ScreenKeyboardCreate(lv_obj_t* parent, ScreenKeyboardCallback callback
         return nullptr;
     }
     kb->root = lv_obj_create(parent);
+    lv_obj_add_flag(kb->root, kTouchUiOwnsHorizontalDrag);
     kb->callback = callback;
     kb->context = context;
     Strip(kb->root);
@@ -1438,7 +1477,7 @@ lv_obj_t* ScreenKeyboardCreate(lv_obj_t* parent, ScreenKeyboardCallback callback
     lv_obj_set_style_border_side(kb->root, LV_BORDER_SIDE_TOP, 0);
     lv_obj_set_style_border_width(kb->root, 1, 0);
     lv_obj_set_style_border_color(kb->root, UiColorForeground(), 0);
-    lv_obj_set_style_pad_top(kb->root, UiSy(8), 0);
+    lv_obj_set_style_pad_top(kb->root, embedded ? 0 : UiSy(8), 0);
     lv_obj_add_event_cb(
         kb->root,
         [](lv_event_t* e) {

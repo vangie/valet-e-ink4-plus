@@ -279,7 +279,7 @@ void SettingsAboutTab_Build(lv_obj_t* page) {
     }
     #endif
 
-    auto* section = SettingsCreateSection(page, std::strcmp(LangCode, "zh-CN") == 0 ? "设备信息" : "Device information");
+    auto* section = SettingsCreateSection(page, LangString_SETTINGS_DEVICE_INFORMATION);
     lv_obj_t* list = SettingsCreateListGroup(section);
     lv_obj_add_event_cb(list, [](lv_event_t*) { SettingsAboutTab_Reset(); }, LV_EVENT_DELETE, nullptr);
 

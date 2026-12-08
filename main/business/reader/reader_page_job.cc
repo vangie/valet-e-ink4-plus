@@ -5,6 +5,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/idf_additions.h>
 #include <freertos/task.h>
+#include "sysmgmt/power/policy/power_policy.h"
 #include "infra/tasks/task_create.h"
 #include "infra/diagnostics/firmware_memory.h"
 #include "boards/common/storage/sd_access.h"
@@ -62,9 +63,8 @@ static void RenderPreparedPage(ReaderPageJob& work) {
                         break;
                     }
                     for (int x = 0; x < image.width; ++x) {
-                        const uint8_t pixel =
+                        image.pixels[y * image.width + x] =
                             ReadingBackgroundPixel(work.background, x, y, image.width, image.height);
-                        image.pixels[y * image.width + x] = result.dark ? 255 - pixel : pixel;
                     }
                 }
             }
@@ -103,8 +103,7 @@ static void RenderPreparedPage(ReaderPageJob& work) {
             if (raster_ok) {
                 result.ink_height = result.raster.height;
             }
-            if (raster_ok && (result.background || result.dark)) {
-                const bool dark = result.dark && work.background != 3;
+            if (raster_ok && result.background) {
                 const int left = work.text_left + (work.width - result.column_width) / 2;
                 for (int y = 0; y < result.raster.height; ++y) {
                     if (cancelled.load(std::memory_order_relaxed)) {
@@ -112,14 +111,13 @@ static void RenderPreparedPage(ReaderPageJob& work) {
                     }
                     for (int x = 0; x < result.raster.width; ++x) {
                         auto& pixel = result.raster.pixels[y * result.raster.width + x];
-                        unsigned background = dark ? 0 : 255;
-                        if (result.background && work.text_top + y < result.background->height && left + x >= 0 &&
+                        unsigned background = 255;
+                        if (work.text_top + y < result.background->height && left + x >= 0 &&
                             left + x < result.background->width) {
                             background = result.background
                                              ->pixels[(work.text_top + y) * result.background->width + left + x];
                         }
-                        pixel = dark ? 255 - ((255 - background) * pixel + 127) / 255
-                                     : (background * pixel + 127) / 255;
+                        pixel = (background * pixel + 127) / 255;
                     }
                 }
             }
@@ -131,42 +129,45 @@ static void RenderPreparedPage(ReaderPageJob& work) {
 }
 
 static void PreparePage(void* data) {
-    auto* work = static_cast<ReaderPageJob*>(data);
-    auto& result = *work->result;
-    const auto started = esp_timer_get_time();
-    result.queue_us = started - result.started_us;
-    try {
-        const size_t frame = size_t(std::max(0, work->width)) * std::max(0, work->height);
-        const size_t working = result.chapter_only ? frame : frame * 2;
-        FirmwarePrefetchScope prefetch(working, result.prefetch);
-        FirmwareMemoryDemand demand(working, !result.prefetch);
-        result.reclaim_generation = FirmwareMemoryReclaimGeneration();
-        SdAccessPermit permit;
-        result.deferred = result.prefetch && !prefetch.Valid();
-        result.ok = !result.deferred && !cancelled.load();
-        if (result.ok && !result.navigation_ready) {
-            result.ok = result.cursor->PrepareNavigation(result.kind, result.value, &cancelled, work->loading_chapter);
-            result.navigation_ready = result.ok;
+    {
+        PowerCpuWorkHold cpu_work;
+        auto* work = static_cast<ReaderPageJob*>(data);
+        auto& result = *work->result;
+        const auto started = esp_timer_get_time();
+        result.queue_us = started - result.started_us;
+        try {
+            const size_t frame = size_t(std::max(0, work->width)) * std::max(0, work->height);
+            const size_t working = result.chapter_only ? frame : frame * 2;
+            FirmwarePrefetchScope prefetch(working, result.prefetch);
+            FirmwareMemoryDemand demand(working, !result.prefetch);
+            result.reclaim_generation = FirmwareMemoryReclaimGeneration();
+            SdAccessPermit permit;
+            result.deferred = result.prefetch && !prefetch.Valid();
+            result.ok = !result.deferred && !cancelled.load();
+            if (result.ok && !result.navigation_ready) {
+                result.ok = result.cursor->PrepareNavigation(result.kind, result.value, &cancelled, work->loading_chapter);
+                result.navigation_ready = result.ok;
+            }
+            const auto navigated = esp_timer_get_time();
+            result.navigation_us = navigated - started;
+            if (result.ok && !result.chapter_only) {
+                RenderPreparedPage(*work);
+            }
+            result.deferred = result.prefetch && !prefetch.Valid();
+            result.ok = result.ok && !result.deferred;
+        } catch (const std::bad_alloc&) {
+            result.ok = false;
+            ESP_LOGE(kTag, "page preparation allocation failed");
         }
-        const auto navigated = esp_timer_get_time();
-        result.navigation_us = navigated - started;
-        if (result.ok && !result.chapter_only) {
-            RenderPreparedPage(*work);
-        }
-        result.deferred = result.prefetch && !prefetch.Valid();
-        result.ok = result.ok && !result.deferred;
-    } catch (const std::bad_alloc&) {
-        result.ok = false;
-        ESP_LOGE(kTag, "page preparation allocation failed");
+        result.ok = result.ok && !cancelled.load();
+        result.raster_us = esp_timer_get_time() - started - result.navigation_us;
+        SetPreparationStage(ReaderPageStage::kFinishing);
+        auto output = std::move(work->result);
+        auto completed = work->completed;
+        delete work;
+        stage.store(ReaderPageStage::kIdle, std::memory_order_release);
+        completed(std::move(output));
     }
-    result.ok = result.ok && !cancelled.load();
-    result.raster_us = esp_timer_get_time() - started - result.navigation_us;
-    SetPreparationStage(ReaderPageStage::kFinishing);
-    auto output = std::move(work->result);
-    auto completed = work->completed;
-    delete work;
-    stage.store(ReaderPageStage::kIdle, std::memory_order_release);
-    completed(std::move(output));
     vTaskDeleteWithCaps(nullptr);
 }
 

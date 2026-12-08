@@ -16,22 +16,20 @@
 // Icons are LVGL strokes based on the supplied artwork.
 static constexpr int kRuleWidth = 2;
 
-static bool IsEnglish() {
-    return LangCode && std::strcmp(LangCode, "en-US") == 0;
-}
-
 struct AssistantIdleFeature {
-    const char* title_zh;
-    const char* detail_zh;
-    const char* title_en;
-    const char* detail_en;
+    const char* const* title; // 当前语言标题
+    const char* const* detail; // 当前语言说明
 };
 
-static constexpr AssistantIdleFeature kFeatures[] = {
-    {"记录待办", "帮我把重要的事项整理成待办", "To-do list", "Organize important things into tasks"},
-    {"旅游助手", "攻略、美食、天气、交通，一键规划", "Travel assistant", "Plan food, weather and transport"},
-    {"探索世界", "解答各种疑问，探索未知", "Explore the world", "Ask questions and discover more"},
-    {"陪伴聊天", "放松交流、分享心情、打发时间", "Let's chat", "Relax, share feelings and pass the time"},
+static const AssistantIdleFeature kFeatures[] = {
+    {&LangString_ASSISTANT_TO_DO_LIST,
+     &LangString_ASSISTANT_ORGANIZE_IMPORTANT_THINGS_INTO_TASKS},
+    {&LangString_ASSISTANT_TRAVEL_ASSISTANT,
+     &LangString_ASSISTANT_PLAN_FOOD_WEATHER_AND_TRANSPORT},
+    {&LangString_ASSISTANT_EXPLORE_THE_WORLD,
+     &LangString_ASSISTANT_ASK_QUESTIONS_AND_DISCOVER_MORE},
+    {&LangString_ASSISTANT_LET_S_CHAT,
+     &LangString_ASSISTANT_RELAX_SHARE_FEELINGS_AND_PASS_THE_TIME}
 };
 
 static void DrawIcon(lv_event_t* e) {
@@ -145,16 +143,15 @@ static void Rule(lv_obj_t* parent, int x, int y, int width, int height) {
 }
 
 const char* AssistantScreen::DisplayName(bool compact) {
-    const bool en = IsEnglish();
     switch (ChatCloudActiveProvider()) {
         case ChatCloudProvider::Custom:
-            return en ? "Custom assistant" : "自建助理";
+            return std::strcmp(LangCode, "en-US") == 0 ? "Custom assistant" : "自建助理";
         case ChatCloudProvider::Xiaozhi:
-            return en ? (compact ? "XZ AI" : "Xiaozhi AI") : "小智AI";
+            return compact ? LangString_ASSISTANT_XZ_AI : LangString_SETTINGS_CONVERSATION_XIAOZHI_AI;
         case ChatCloudProvider::Yunxin:
-            return en ? (compact ? "NE AI" : "NetEase AI") : "网易AI";
+            return compact ? LangString_ASSISTANT_NE_AI : LangString_SETTINGS_CONVERSATION_NETEASE_AI;
         default:
-            return en ? (compact ? "BW AI" : "Baiwen AI") : "百问AI";
+            return compact ? LangString_ASSISTANT_BW_AI : LangString_SETTINGS_CONVERSATION_BAIWEN_AI;
     }
 }
 
@@ -177,7 +174,7 @@ void Assistant_ShowIdleHint() {
 // `host` covers the screen; the header band on top and the talk bar at the
 // bottom are drawn by the screen, so this page only fills the area between.
 void Assistant_BuildIdleHint(lv_obj_t* host) {
-    const bool en = IsEnglish();
+    const bool en = std::strcmp(LangCode, "en-US") == 0;
     const bool custom = ChatCloudIsCustom();
     const bool book = valet::SelectedReadingContext().Valid();
     lv_obj_update_layout(host);
@@ -266,11 +263,11 @@ void Assistant_BuildIdleHint(lv_obj_t* host) {
         lv_obj_t* icon = PlainObject(item, 48, 48);
         lv_obj_align(icon, LV_ALIGN_LEFT_MID, 6, 0);
         lv_obj_add_event_cb(icon, DrawIcon, LV_EVENT_DRAW_MAIN, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
-        lv_obj_t* title = Label(item, en ? kFeatures[i].title_en : kFeatures[i].title_zh, 78, 0, width - 2 * kSide - 84, bold);
+        lv_obj_t* title = Label(item, *kFeatures[i].title, 78, 0, width - 2 * kSide - 84, bold);
         lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
         lv_obj_align(title, LV_ALIGN_LEFT_MID, 78, -20);
         lv_obj_t* detail =
-            Label(item, en ? kFeatures[i].detail_en : kFeatures[i].detail_zh, 78, 0, width - 2 * kSide - 84, small);
+            Label(item, *kFeatures[i].detail, 78, 0, width - 2 * kSide - 84, small);
         lv_label_set_long_mode(detail, LV_LABEL_LONG_DOT);
         lv_obj_align(detail, LV_ALIGN_LEFT_MID, 78, 22);
         Rule(host, kSide, list_top + (row + 1) * kRowH - 1, width - 2 * kSide, row + 1 < count ? 1 : kRuleWidth);

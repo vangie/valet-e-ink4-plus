@@ -21,6 +21,7 @@
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/common/widgets/screen_text.h"
+#include "ui/common/drawing/rendering/epd_content_policy.h"
 
 namespace {
 
@@ -232,6 +233,7 @@ void BuildWeek(lv_obj_t* week, lv_coord_t width, lv_coord_t height,
         } else {
             lv_obj_set_style_bg_image_src(bar, WeekTexture(), 0);
             lv_obj_set_style_bg_image_tiled(bar, true, 0);
+            EpdSetContentRole(bar, EpdContentRole::UiMonochrome);
         }
         auto* label = Label(week, days[day], small);
         lv_obj_set_width(label, day_width);

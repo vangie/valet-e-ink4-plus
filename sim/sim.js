@@ -127,7 +127,7 @@ function screenHtml() {
   if (state.booting) return `<div class="boot">Metalio</div>`;
   if (state.standby) return isV2() ? v2Standby() : standbyScreen();
   if (isV2()) return v2Screen() + (state.quick ? v2QuickPanel() : "");
-  return { home, detail, reader, ai, settings, keyedit, wallpaper, wall, tasks, transfer, store, shelf, book, buddy, wifi, pager }[state.screen]();
+  return { home, detail, reader, ai, settings, keyedit, wallpaper, wall, tasks, transfer, store, shelf, book, buddy, wifi, pager, phone }[state.screen]();
 }
 
 let _applyingHash = false;
@@ -174,6 +174,7 @@ function applyRouteHash() {
 function render() {
   syncRouteHash();
   let html = screenHtml();
+  if (state.wifiPasswordSsid && !state.off && !state.standby) html += wifiPasswordHtml();
   if (state.toast && !state.off && !state.booting) html += `<div class="toast">${esc(state.toast)}</div>`;
   panel.lang = L("zh-CN", "en");
   panel.classList.toggle("v2", isV2());
@@ -202,7 +203,7 @@ const ABOUT = {
     "设置按要做的事分六项，每一项直接写着现在的值。前光和音量在最上面。",
     "第 2 页的「蟠」当作机内字库没有的字（假数据），画成方框，页脚会提示。设置 → 阅读与字库里装上扩展字库就能显示。",
   ]],
-  classic: [`官方设计 · ${UPSTREAM.prototypeVersion} 原型`, "照公开源码 2.0.85（f9c15614）画，只有官方有的东西。自建、通话这些扩展在新设计里。", [
+  classic: [`官方设计 · ${UPSTREAM.prototypeVersion} 原型`, "参照官方 2.0.89 的公开源码。电话应用演示外置 SIM 拨号，Valet 的助理语音通话在新设计里。", [
     "首页是斜切时钟和六格应用，灰键翻到第二屏。",
     "百问按住说话，回答分页。设置 → 对话里云服务只显示当前那一家，不能换。",
     "正文里短按 AI 唤醒键出阅读卡片，长按才进百问。卡片底部四个页签：目录、字体、书签、设置；设置里文字排版有对齐方式和页内插图，底栏信息可以上下分栏。",

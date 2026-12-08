@@ -37,7 +37,7 @@ class LvAdapterSsd1677 : public Display {
 public:
     /** @brief 绑定面板、触摸及屏幕尺寸，初始化显示刷新和输入处理。 */
     LvAdapterSsd1677(esp_lcd_panel_handle_t panel, esp_lcd_panel_io_handle_t panel_io,
-                     esp_lcd_touch_handle_t touch_handle, int width, int height);
+                     esp_lcd_touch_handle_t touch_handle, int width, int height, bool cellular_hardware);
 
     /** @brief 停止触摸采集和通知定时器，排空刷新并释放适配器缓存。 */
     ~LvAdapterSsd1677() override;
@@ -104,17 +104,11 @@ public:
     /** @brief 将会话消息转交百问页面处理。 */
     void SetChatMessage(const char* role, const char* content) override;
 
-    /** @brief 设置并保存显示主题选择。 */
-    void SetTheme(Theme* theme) override;
-
     /** @brief 显示临时状态栏通知，duration_ms 指定持续时间。 */
     void ShowNotification(const char* notification, int duration_ms = 3000) override;
 
     /** @brief 刷新当前绑定的网络、静音、电池和空闲状态控件。 */
     void UpdateStatusBar(bool update_all = false) override;
-
-    /** @brief 切换省电状态对应的会话及情绪显示。 */
-    void SetPowerSaveMode(bool on) override;
 
     /** @brief 绑定当前页面的状态栏控件，覆盖此前页面绑定。 */
     void BindStatusWidgets(lv_obj_t* network, lv_obj_t* mute, lv_obj_t* battery, lv_obj_t* status,
@@ -213,6 +207,7 @@ private:
 
     std::atomic<bool> system_ready_pending_{false};  // 板级初始化完成通知
     std::atomic<bool> system_ready_{false};          // UI上下文持有
+    const bool cellular_hardware_; // 首次建屏输入，不查询构造中的板级单例
     static LvAdapterSsd1677* instance_;
 };
 

@@ -12,12 +12,12 @@
 
 static constexpr int kCurrentCount = sizeof(kChargeCurrentOptionsMa) / sizeof(kChargeCurrentOptionsMa[0]);
 
-static constexpr int kMhzOptions[] = {
-    BOARD_IDLE_CPU_LOW_MHZ,
-    BOARD_IDLE_CPU_MID_MHZ,
-    BOARD_IDLE_CPU_HIGH_MHZ,
+static constexpr PowerCpuMode kCpuModes[] = {
+    PowerCpuMode::Saving,
+    PowerCpuMode::Normal,
+    PowerCpuMode::Performance,
 };
-static constexpr int kMhzCount = sizeof(kMhzOptions) / sizeof(kMhzOptions[0]);
+static constexpr int kCpuModeCount = sizeof(kCpuModes) / sizeof(kCpuModes[0]);
 static constexpr int kNetGraceCount =
     sizeof(kPowerPolicyNetGraceOptionsSec) / sizeof(kPowerPolicyNetGraceOptionsSec[0]);
 
@@ -27,7 +27,8 @@ static constexpr int kStandbyOffCount =
 struct SettingsPowerTabPowerUi {
     lv_obj_t* charging_rows[kCurrentCount] = {};
     lv_obj_t* charging_error = nullptr;
-    lv_obj_t* mhz_rows[kMhzCount] = {};
+    lv_obj_t* cpu_mode_rows[kCpuModeCount] = {};
+    lv_obj_t* cpu_mode_hint = nullptr;
     lv_obj_t* grace_rows[kNetGraceCount] = {};
     lv_obj_t* standby_off_rows[kStandbyOffCount] = {};
 };
@@ -101,14 +102,23 @@ static void BuildCharging(lv_obj_t* page) {
 
 static void RefreshOptions() {
     auto& pp = PowerPolicy::GetInstance();
-    const int mhz = pp.GetIdleCpuMhz();
+    const auto cpu_mode = pp.GetCpuMode();
     const int grace_s = pp.GetNetGraceSec();
     const int standby_off_s = pp.GetStandbyToShutdownSec();
 
-    for (int i = 0; i < kMhzCount; ++i) {
-        if (s_ui.mhz_rows[i] != nullptr) {
-            SettingsSetListRowCurrent(s_ui.mhz_rows[i], kMhzOptions[i] == mhz);
+    for (int i = 0; i < kCpuModeCount; ++i) {
+        if (s_ui.cpu_mode_rows[i] != nullptr) {
+            SettingsSetListRowCurrent(s_ui.cpu_mode_rows[i], kCpuModes[i] == cpu_mode);
         }
+    }
+    if (s_ui.cpu_mode_hint != nullptr) {
+        const char* hint = LangString_SETTINGS_POWER_CPU_NORMAL_HINT;
+        if (cpu_mode == PowerCpuMode::Saving) {
+            hint = LangString_SETTINGS_POWER_CPU_SAVING_HINT;
+        } else if (cpu_mode == PowerCpuMode::Performance) {
+            hint = LangString_SETTINGS_POWER_CPU_PERFORMANCE_HINT;
+        }
+        lv_label_set_text(s_ui.cpu_mode_hint, hint);
     }
     for (int i = 0; i < kNetGraceCount; ++i) {
         if (s_ui.grace_rows[i] != nullptr) {
@@ -122,12 +132,9 @@ static void RefreshOptions() {
     }
 }
 
-static void OnMhzClicked(lv_event_t* e) {
-    const int mhz = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
-    if (PowerPolicy::GetInstance().GetIdleCpuMhz() == mhz) {
-        return;
-    }
-    PowerPolicy::GetInstance().SetIdleCpuMhz(mhz);
+static void OnCpuModeClicked(lv_event_t* e) {
+    const auto mode = static_cast<PowerCpuMode>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    PowerPolicy::GetInstance().SetCpuMode(mode);
     RefreshOptions();
 }
 
@@ -178,9 +185,9 @@ static void RefreshValetCard(lv_timer_t* = nullptr) {
 }
 static void RefreshValet() {
     auto& pp = PowerPolicy::GetInstance();
-    const int mhz = pp.GetIdleCpuMhz();
+    const auto mode = pp.GetCpuMode();
     int chosen = -1;
-    for (int i = 0; i < kMhzCount; ++i) if (kMhzOptions[i] == mhz) chosen = i;
+    for (int i = 0; i < kCpuModeCount; ++i) if (kCpuModes[i] == mode) chosen = i;
     SettingsValetSelect(s_valet.mhz_seg, chosen);
     const int off = pp.GetStandbyToShutdownSec();
     chosen = -1;
@@ -196,13 +203,13 @@ static void BuildValet(lv_obj_t* page) {
     s_valet.card = SettingsValetCardSlot(page);
     RefreshValetCard();
     SettingsValetGap(page, 30);
-    SettingsValetLabel(page, ValetText("没操作的时候", "When idle"));
-    static_assert(kMhzCount == 3, "three idle speeds: saver / balanced / smooth");
+    SettingsValetLabel(page, ValetText("性能模式", "CPU mode"));
+    static_assert(kCpuModeCount == 3, "three idle speeds: saver / balanced / smooth");
     const char* const speeds[] = {ValetText("最省电", "Saver"), ValetText("均衡", "Balanced"), ValetText("最流畅", "Smooth")};
-    static const intptr_t kMhzValues[] = {kMhzOptions[0], kMhzOptions[1], kMhzOptions[2]};
-    s_valet.mhz_seg = SettingsValetSegments(page, speeds, kMhzCount, [](lv_event_t* e) {
-        const int mhz = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
-        if (PowerPolicy::GetInstance().GetIdleCpuMhz() != mhz) PowerPolicy::GetInstance().SetIdleCpuMhz(mhz);
+    static const intptr_t kMhzValues[] = {static_cast<int>(PowerCpuMode::Saving), static_cast<int>(PowerCpuMode::Normal), static_cast<int>(PowerCpuMode::Performance)};
+    s_valet.mhz_seg = SettingsValetSegments(page, speeds, kCpuModeCount, [](lv_event_t* e) {
+        const auto mode = static_cast<PowerCpuMode>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+        PowerPolicy::GetInstance().SetCpuMode(mode);
         RefreshValet();
     }, kMhzValues);
     SettingsValetNote(page, ValetText("越省电，下一次翻页和唤醒越慢一点。", "More saving means a slightly slower page turn and wake."));
@@ -263,14 +270,18 @@ void SettingsPowerTab_Build(lv_obj_t* page) {
     return;
     #endif
     lv_obj_set_style_pad_row(page, kSettingsSectionGap, 0);
-    auto* cpu = SettingsCreateSection(page, LangString_SETTINGS_POWER_IDLE_MHZ_TITLE);
+    auto* cpu = SettingsCreateSection(page, LangString_SETTINGS_POWER_CPU_MODE_TITLE);
     auto* cpu_group = SettingsCreateListGroup(cpu);
-    for (int i = 0; i < kMhzCount; ++i) {
-        char title[16];
-        std::snprintf(title, sizeof(title), "%d", kMhzOptions[i]);
-        s_ui.mhz_rows[i] = SettingsCreateListRow(cpu_group, title, "", OnMhzClicked, kMhzOptions[i], false);
+    const char* mode_titles[] = {
+        LangString_SETTINGS_POWER_CPU_SAVING,
+        LangString_SETTINGS_POWER_CPU_NORMAL,
+        LangString_SETTINGS_POWER_CPU_PERFORMANCE,
+    };
+    for (int i = 0; i < kCpuModeCount; ++i) {
+        s_ui.cpu_mode_rows[i] = SettingsCreateListRow(cpu_group, mode_titles[i], "", OnCpuModeClicked,
+                                                     static_cast<int>(kCpuModes[i]), false);
     }
-    SettingsCreateSectionHint(cpu, LangString_SETTINGS_POWER_IDLE_MHZ_HINT);
+    s_ui.cpu_mode_hint = SettingsCreateSectionHint(cpu, "");
     auto* network = SettingsCreateSection(page, LangString_SETTINGS_POWER_NET_GRACE_TITLE);
     auto* network_group = SettingsCreateListGroup(network);
     for (int i = 0; i < kNetGraceCount; ++i) {
@@ -294,7 +305,7 @@ void SettingsPowerTab_Build(lv_obj_t* page) {
     auto* standby_group = SettingsCreateListGroup(standby);
     char duration[32];
     const bool minutes = BOARD_IDLE_TO_STANDBY_SECONDS % 60 == 0;
-    const char* format = minutes ? (std::strcmp(LangCode, "zh-CN") == 0 ? "%d 分钟" : "%d min") :
+    const char* format = minutes ? (LangString_SETTINGS_D_MIN) :
                                   LangString_SETTINGS_POWER_SECONDS_FMT;
     std::snprintf(duration, sizeof(duration), format,
                   minutes ? BOARD_IDLE_TO_STANDBY_SECONDS / 60 : BOARD_IDLE_TO_STANDBY_SECONDS);

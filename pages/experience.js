@@ -129,7 +129,7 @@ const OFFICIAL_KEYS = `
 // 官方设计是同一个模拟器的另一份实例：单独的 state、单独的事件作用域，只在对比时创建一次。
 let officialModule;
 function loadOfficialModule() {
-  return officialModule ??= import("./official-simulator.js?v=20261206-wallpapers").catch((error) => {
+  return officialModule ??= import("./official-simulator.js?v=20261208-metalio-2089").catch((error) => {
     officialModule = undefined;
     throw error;
   });

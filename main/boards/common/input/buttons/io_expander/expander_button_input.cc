@@ -72,14 +72,13 @@ static bool is_down(const ExpanderKeySlot& k) {
 }
 
 static bool refresh_p1() {
-    uint8_t p1 = g_p1;
-    const bool p1_ok = epd_board_adapter_ioexp_read_port(1, &p1);
-    if (p1_ok) {
-        g_p1 = p1;
+    uint8_t ports[2];
+    // 同一次输入快照覆盖按键所在 P1，并清除两个端口的中断条件。
+    if (!epd_board_adapter_ioexp_read_inputs(ports)) {
+        return false;
     }
-    uint8_t p0 = 0;
-    const bool p0_ok = epd_board_adapter_ioexp_read_port(0, &p0);  // 清 TCA INT
-    return p1_ok && p0_ok;
+    g_p1 = ports[1];
+    return true;
 }
 
 static void latch_power_long_press(int64_t now) {
@@ -264,6 +263,10 @@ extern "C" esp_err_t ExpanderButtonInput_MaskForSleep(void) {
     std::lock_guard<std::mutex> lock(g_sample_mu);
     // 先停扫描再驱脚，避免输出切换产生虚假的按键边沿。
     g_ready = false;
+    // 重建采样基线前归还旧手势，避免暂停期间遗失松手边沿。
+    for (unsigned key = 0; key < InputKeyCount; ++key) {
+        InputPostEvent(static_cast<InputKey>(key), InputCancel);
+    }
     const esp_err_t err = epd_board_adapter_ioexp_mask_for_sleep();
     if (err != ESP_OK) {
         return err;

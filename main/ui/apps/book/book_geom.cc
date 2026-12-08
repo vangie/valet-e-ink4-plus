@@ -48,8 +48,16 @@ static lv_coord_t ReaderLayoutHeight() {
 
 static lv_coord_t ReaderHeaderHeight() {
     const int mask = BookReaderPrefsFooterMask();
-    if (BookReaderPrefsFooterLayout() != kBookReaderFooterSplit ||
-        (mask & (kBookReaderFooterTitle | kBookReaderFooterProgress)) == 0) {
+    bool visible = BookReaderPrefsFooterLayout() != kBookReaderFooterBottom &&
+                   (mask & (kBookReaderFooterTitle | kBookReaderFooterPercent)) != 0;
+    if (BookReaderPrefsFooterLayout() == kBookReaderFooterCustom) {
+        const auto positions = BookReaderPrefsFooterPositions();
+        for (int i = 0; i < kBookInformationCount; ++i) {
+            const int position = BookInformationPosition(positions, i);
+            visible |= position >= 1 && position <= 3;
+        }
+    }
+    if (!visible) {
         return 0;
     }
     const auto* status_label = Book_State().reader.status_label;
@@ -60,8 +68,17 @@ static lv_coord_t ReaderHeaderHeight() {
 
 static lv_coord_t ReaderBottomHeight() {
     const int mask = BookReaderPrefsFooterMask();
-    if (BookReaderPrefsFooterLayout() == kBookReaderFooterSplit) {
-        return (mask & (kBookReaderFooterTime | kBookReaderFooterBattery | kBookReaderFooterProgress)) != 0
+    if (BookReaderPrefsFooterLayout() == kBookReaderFooterCustom) {
+        const auto positions = BookReaderPrefsFooterPositions();
+        for (int i = 0; i < kBookInformationCount; ++i) {
+            if (BookInformationPosition(positions, i) >= 4) {
+                return ReaderFooterHeight() - UiSy(2);
+            }
+        }
+        return 0;
+    }
+    if (BookReaderPrefsFooterLayout() != kBookReaderFooterBottom) {
+        return (mask & (kBookReaderFooterTime | kBookReaderFooterBattery | kBookReaderFooterPages)) != 0
             ? ReaderFooterHeight() - UiSy(2) : 0;
     }
     return mask ? ReaderFooterHeight() : 0;
@@ -70,7 +87,6 @@ static lv_coord_t ReaderBottomHeight() {
 static lv_coord_t ResizeReaderContainers(bool show_footer) {
     auto& reader = Book_State().reader;
     const bool toc = reader.read_chrome == BookUiState::ReadChrome::kToc;
-    const bool split = !toc && BookReaderPrefsFooterLayout() == kBookReaderFooterSplit;
     const lv_coord_t footer_h = toc ? ReaderFooterHeight() : (show_footer ? ReaderBottomHeight() : 0);
     const lv_coord_t header_h = !toc && show_footer ? ReaderHeaderHeight() : 0;
     // 全屏背景独立覆盖外圈；正文和底栏保持普通 UI 视口及对应的面板位置。
@@ -94,7 +110,6 @@ static lv_coord_t ResizeReaderContainers(bool show_footer) {
     }
     if (reader.page_label && lv_obj_is_valid(reader.page_label)) {
         lv_obj_set_width(reader.page_label, ReaderLayoutWidth() - UiSx(16));
-        lv_obj_set_style_text_align(reader.page_label, split ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_set_flag(reader.page_label, LV_OBJ_FLAG_HIDDEN, !show_footer);
         lv_obj_center(reader.page_label);
     }
@@ -102,9 +117,6 @@ static lv_coord_t ResizeReaderContainers(bool show_footer) {
         lv_obj_set_size(reader.info_header, ReaderLayoutWidth(), header_h);
         lv_obj_set_pos(reader.info_header, left, top);
         lv_obj_set_flag(reader.info_header, LV_OBJ_FLAG_HIDDEN, header_h == 0);
-    }
-    if (reader.info_pages) {
-        lv_obj_set_flag(reader.info_pages, LV_OBJ_FLAG_HIDDEN, !split);
     }
     return body_h;
 }
@@ -227,7 +239,7 @@ lv_area_t ReadContentArea() {
     const bool vertical = !page_images && BookReaderPrefsWritingMode() == kBookReaderWritingVertical;
     const int extra_side = vertical ? kReaderVerticalSideInset : 0;
     const bool full = BookReaderPrefsBackground() == 3 && !page_images;
-    const bool split = BookReaderPrefsFooterLayout() == kBookReaderFooterSplit;
+    const bool split = BookReaderPrefsFooterLayout() != kBookReaderFooterBottom;
     // 底部布局（Valet）：页眉按实际行数让位，一行放得下就是一行，超宽才两行
     const int header_lines = split ? 0 : ReaderHeaderLineCount();
     const int chapter = header_lines == 0 ? 0 : Book_ItemFont()->line_height * header_lines + UiSy(10);

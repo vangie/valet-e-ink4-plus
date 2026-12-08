@@ -1,8 +1,8 @@
 // 每个界面一个函数，返回面板里的 HTML。真屏 684×1216，这里缩到 246×438。
-// 文案和结构对齐官方固件 2.0.85（f9c15614），视觉按官方设计的风格画。
+// 文案和结构对齐官方固件 2.0.89（4b607a1），视觉按官方设计的风格画。
 function names() {
   return {
-    home: t("home"), detail: t("detail"), reader: t("reader"), ai: t("ai"),
+    home: t("home"), phone: L("电话", "Phone"), detail: t("detail"), reader: t("reader"), ai: t("ai"),
     settings: t("settings"), wallpaper: t("wallpaper"), tasks: t("tasks"),
     transfer: t("transfer"), store: t("store"), shelf: t("shelf"), book: t("book"),
     wall: t("wall"), cwall: L("社区壁纸", "Community"), wgen: state.wgen.mode === "picture" ? L("以图改图", "Picture to picture") : L("以文生图", "Words to picture"), buddy: "workbuddy", wifi: t("wifi"), pager: t("pager"), keyedit: L("按键编辑", "Key editor"),
@@ -40,6 +40,7 @@ function tiles() {
     ["settings", t("gear"), "setting"],
     ["buddy", "workbuddy", "task"],
     ["store", t("shop"), "cloud"],
+    ["phone", L("电话", "Phone"), "phone"],
   ];
 }
 
@@ -104,7 +105,7 @@ function pixelHome() {
   const all = tiles();
   const start = state.homePage * 6;
   const cards = all.slice(start, start + 6).map((item, i) =>
-    `<button class="px" data-go="${item[0]}"><i></i><b>${state.lang === "en" ? item[1] : [t("read"), t("walls"), t("ask"), t("notes"), t("cloud"), t("gear"), "buddy", t("shop")][start + i]}</b></button>`).join("");
+    `<button class="px" data-go="${item[0]}"><i></i><b>${state.lang === "en" ? item[1] : ([t("read"), t("walls"), t("ask"), t("notes"), t("cloud"), t("gear"), "buddy", t("shop")][start + i] || item[1])}</b></button>`).join("");
   const wday = state.lang === "en" ? "Tuesday" : "星期二";
   return `${bar()}<div class="pixel">
     <p class="px-time">10:48</p>
@@ -278,14 +279,14 @@ const RS_PAGES = [["orient", "阅读方向", "Orientation"], ["footer", "底栏�
 function rsSummary(id) {
   const r = state.rs;
   if (id === "orient") return { portrait: L("竖屏", "Port."), left: L("左横", "Left"), right: L("右横", "Right"), auto: L("自动", "Auto") }[r.orient];
-  if (id === "footer") return state.footerLayout === "split" ? L("上下分栏", "Top and bottom") : L("全部底部", "All at bottom");
+  if (id === "footer") return state.footerLayout === "custom" ? L("自定义布局", "Custom layout") : state.footerLayout === "split" ? L("上下分栏", "Top and bottom") : L("全部底部", "All at bottom");
   if (id === "tap") return L("默认", "Default");
   if (id === "bg") return [L("关闭", "Off"), L("方格", "Grid"), L("点阵", "Dots"), L("自定义", "Custom")][r.bg];
   if (id === "writing") return state.writing === "vertical" ? L("竖排", "Vertical") : L("横排", "Horizontal");
   if (id === "aa") return r.aa ? [L("弱", "Low"), L("中", "Medium"), L("强", "High")][r.aaStrength] : L("关闭", "Off");
   if (id === "spacing") return L("自定义", "Custom");
   if (id === "underline") return [L("无", "None"), L("实线", "Solid"), L("虚线", "Dashed")][r.underline];
-  return state.turnStyle === "wipe" ? L("推白翻页", "Wipe") : L("左右滑动", "Slide");
+  return state.turnStyle === "wipe" ? L("推白翻页", "Wipe") : L("直接刷新", "Direct refresh");
 }
 // SettingsRow：左边一列标签，右边一排等宽选项，选中的反白。bits = 多选（底栏信息）。
 function rsRow(label, items, isOn, attr) {
@@ -298,7 +299,7 @@ function rsSwitch(label, on, attr) {
 function rsNum(label, key, value, min, max, step) {
   return `<div class="rs-row"><span class="rs-cap">${label}</span><div class="rs-num"><button data-rs-num="${key}:${-step}" ${value <= min ? "disabled" : ""}>-</button><b>${value}</b><button data-rs-num="${key}:${step}" ${value >= max ? "disabled" : ""}>+</button></div></div>`;
 }
-const RS_LIMITS = { paraGap: [0, 104, 2], letterGap: [-2, 12, 1], lineGap: [0, 48, 1], margin: [0, 64, 2], underlineOffset: [-12, 12, 2], shakeLevel: [1, 5, 1], autoTurnSec: [5, 45, 1] };
+const RS_LIMITS = { paraGap: [0, 104, 2], letterGap: [-2, 12, 1], lineGap: [0, 48, 1], margin: [0, 128, 2], underlineOffset: [-12, 12, 2], shakeLevel: [1, 5, 1], autoTurnSec: [5, 45, 1] };
 
 function readerSettingsBody() {
   const p = state.readerSettingsPage || "home";
@@ -309,9 +310,10 @@ function readerSettingsBody() {
   if (p === "orient") return rsRow("", [["portrait", L("竖屏", "Port.")], ["left", L("左横", "Left")], ["right", L("右横", "Right")], ["auto", L("自动", "Auto")]], (v) => r.orient === v, "data-rs-orient");
   if (p === "bg") return rsRow("", [[0, L("关闭", "Off")], [1, L("方格", "Grid")], [2, L("点阵", "Dots")], [3, L("自定义", "Custom")]], (v) => r.bg === v, "data-rs-bg");
   if (p === "footer") {
-    const fields = [[1, L("章节名", "Chapter")], [8, L("时间", "Time")], [2, L("进度", "Progress")], [4, L("电量", "Battery")]];
+    const fields = [[1, L("章节名", "Chapter")], [16, L("进度", "Progress")], [32, L("页码", "Page number")], [8, L("时间", "Time")], [4, L("电量", "Battery")]];
     return rsRow(L("底栏信息", "Footer info"), fields, (v) => (state.footerMask & v) !== 0, "data-rs-footbit")
-      + rsRow(L("信息布局", "Information layout"), [["bottom", L("全部底部", "All at bottom")], ["split", L("上下分栏", "Top and bottom")]], (v) => state.footerLayout === v, "data-rs-footlayout");
+      + rsRow(L("信息布局", "Information layout"), [["bottom", L("全部底部", "All at bottom")], ["split", L("上下分栏", "Top and bottom")], ["custom", L("自定义", "Custom")]], (v) => state.footerLayout === v, "data-rs-footlayout")
+      + (state.footerLayout === "custom" ? readerFooterSelectors() : "");
   }
   if (p === "writing") {
     return rsRow(L("对齐方式", "Alignment"), [["left", L("左对齐", "Left")], ["justify", L("两端对齐", "Justified")]], (v) => state.textAlign === v, "data-rs-align")
@@ -331,7 +333,7 @@ function readerSettingsBody() {
   }
   if (p === "underline") return rsRow(L("下划线", "Underline"), [[0, L("无", "None")], [1, L("实线", "Solid")], [2, L("虚线", "Dashed")]], (v) => r.underline === v, "data-rs-underline") + rsNum(L("上下位置", "Line position"), "underlineOffset", r.underlineOffset, ...RS_LIMITS.underlineOffset);
   if (p === "turn") {
-    return rsRow(L("翻页设置", "Page turn settings"), [["slide", L("左右滑动", "Slide")], ["wipe", L("推白翻页", "Wipe")]], (v) => state.turnStyle === v, "data-turnstyle")
+    return rsRow(L("翻页设置", "Page turn settings"), [["slide", L("直接刷新", "Direct refresh")], ["wipe", L("推白翻页", "Wipe")]], (v) => state.turnStyle === v, "data-turnstyle")
       + rsSwitch(L("晃动翻页", "Shake to turn"), state.shakeTurn, "data-rs-shake") + rsNum(L("灵敏度", "Sensitivity"), "shakeLevel", state.shakeLevel, ...RS_LIMITS.shakeLevel)
       + rsSwitch(L("定时翻页", "Auto turn"), r.autoTurn, "data-rs-auto") + rsNum(L("间隔", "Interval"), "autoTurnSec", r.autoTurnSec, ...RS_LIMITS.autoTurnSec);
   }
@@ -365,6 +367,21 @@ function sheetTitle() {
 
 // 底栏：照 book_toc_footer.cc UpdateReadFooter。页码是本章的第几页 / 本章总页数，进度一位小数。
 const READ_CHAPTER = "第一回　宴桃园豪杰三结义";
+function readerFooterPositions() {
+  return [["tl", L("左上", "Top left")], ["tc", L("上中", "Top center")], ["tr", L("右上", "Top right")],
+    ["bl", L("左下", "Bottom left")], ["bc", L("下中", "Bottom center")], ["br", L("右下", "Bottom right")]];
+}
+function readerFooterSelectors() {
+  const fields = [[1, L("章节名", "Chapter")], [16, L("进度", "Progress")], [32, L("页码", "Page number")],
+    [8, L("时间", "Time")], [4, L("电量", "Battery")]];
+  return fields.filter(([bit]) => state.footerMask & bit).map(([bit, name]) =>
+    `<label class="rs-row"><span class="rs-cap">${name}</span><select data-rs-position="${bit}">${readerFooterPositions().map(([id, label]) =>
+      `<option value="${id}" ${state.footerPositions[bit] === id ? "selected" : ""}>${label}</option>`).join("")}</select></label>`).join("");
+}
+panel.addEventListener("change", (event) => {
+  const bit = event.target.dataset.rsPosition;
+  if (bit) { state.footerPositions[bit] = event.target.value; render(); }
+});
 function readerFooter() {
   const m = state.footerMask;
   const pct = `${(((state.page + 1) / pages.length) / 120 * 100).toFixed(1)}%`;
@@ -372,14 +389,20 @@ function readerFooter() {
   const time = m & 8 ? "10:48" : "";
   const batt = m & 4 ? `${state.battery}%${state.charging ? "+" : ""}` : "";
   const title = m & 1 ? READ_CHAPTER : "";
+  if (state.footerLayout === "custom") {
+    const values = {1: title, 16: m & 16 ? pct : "", 32: m & 32 ? pageNo : "", 8: time, 4: batt};
+    const row = (side, cls) => `<div class="read-info ${cls}">${["l", "c", "r"].map((col) =>
+      `<span>${Object.entries(values).filter(([bit, value]) => value && state.footerPositions[bit] === side + col).map(([, value]) => value).join(" · ")}</span>`).join("")}</div>`;
+    return {head: row("t", "top"), foot: row("b", "")};
+  }
   if (state.footerLayout === "split") {
     const lowerLeft = [time, batt].filter(Boolean).join(" · ");
     return {
-      head: `<div class="read-info top"><span>${title}</span><span>${m & 2 ? pct : ""}</span></div>`,
-      foot: `<div class="read-info"><span>${lowerLeft}</span><span>${m & 2 ? pageNo : ""}</span></div>`,
+      head: `<div class="read-info top"><span>${title}</span><span>${m & 16 ? pct : ""}</span></div>`,
+      foot: `<div class="read-info"><span>${lowerLeft}</span><span>${m & 32 ? pageNo : ""}</span></div>`,
     };
   }
-  const suffix = [time, m & 2 ? `${pct}&nbsp;&nbsp;${pageNo}` : "", batt].filter(Boolean).join(" · ");
+  const suffix = [time, m & 16 ? pct : "", m & 32 ? pageNo : "", batt].filter(Boolean).join(" · ");
   return { head: "", foot: `<div class="read-info one"><span>${[title, suffix].filter(Boolean).join(" · ")}</span></div>` };
 }
 // 第 1 页第一段后面有一张插图（假数据）。2.0.83：页内插图关掉后，居中写「[插图]」。
@@ -420,7 +443,7 @@ panel.addEventListener("click", (e) => {
   if (t.closest("[data-rs-reset]")) {
     if (state.sheetTab === 1) { state.fontName = "MiSans"; state.fontSize = 30; }
     else {
-      Object.assign(state, { textAlign: "justify", inlineImages: true, footerMask: 3, footerLayout: "bottom", writing: "horizontal", turnStyle: "slide", shakeTurn: false, shakeLevel: 3 });
+      Object.assign(state, { textAlign: "justify", inlineImages: true, footerMask: 49, footerLayout: "bottom", writing: "horizontal", turnStyle: "slide", shakeTurn: false, shakeLevel: 3 });
       state.rs = { ...state.rs, orient: "portrait", bg: 0, aa: false, aaStrength: 1, underline: 0, underlineOffset: 0, autoTurn: false, autoTurnSec: 10, paraGap: 56, letterGap: 0, lineGap: 6, margin: { top: 24, bottom: 16, left: 24, right: 24 }, indent: 2, textDir: "ltr" };
     }
     log("阅读设置恢复默认。");
@@ -627,3 +650,43 @@ function standbyScreen() {
     <button class="todo-line" data-go="tasks"><b>${t("standbyTodo")}</b><span>${todo ? esc(todo.text) : t("noTodo")}</span></button>
   </div>`;
 }
+
+// The phone app on the domestic 4G model. Simulator calls stay local.
+const phoneDemo = {tab: "dial", number: "", calling: false, history: [], contacts: []};
+function phone() {
+  const tabs = [["history", L("通话记录", "Recents")], ["contacts", L("联系人", "Contacts")], ["dial", L("拨号", "Dialpad")]];
+  let content;
+  if (phoneDemo.tab === "dial") {
+    const letters = ["", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ", "", "+", ""];
+    content = `<div class="sim-phone-number"><output>${esc(phoneDemo.number)}</output><button data-phone-action="erase" aria-label="${L("删除一位", "Backspace")}">⌫</button></div>
+      <div class="sim-phone-keys">${[..."123456789*0#"].map((digit, i) => `<button data-phone-digit="${digit}">${digit}<small>${letters[i]}</small></button>`).join("")}</div>
+      <button class="sim-phone-call" data-phone-action="call" ${phoneDemo.number ? "" : "disabled"}>${phoneDemo.calling ? L("挂断", "Hang up") : L("模拟拨号", "Simulate call")}</button>`;
+  } else {
+    const contacts = phoneDemo.tab === "contacts";
+    const list = contacts ? phoneDemo.contacts : phoneDemo.history;
+    content = list.map(({name, number}) => `<button class="u-row" data-phone-number="${esc(number)}"><b>${esc(name || number)}</b>${name ? ` ${esc(number)}` : ""}</button>`).join("") || `<p class="u-hint">${contacts ? L("暂无联系人", "No contacts") : L("暂无通话记录", "No recent calls")}</p>`;
+    if (contacts) content += `<form data-phone-contact><input name="name" placeholder="${L("姓名", "Name")}" aria-label="${L("姓名", "Name")}" required maxlength="32"><input name="number" type="tel" aria-label="${L("号码", "Number")}" placeholder="${L("号码", "Number")}" required pattern="[+0-9]{1,24}"><button>${L("添加联系人", "Add contact")}</button></form>`;
+  }
+  return `${bar(L("电话", "Phone"))}<main class="sim-phone"><div class="sim-phone-body">${content}</div><p class="u-hint">${L("真机拨号需接入 4G 并使用外置 SIM", "Device calls require 4G and an external SIM")}</p><nav>${tabs.map(([id, text]) => `<button data-phone-tab="${id}" aria-pressed="${id === phoneDemo.tab}">${text}</button>`).join("")}</nav></main>`;
+}
+panel.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-phone-tab],[data-phone-digit],[data-phone-action],[data-phone-number]");
+  if (!button) return;
+  const {phoneTab, phoneDigit, phoneAction, phoneNumber} = button.dataset;
+  if (phoneTab) phoneDemo.tab = phoneTab;
+  if (phoneDigit && !phoneDemo.calling) phoneDemo.number = (phoneDemo.number + phoneDigit).slice(0, 24);
+  if (phoneNumber) { phoneDemo.number = phoneNumber; phoneDemo.tab = "dial"; }
+  if (phoneAction === "erase" && !phoneDemo.calling) phoneDemo.number = phoneDemo.number.slice(0, -1);
+  if (phoneAction === "call" && phoneDemo.number) {
+    phoneDemo.calling = !phoneDemo.calling;
+    if (phoneDemo.calling) phoneDemo.history.unshift({number: phoneDemo.number});
+  }
+  render();
+});
+panel.addEventListener("submit", (event) => {
+  if (!event.target.matches("[data-phone-contact]")) return;
+  event.preventDefault();
+  const data = new FormData(event.target);
+  phoneDemo.contacts.push({name: data.get("name"), number: data.get("number")});
+  render();
+});

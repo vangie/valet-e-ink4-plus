@@ -13,6 +13,7 @@
 #include <esp_vfs_fat.h>
 #include "ui/apps/settings/settings_test/settings_test_screens.h"
 #include "assets/lang_cellular.h"
+#include "business/network/network_settings.h"
 #include "assets/lang_config.h"
 #include "boards/common/audio/bluetooth/bluetooth_audio.h"
 #include "boards/common/board/board.h"
@@ -243,7 +244,7 @@ static void QuerySdCapacity() {
                     constexpr double gb = 1024.0 * 1024.0 * 1024.0;
                     char capacity[96];
                     std::snprintf(capacity, sizeof(capacity), LangString_SETTINGS_TEST_SD_CAP_FMT,
-                                  static_cast<double>(available) / gb, static_cast<double>(total) / gb);
+                                  static_cast<double>(total - available) / gb, static_cast<double>(total) / gb);
                     std::snprintf(result->text, sizeof(result->text), "%s %s", LangString_SETTINGS_TEST_OK, capacity);
                 } else {
                     ESP_LOGW(TAG, "SD capacity query failed err=%d", static_cast<int>(err));
@@ -445,7 +446,7 @@ lv_obj_t* SettingsTestAutoScreen::Create() {
     }
 
 #if BOARD_HAS_VCOM
-    s_vcom_value = AddStatusRow(body, "VCOM", "--");
+    s_vcom_value = AddStatusRow(body, LangString_COMMON_VCOM, "--");
     s_vcom_query = AddTestButton(lv_obj_get_parent(s_vcom_value), LangString_SETTINGS_TEST_VCOM_QUERY,
                                  [](lv_event_t*) {
                                      if (!PanelVcomRequestRead()) {
@@ -507,11 +508,13 @@ lv_obj_t* SettingsTestAutoScreen::Create() {
     test_ui.root_scr = scr;
     test_ui.cell_auto = false;
     test_ui.cell_state = SettingsTestCellState::Idle;
-    test_ui.sim_int = SettingsTest_CreateRow(body, LangString_SETTINGS_TEST_CELL_INT, nullptr);
-    test_ui.sim_ext = SettingsTest_CreateRow(body, LangString_SETTINGS_TEST_CELL_EXT, nullptr);
-    test_ui.wifi = SettingsTest_CreateRow(body, "WiFi", SettingsTestWifi_OnRowClicked);
+    if (NetworkSettingsSupportsCellular()) {
+        test_ui.sim_int = SettingsTest_CreateRow(body, LangString_SETTINGS_TEST_CELL_INT, nullptr);
+        test_ui.sim_ext = SettingsTest_CreateRow(body, LangString_SETTINGS_TEST_CELL_EXT, nullptr);
+        SettingsTestCell_StartAutoSequence();
+    }
+    test_ui.wifi = SettingsTest_CreateRow(body, LangString_COMMON_WIFI, SettingsTestWifi_OnRowClicked);
     SettingsTestWifi_ScheduleScan();
-    SettingsTestCell_StartAutoSequence();
     SettingsTestCamera_BuildRow(body);
     LayoutAutoTestRows(body);
     lv_obj_add_flag(container, LV_OBJ_FLAG_SCROLLABLE);

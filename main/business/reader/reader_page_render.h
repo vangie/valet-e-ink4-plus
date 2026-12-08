@@ -196,7 +196,6 @@ inline lv_obj_t* CreatePageTextLabel(lv_obj_t* col, const PageItem& item, lv_coo
                 auto* label = lv_label_create(stack);
                 lv_label_set_text(label, text.c_str());
                 lv_obj_set_style_text_font(label, book_font, 0);
-                lv_obj_set_style_text_color(label, lv_color_black(), 0);
                 lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
                 lv_obj_set_style_text_opa(label, LV_OPA_TRANSP, 0);
                 lv_obj_add_event_cb(label, DrawCompactTextLabel, LV_EVENT_DRAW_MAIN_END, nullptr);
@@ -207,9 +206,6 @@ inline lv_obj_t* CreatePageTextLabel(lv_obj_t* col, const PageItem& item, lv_coo
                 lv_obj_set_pos(label, dx, top);
                 lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
                 DisableObjScroll(label);
-                if (dx == 0 && decorate_label) {
-                    decorate_label(label);
-                }
                 if (!first_label) {
                     first_label = label;
                 }
@@ -222,7 +218,6 @@ inline lv_obj_t* CreatePageTextLabel(lv_obj_t* col, const PageItem& item, lv_coo
     auto* label = lv_label_create(label_parent);
     lv_label_set_text(label, item.text.c_str());
     lv_obj_set_style_text_font(label, book_font, 0);
-    lv_obj_set_style_text_color(label, lv_color_black(), 0);
     if (item.centered) {
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
     }

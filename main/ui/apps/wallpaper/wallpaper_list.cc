@@ -570,7 +570,8 @@ void BuildListBody(lv_obj_t* scr, lv_coord_t status_h) {
     lv_obj_align(list_body, LV_ALIGN_TOP_MID, 0, status_h);
     lv_obj_set_style_bg_opa(list_body, LV_OPA_TRANSP, 0);
     Wallpaper_DisableScroll(list_body);
-    lv_obj_clear_flag(list_body, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(list_body, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(list_body, Wallpaper_OnBlankLongPressed, LV_EVENT_LONG_PRESSED, nullptr);
     Wallpaper_State().ui.list_body = list_body;
 
     const char* kinds[2] = {LangString_WALLPAPER_KIND_WALLPAPER, LangString_WALLPAPER_KIND_READING};
@@ -589,5 +590,6 @@ void BuildListBody(lv_obj_t* scr, lv_coord_t status_h) {
     lv_obj_set_style_pad_row(list_host, kGridRowGap, 0);
     lv_obj_set_style_pad_column(list_host, kGridColGap, 0);
     Wallpaper_DisableScroll(list_host);
+    lv_obj_clear_flag(list_host, LV_OBJ_FLAG_CLICKABLE);
     Wallpaper_State().ui.list_host = list_host;
 }

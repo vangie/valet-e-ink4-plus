@@ -8,6 +8,7 @@
 #include "src/misc/lv_area_private.h"
 #include "epd_content_policy.h"
 #include "infra/image/image_tone.h"
+#include "ui/common/drawing/ui_theme.h"
 
 static bool EpdContentUsesGray(lv_obj_t* object);
 static EpdContentRole ContentRole(lv_obj_t* object);
@@ -26,6 +27,7 @@ static bool GrayRole(EpdContentRole role) {
     switch (role) {
         case EpdContentRole::Monochrome:
         case EpdContentRole::FastMonochrome:
+        case EpdContentRole::UiMonochrome:
             return false;
         default:
             return true;
@@ -181,15 +183,19 @@ static void Blend(lv_draw_task_t* task, const lv_draw_sw_blend_dsc_t* dsc) {
     const bool argb = layer->color_format == LV_COLOR_FORMAT_ARGB8888;
     const bool binary = layer->color_format == LV_COLOR_FORMAT_I1;
     const auto* base = static_cast<const lv_draw_dsc_base_t*>(task->draw_dsc);
-    const auto role = binary ? EpdContentRole::Monochrome : ContentRole(base->obj);
+    const auto role = ContentRole(base->obj);
+    const bool themed = role == EpdContentRole::UiMonochrome || role == EpdContentRole::UiAntialias ||
+                        role == EpdContentRole::Shelf;
+    const bool invert = task->type == LV_DRAW_TASK_TYPE_IMAGE && themed && UiThemeIsDark();
     const bool gray = !binary && (task->type == LV_DRAW_TASK_TYPE_LAYER || GrayRole(role));
     const bool darken = gray && task->type == LV_DRAW_TASK_TYPE_IMAGE && role != EpdContentRole::ReaderAntialias &&
-                        role != EpdContentRole::Shelf && role != EpdContentRole::ApplicationImage &&
+                        !themed && role != EpdContentRole::ApplicationImage &&
                         role != EpdContentRole::GrayPanel &&
                         // 封面不压暗：深色底的封面（如《水浒传》）压暗后整块变黑
                         role != EpdContentRole::Cover;
     // 封面单独走一条提亮曲线：暗部提亮、128 以上原样，深色封面才看得出人物和书名
     const bool lift = gray && task->type == LV_DRAW_TASK_TYPE_IMAGE && role == EpdContentRole::Cover;
+    const bool preserve = gray || argb || binary;
     const bool label = task->type == LV_DRAW_TASK_TYPE_LABEL;
     lv_area_t relative = area;
     lv_area_move(&relative, -layer->buf_area.x1, -layer->buf_area.y1);
@@ -240,7 +246,7 @@ static void Blend(lv_draw_task_t* task, const lv_draw_sw_blend_dsc_t* dsc) {
         lv_draw_sw_blend_color_to_l8(&fill);
         return;
     }
-    if (dsc->src_buf && (binary || ((gray || argb) && !darken && !lift))) {
+    if (dsc->src_buf && !invert && (binary || ((gray || argb) && !darken && !lift))) {
         lv_draw_sw_blend_image_dsc_t image{};
         image.dest_buf = dest;
         image.dest_w = width;
@@ -277,7 +283,7 @@ static void Blend(lv_draw_task_t* task, const lv_draw_sw_blend_dsc_t* dsc) {
     for (int y = 0; y < height; ++y) {
         for (int x = 0; x < width; ++x) {
             const unsigned alpha = mask ? mask[size_t(y) * mask_stride + x] : 255;
-            mask_row[x] = (darken || lift) ? alpha : (alpha > (label ? 0u : 127u) ? 255 : 0);
+            mask_row[x] = preserve ? alpha : (alpha > (label ? 0u : 127u) ? 255 : 0);
         }
         if (!source) {
             lv_draw_sw_blend_fill_dsc_t fill{};
@@ -338,22 +344,26 @@ static void Blend(lv_draw_task_t* task, const lv_draw_sw_blend_dsc_t* dsc) {
                     break;
             }
             // 图片只转换本次绘制源像素，原图、透明度和蒙版保持不变。
-            row[x * 2] = darken ? DarkenImagePixel(lum) : lift ? LiftCoverPixel(lum) : (lum > 16 ? 255 : 0);
-            row[x * 2 + 1] = (darken || lift) ? alpha : (alpha > 127 ? 255 : 0);
+            if (invert) lum = 255 - lum;
+            row[x * 2] = darken ? DarkenImagePixel(lum) : lift ? LiftCoverPixel(lum) : preserve ? lum : (lum > 16 ? 255 : 0);
+            row[x * 2 + 1] = preserve ? alpha : (alpha > 127 ? 255 : 0);
         }
         lv_draw_sw_blend_image_dsc_t image{};
         image.dest_buf = dest + size_t(y) * dest_stride;
         image.dest_w = width;
         image.dest_h = 1;
         image.dest_stride = dest_stride;
-        image.opa = (darken || lift) ? dsc->opa : static_cast<lv_opa_t>(LV_OPA_COVER);
-        image.blend_mode = (darken || lift) ? dsc->blend_mode : LV_BLEND_MODE_NORMAL;
+        image.opa = preserve ? dsc->opa : static_cast<lv_opa_t>(LV_OPA_COVER);
+        image.blend_mode = preserve ? dsc->blend_mode : LV_BLEND_MODE_NORMAL;
+        image.relative_area = relative;
         image.src_buf = row.data();
         image.src_stride = width * 2;
         image.src_color_format = LV_COLOR_FORMAT_AL88;
         image.mask_buf = mask ? mask_row.data() : nullptr;
         image.mask_stride = width;
-        if (argb) {
+        if (binary) {
+            lv_draw_sw_blend_image_to_i1(&image);
+        } else if (argb) {
             lv_draw_sw_blend_image_to_argb8888(&image);
         } else {
             lv_draw_sw_blend_image_to_l8(&image);
