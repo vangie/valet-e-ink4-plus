@@ -9,8 +9,6 @@
 from pathlib import Path
 import argparse
 import sys
-import math
-
 from PIL import ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "assets"))
@@ -34,81 +32,19 @@ DATE_CHARS = ("0123456789" + DATE_EN + "月日周年·" + LUNAR_CHARS +
               "甲乙丙丁戊己庚辛壬癸" "子丑寅卯辰巳午未申酉戌亥")
 
 
-SERIF_BOLD = Path(__file__).resolve().parent / "ttf-fonts/LiberationSerif/LiberationSerif-Bold.ttf"  # SIL OFL
-
-
-def slant_slice(font, digit_h, depth):
-    """首页时钟的斜切（用户 2026-12-09 给的翻页数字图，切法用户选的「右下」）：
-    每个数字的右下角沿一条斜线整块切掉，切口外面画一根细线和一道灰阴影，像原图卡片上的那道折痕。
-    斜度和首页斜切块一样（上右下左，约 14°）。斜线按每个数字自己的墨迹右边量：半高处往里 depth 像素，
-    越往下切得越多、往上离开字。数字的左半边不动，3 和 8、6 和 b 靠左边区分，不会切混。
-    切口外 2 px 白缝，然后一根 1 px 细黑线，线外一道往外淡出的灰阴影（像原图的折痕；时钟按灰度显示）。
-    返回给 font_source 的 post 回调。"""
-    slope = 87 / 347
-    across = math.cos(math.atan(slope))
-    GAP, LINE = 2, 1   # 切口到线的白缝、线宽（像素，沿垂直于线的方向）
-    SHADOW = 11        # 线外灰阴影的宽度（像素）
-    pad = 12           # 每个数字多占 12 px：阴影和下一个数字之间留点空
-
-    def post(char, values, width, height, left, top):
-        if not char.isdigit():
-            return values, width, height, left, top, 0
-        cols = [x for x in range(width) if any(values[y * width + x] > 128 for y in range(height))]
-        ink_right = left + cols[-1] + 1
-        line = lambda y: ink_right - depth + (-digit_h / 2 - y) * slope   # y 相对基线，向上为负；越往下越靠左
-        y0, y1 = min(top, -digit_h), max(top + height, 0)
-        x0 = min(left, int(math.floor(line(y1))) - 2)
-        x1 = max(left + width, int(math.ceil(line(y0))) + GAP + LINE + 3)
-        W, H = x1 - x0, y1 - y0
-        out = bytearray(W * H)
-        for y in range(height):
-            for x in range(width):
-                out[(top + y - y0) * W + (left + x - x0)] = values[y * width + x]
-        for yy in range(H):
-            y = yy + y0
-            for xx in range(W):
-                d = (xx + x0 - line(y)) * across          # 在切口右边多远（像素）；负数是留下的一侧
-                if d < 0:
-                    continue
-                i = yy * W + xx
-                out[i] = 0                                 # 切掉
-                if not -digit_h <= y <= 0 or d < GAP:
-                    continue
-                e = d - GAP
-                if e < LINE:
-                    out[i] = 255                           # 折线：细黑线
-                elif e < LINE + SHADOW:
-                    # 阴影：贴着线约 2/3 灰，往外淡到白。字库 2 bpp（白、1/3、2/3、黑），
-                    # 两档之间用 2x2 有序抖动混；首页把时钟标签设成灰度内容（GrayPanel）。
-                    level = 2.0 * (1 - (e - LINE) / SHADOW)
-                    base = int(level)
-                    bayer = (0.125, 0.625, 0.875, 0.375)[(yy % 2) * 2 + xx % 2]
-                    out[i] = 85 * min(2, base + (1 if level - base > bayer else 0))
-        cols = [x for x in range(W) if any(out[y * W + x] for y in range(H))]
-        c0 = cols[0] if cols else 0
-        W2 = (cols[-1] + 1 - c0) if cols else 0
-        out = bytes(out[y * W + c0 + x] for y in range(H) for x in range(W2))
-        return out, W2, H, x0 + c0, y0, pad
-    return post
-
-
-def font_source(name, weight, size, chars, bpp=2, path=None, post=None):
+def font_source(name, weight, size, chars, bpp=2):
     chars = "".join(sorted(set(chars)))
-    font = ImageFont.truetype(str(path or FONTS / f"MiSans-{weight}.ttf"), size)
-    post = post(font) if post else None   # post 是工厂：拿到字体再给出每个字的处理
+    font = ImageFont.truetype(str(FONTS / f"MiSans-{weight}.ttf"), size)
     bitmap = bytearray()
     glyphs = ["{.bitmap_index=0,.adv_w=0,.box_w=0,.box_h=0,.ofs_x=0,.ofs_y=0}"]
     ascent = descent = 0
     for char in chars:
         mask, (left, top) = font.getmask2(char, mode="L", anchor="ls")
         width, height = mask.size
-        start = len(bitmap)
-        values = bytes(mask)
-        extra = 0
-        if post:   # 可以改字形、放大字框（阴影伸到字外面）、加宽步进；top 是第一行相对基线的 y
-            values, width, height, left, top, extra = post(char, values, width, height, left, top)
         ascent = max(ascent, -top)
         descent = max(descent, top + height)
+        start = len(bitmap)
+        values = bytes(mask)
         # 量化到 bpp 位，再用上游的行预滤波 RLE 压缩（LV_FONT_FMT_TXT_COMPRESSED，无损）：省 app 分区。
         # LVGL 只会解压 2/3/4 bpp（1 bpp 直接放弃、画出缓冲区里的垃圾）：黑白字也按 2 bpp 存，只用 0 和 3。
         if bpp == 1:
@@ -120,7 +56,7 @@ def font_source(name, weight, size, chars, bpp=2, path=None, post=None):
             assert decode_pixels(packed, len(pixels), width, max(bpp, 2), 1) == pixels, name
         bitmap.extend(packed)
         glyphs.append("{.bitmap_index=%d,.adv_w=%d,.box_w=%d,.box_h=%d,.ofs_x=%d,.ofs_y=%d}" %
-                      (start, round((font.getlength(char) + extra) * 16), width, height, left, -top - height))
+                      (start, round(font.getlength(char) * 16), width, height, left, -top - height))
     lines = ["alignas(4) static const uint8_t %s_bitmap[] = {" % name]
     lines += [",".join("0x%02x" % n for n in bitmap[i:i + 24]) + "," for i in range(0, len(bitmap), 24)]
     lines += ["};", "static const lv_font_fmt_txt_glyph_dsc_t %s_glyphs[] = {" % name, ",\n".join(glyphs), "};",
@@ -144,10 +80,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
-    # 首页居中大字时间：粗衬线（Liberation Serif Bold，和用户给的翻页数字一个样子），数字高约 108 px，
-    # 每个数字右下角沿斜线切掉、切口外画一根线（slant_slice）；冒号单独一个标签往上提。
-    clock, clock_bytes, cap = font_source("kValetClockFont", None, 161, "0123456789:", path=SERIF_BOLD,
-                                          post=lambda font: slant_slice(font, 107, depth=16))  # 用户要多切点；20 时阴影点进 0、6、8 的圈里像脏点
+    # 首页居中大字时间（2026-12-08 新排法）：半粗，数字高约 108 px，冒号单独一个标签往上提。
+    clock, clock_bytes, cap = font_source("kValetClockFont", "Demibold", 140, "0123456789:")
     title, title_bytes, _ = font_source("kValetTitleFont", "Demibold", 40, TITLE_CHARS)
     # 首页时间上面一行日期：「12月8日 周二 · 丙午年十月十九」，英文「Tuesday, 8 December」。
     date, date_bytes, _ = font_source("kValetDateFont", "Regular", 34, DATE_CHARS)
@@ -163,7 +97,7 @@ if __name__ == "__main__":
     output = Path(args.output)
     output.with_suffix(".h").write_text(
         banner + "#pragma once\n#include <lvgl.h>\n"
-        "// 时钟（粗衬线 161 px，数字右下斜切加一根线，含冒号）、大标题（40 px 半粗）、日期行（34 px）、待机页日期（212 px，1 bpp）、待机页大字（50 px 半粗）、拨号数字（44 px 半粗）。\n"
+        "// 时钟（140 px 半粗，含冒号）、大标题（40 px 半粗）、日期行（34 px）、待机页日期（212 px，1 bpp）、待机页大字（50 px 半粗）、拨号数字（44 px 半粗）。\n"
         + "".join("extern const lv_font_t %s;\n" % n for n in names), encoding="utf-8", newline="")
     output.with_suffix(".cc").write_text(
         banner + '#include "home_valet_font.h"\n' + clock + "\n" + title + "\n" + date + "\n" + big + "\n" + hero + "\n" + dial + "\n",

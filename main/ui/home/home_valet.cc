@@ -30,7 +30,6 @@
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/screen_text.h"
 #include "ui/home/valet_page.h"
-#include "ui/common/drawing/rendering/epd_content_policy.h"
 #include "ui/application_ui.h"
 
 #include <algorithm>
@@ -329,8 +328,7 @@ void BuildHero(lv_obj_t* root) {
     s.hour = Label(root, "", &kValetClockFont);
     s.colon = Label(root, "", &kValetClockFont);
     s.minute = Label(root, "", &kValetClockFont);
-    // 时钟数字斜切处有灰阴影：这三个标签按灰度画（首页其他东西仍是黑白快刷）
-    for (auto* label : {s.hour, s.colon, s.minute}) EpdSetContentRole(label, EpdContentRole::GrayPanel);
+    for (auto* label : {s.hour, s.colon, s.minute}) lv_obj_set_style_text_letter_space(label, -3, 0);
 
     s.wx_row = Box(root, 0, 0, LV_SIZE_CONTENT, kWeatherH);
     lv_obj_set_flex_flow(s.wx_row, LV_FLEX_FLOW_ROW);
