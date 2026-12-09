@@ -175,7 +175,8 @@ function v2Bar(center) {
   return `<div class="bar sb" data-quick-open><span class="sb-left">${v2NetGlyph()}${proxy}</span><span class="c">${center}</span><span class="right">${bt}${mute}${v2Battery()}</span></div>`;
 }
 
-// ── 快捷面板：从状态栏往下拉。上面四个开关（点一下切换，长按进设置），下面前光和音量。
+// ── 快捷面板：从状态栏往下拉。上面网络、代理两块（点一下切换，长按进设置），中间前光和色温，
+// 最下面一排三小块（2.0.89 加的）：刷新模式、全刷间隔、白天 / 黑夜，点一下换到下一档。
 function v2QuickPanel() {
   const net = state.link === "4G" ? "4G" : "Wi-Fi";
   const netSub = state.link === "4G" ? L("已连上", "Connected")
@@ -220,6 +221,11 @@ function v2QuickPanel() {
       </div>
       ${level([bulb, lightOff ? "sunOff" : "sun"], L("前光", "Light"), state.brightness, "bright", lightOff, L("关", "Off"))}
       ${level([thermo, "thermo"], L("色温", "Warmth"), state.warmth, "warm", false, undefined, lightOff)}
+      <div class="q-screen">${[
+        ["refresh", L("刷新模式", "Refresh mode"), pickL(REFRESH[state.refresh])],
+        ["count", L("全刷间隔", "Full refresh interval"), L(`每 ${state.refreshCount} 次`, `Every ${state.refreshCount}`)],
+        ["night", L("显示模式", "Display mode"), state.night === "night" ? L("黑夜", "Night") : L("白天", "Day")],
+      ].map(([key, title, value]) => `<button data-quick-screen="${key}"><em>${title}</em><b>${value}</b></button>`).join("")}</div>
       <i class="q-grip"></i>
     </section>`;
 }
@@ -1191,6 +1197,7 @@ function v2SettingsPane(id) {
       ${calibrationControls()}
       ${v2Fld(L("刷新", "Refresh"), v2Seg(Object.entries(REFRESH).map(([k, v]) => [k, pickL(v)]), state.refresh, "data-refresh"), hint)}
       ${v2Fld(L("全刷间隔", "Full refresh interval"), v2Seg([10, 15, 20].map(n => [n, String(n)]), state.refreshCount, "data-refresh-count"))}
+      ${v2Fld(L("显示模式", "Display mode"), v2Seg([["day", L("白天", "Day")], ["night", L("黑夜", "Night")]], state.night, "data-night"), L("黑夜：黑底白字。建议配合「清晰」刷新，残影会多一些。", "Night: white on black. Best with Clear refresh; more ghosting."))}
       ${v2Fld(L("切换界面", "Screen transition"), v2Seg([["direct", L("直接刷新", "Direct refresh")], ["wipe", L("推白翻页", "White wipe")]], state.screenEffect, "data-screen-effect"))}
       ${v2Fld(L("待机时屏上放什么", "Standby shows"), v2Seg([["classic", L("时钟和待办", "Clock & to-dos")], ["wallpaper", L("壁纸", "Wallpaper")]], state.standbyStyle, "data-standby"), state.standbyStyle === "wallpaper" ? L("放「壁纸」里选的待机壁纸。", "Shows the standby wallpaper chosen in Wallpaper.") : L("时间、日期、天气和今天的待办。", "Time, date, weather and today's to-dos."))}
       ${v2Fld(L("应用页样式", "App grid style"), v2Seg(themes, state.theme === "pixel" ? "slash" : state.theme, "data-theme"))}`;
@@ -1919,6 +1926,18 @@ panel.addEventListener("click", (e) => {
         toast(state[key] ? L("代理已开启", "Proxy on") : L("代理已关闭", "Proxy off"));
         log(`快捷面板：${state.link === "wifi" ? "连 Wi-Fi 时" : "用 4G 时"}${state[key] ? "走代理" : "直连"}（另一条网的开关不动）。`);
       }
+      return render();
+    }
+    // 刷新模式 均衡 → 清晰 → 快速；全刷 10 → 15 → 20；白天 ↔ 黑夜。面板不收起
+    if ((el = hit("[data-quick-screen]"))) {
+      const k = el.dataset.quickScreen;
+      if (k === "refresh") state.refresh = { balanced: "clear", clear: "fast", fast: "balanced" }[state.refresh];
+      else if (k === "count") state.refreshCount = { 10: 15, 15: 20, 20: 10 }[Number(state.refreshCount)];
+      else {
+        state.night = state.night === "night" ? "day" : "night";
+        if (state.night === "night") toast(L("黑夜模式建议搭配清晰模式使用，且可能加重残影", "Night mode works best with Clear refresh; more ghosting."));
+      }
+      log(`快捷面板：${{ refresh: "刷新模式", count: "全刷间隔", night: "显示模式" }[k]}换到下一档。`);
       return render();
     }
     // 一排左边的图标：前光关 / 开、静音 / 有声。关掉时记着原来的档位，打开时回到那一档。

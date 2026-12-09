@@ -99,14 +99,14 @@
    "change": "文字排版增加页内插图开关，关闭后以居中的 [插图] 占位（2.0.83）",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
-   "valet": "firmware-merged; sim-v2-pending"
+   "valet": "firmware-merged; sim-v2-done"
   },
   {
    "id": "auto-off-levels",
    "change": "自动关机 30 分钟 / 1 小时 / 3 小时 / 24 小时四档，默认 30 分钟（2.0.83）",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
-   "valet": "firmware-merged; sim-v2-pending"
+   "valet": "firmware-merged; sim-v2-done"
   },
   {
    "id": "english-word-wrap",
@@ -141,35 +141,35 @@
    "change": "设置增加按键自定义：短按、长按、恢复默认，全局与局部功能（2.0.84 / 2.0.85）",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
-   "valet": "device-seen; sim-v2-pending"
+   "valet": "device-seen; sim-v2-done"
   },
   {
    "id": "gesture-switch",
    "change": "设置增加手势识别开关，默认开，左右滑动翻页及返回（2.0.84）",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
-   "valet": "device-seen; sim-v2-pending"
+   "valet": "device-seen; sim-v2-done"
   },
   {
    "id": "shelf-search-ime",
    "change": "书架全书库文件名搜索，SD 卡 fonts_ime 词库的拼音输入与英文补全（2.0.84）",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
-   "valet": "firmware-merged; sim-v2-pending"
+   "valet": "firmware-merged; sim-v2-done"
   },
   {
    "id": "system-font",
    "change": "设置增加系统字体切换，预览并应用 SD 卡 TTF（2.0.84）",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
-   "valet": "firmware-merged; sim-v2-pending"
+   "valet": "firmware-merged; sim-v2-done"
   },
   {
    "id": "footer-layout",
    "change": "阅读底栏信息增加上下分栏布局选项（2.0.84）",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
-   "valet": "device-seen; sim-v2-pending"
+   "valet": "device-seen; sim-v2-done"
   },
   {
    "id": "settings-regroup",
@@ -218,7 +218,7 @@
    "change": "文字排版新增对齐方式：左对齐 / 两端对齐，默认两端对齐（2.0.85）",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
-   "valet": "firmware-merged; sim-v2-pending"
+   "valet": "firmware-merged; sim-v2-done"
   },
   {
    "id": "elf-media-network",
@@ -310,6 +310,27 @@
    "firmware": "采用新蓝牙管理和下载队列；旧云端壁纸预览及蓝牙芯片改名入口随上游移除",
    "classic": "现有模拟蓝牙和传输页面覆盖部分交互",
    "valet": "保留本地壁纸、传输及 U 盘入口，未复刻全部改版"
+  },
+  {
+   "id": "reader-raster-role-2089",
+   "change": "正文图与正文框同一内容用途（黑夜反色、含插图页按黑白画）",
+   "firmware": "merged-2.0.89（2026-12-09 补上合并时漏掉的一行）",
+   "classic": "firmware-only",
+   "valet": "device-seen：黑夜模式下正文白字黑底"
+  },
+  {
+   "id": "night-mode-2089",
+   "change": "白天 / 黑夜显示模式",
+   "firmware": "UiThemeSetDark；Valet 自画页面改用主题前景 / 背景色",
+   "classic": "官方主题页",
+   "valet": "设置 → 显示 → 显示模式和快捷面板；首页、全部应用、设置、电话、书架、阅读、清单真机已看；待机页、助手对话和通话页未看"
+  },
+  {
+   "id": "quick-screen-2089",
+   "change": "快捷面板加刷新模式、全刷间隔、白天 / 黑夜",
+   "firmware": "screen_frontlight.cc 最下面一排三块，点一下换下一档",
+   "classic": "官方快捷面板",
+   "valet": "device-seen; sim-v2-done"
   }
  ]
 }

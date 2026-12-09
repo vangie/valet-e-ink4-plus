@@ -1,4 +1,5 @@
 #include "ui/apps/settings/settings_proxy_page.h"
+#include "ui/common/drawing/ui_theme.h"
 
 #include "assets/lang_config.h"
 #include "infra/tasks/task_create.h"
@@ -291,7 +292,7 @@ void AddEditBox(lv_obj_t* panel, int index, const char* name) {
     lv_obj_remove_style_all(box);
     lv_obj_set_size(box, lv_pct(100), 78);
     lv_obj_set_style_border_width(box, 2, 0);
-    lv_obj_set_style_border_color(box, lv_color_black(), 0);
+    lv_obj_set_style_border_color(box, UiColorForeground(), 0);
     lv_obj_set_style_pad_hor(box, 16, 0);
     lv_obj_set_style_pad_column(box, 3, 0);
     lv_obj_set_flex_flow(box, LV_FLEX_FLOW_ROW);
@@ -309,20 +310,20 @@ void AddEditBox(lv_obj_t* panel, int index, const char* name) {
         s_ui.edit_name[index] = lv_label_create(box);
         lv_label_set_text(s_ui.edit_name[index], name);
         lv_obj_set_style_text_font(s_ui.edit_name[index], Small(), 0);
-        lv_obj_set_style_text_color(s_ui.edit_name[index], lv_color_black(), 0);
+        lv_obj_set_style_text_color(s_ui.edit_name[index], UiColorForeground(), 0);
         lv_obj_set_style_margin_right(s_ui.edit_name[index], 14, 0);
     }
     s_ui.edit_text[index] = lv_label_create(box);
     lv_label_set_text(s_ui.edit_text[index], "");
     lv_label_set_long_mode(s_ui.edit_text[index], LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_font(s_ui.edit_text[index], fontpack_lv_font_ui(), 0);
-    lv_obj_set_style_text_color(s_ui.edit_text[index], lv_color_black(), 0);
+    lv_obj_set_style_text_color(s_ui.edit_text[index], UiColorForeground(), 0);
     // A drawn, static cursor: nothing blinks on ink.
     static const lv_point_precise_t cursor_points[] = {{0, 0}, {8, 0}, {4, 0}, {4, 40}, {0, 40}, {8, 40}};
     s_ui.edit_cursor[index] = lv_line_create(box);
     lv_line_set_points(s_ui.edit_cursor[index], cursor_points, 6);
     lv_obj_set_style_line_width(s_ui.edit_cursor[index], 2, 0);
-    lv_obj_set_style_line_color(s_ui.edit_cursor[index], lv_color_black(), 0);
+    lv_obj_set_style_line_color(s_ui.edit_cursor[index], UiColorForeground(), 0);
     lv_obj_add_flag(s_ui.edit_cursor[index], LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -358,7 +359,7 @@ void OpenEditor(Field field) {
     lv_obj_remove_style_all(sheet);
     lv_obj_set_size(sheet, lv_pct(100), UiSx(260) + 330 + (s_ui.boxes - 1) * 94);
     lv_obj_align(sheet, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_set_style_bg_color(sheet, lv_color_white(), 0);
+    lv_obj_set_style_bg_color(sheet, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
     lv_obj_set_flex_flow(sheet, LV_FLEX_FLOW_COLUMN);
     lv_obj_clear_flag(sheet, LV_OBJ_FLAG_SCROLLABLE);
@@ -394,7 +395,7 @@ void OpenEditor(Field field) {
     lv_obj_set_height(s_ui.edit_hint, 74);   // two lines, so the boxes below do not move when the text changes
     lv_label_set_long_mode(s_ui.edit_hint, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(s_ui.edit_hint, Small(), 0);
-    lv_obj_set_style_text_color(s_ui.edit_hint, lv_color_black(), 0);
+    lv_obj_set_style_text_color(s_ui.edit_hint, UiColorForeground(), 0);
     lv_obj_set_style_text_line_space(s_ui.edit_hint, 6, 0);
 
     if (field == kFieldAddress || field == kFieldSni) AddEditBox(panel, 0, nullptr);
@@ -463,7 +464,7 @@ void AddPickerRow(lv_obj_t* list, int index, bool selected) {
     lv_obj_set_size(row, lv_pct(100), kPickerRowH);
     lv_obj_set_style_border_width(row, 2, 0);
     lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
-    lv_obj_set_style_border_color(row, lv_color_black(), 0);
+    lv_obj_set_style_border_color(row, UiColorForeground(), 0);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(row, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLL_ON_FOCUS));
     HapticAttachClick(row);
@@ -508,7 +509,7 @@ void OpenPicker(PickerKind kind) {
     lv_obj_remove_style_all(sheet);
     lv_obj_set_size(sheet, lv_pct(100), lv_pct(76));
     lv_obj_align(sheet, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_set_style_bg_color(sheet, lv_color_white(), 0);
+    lv_obj_set_style_bg_color(sheet, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
     lv_obj_set_flex_flow(sheet, LV_FLEX_FLOW_COLUMN);
     lv_obj_clear_flag(sheet, LV_OBJ_FLAG_SCROLLABLE);
@@ -541,7 +542,7 @@ void OpenPicker(PickerKind kind) {
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
     lv_obj_clear_flag(list, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLL_MOMENTUM | LV_OBJ_FLAG_SCROLL_ELASTIC));
     lv_obj_set_style_width(list, 8, LV_PART_SCROLLBAR);
-    lv_obj_set_style_bg_color(list, lv_color_black(), LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(list, UiColorForeground(), LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_opa(list, LV_OPA_COVER, LV_PART_SCROLLBAR);
     lv_obj_set_style_radius(list, 0, LV_PART_SCROLLBAR);
     int selected = 0;
@@ -665,7 +666,7 @@ lv_obj_t* AddRow(lv_obj_t* page, const char* title, Field field, bool first, lv_
     lv_obj_set_size(row, lv_pct(100), 112);
     lv_obj_set_style_border_width(row, 2, 0);
     lv_obj_set_style_border_side(row, static_cast<lv_border_side_t>(LV_BORDER_SIDE_BOTTOM | (first ? LV_BORDER_SIDE_TOP : LV_BORDER_SIDE_NONE)), 0);
-    lv_obj_set_style_border_color(row, lv_color_black(), 0);
+    lv_obj_set_style_border_color(row, UiColorForeground(), 0);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
     HapticAttachClick(row);

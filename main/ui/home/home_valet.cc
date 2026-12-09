@@ -1,4 +1,5 @@
 #include "ui/home/home_valet.h"
+#include "ui/common/drawing/ui_theme.h"
 #include "ui/home/home_screen_ui.h"
 #include "ui/home/home_hero.h"
 #include "ui/common/drawing/font/valet_fonts.h"
@@ -136,7 +137,7 @@ lv_obj_t* Label(lv_obj_t* parent, const char* text, const lv_font_t* font, bool 
     auto* label = lv_label_create(parent);
     lv_label_set_text(label, text);
     lv_obj_set_style_text_font(label, font, 0);
-    lv_obj_set_style_text_color(label, white ? lv_color_white() : lv_color_black(), 0);
+    lv_obj_set_style_text_color(label, white ? UiColorBackground() : UiColorForeground(), 0);
     if (width > 0) {
         lv_obj_set_size(label, width, lv_font_get_line_height(font));
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
@@ -152,7 +153,7 @@ void SetText(lv_obj_t* label, const char* text) {
 void Line(lv_layer_t* layer, int x1, int y1, int x2, int y2, int width, bool white = false, bool round = false) {
     lv_draw_line_dsc_t line;
     lv_draw_line_dsc_init(&line);
-    line.color = white ? lv_color_white() : lv_color_black();
+    line.color = white ? UiColorBackground() : UiColorForeground();
     line.width = width;
     line.opa = LV_OPA_COVER;
     line.round_start = line.round_end = round;
@@ -163,7 +164,7 @@ void Line(lv_layer_t* layer, int x1, int y1, int x2, int y2, int width, bool whi
 void Quad(lv_layer_t* layer, const lv_point_precise_t* p, bool black) {
     lv_draw_triangle_dsc_t fill;
     lv_draw_triangle_dsc_init(&fill);
-    fill.color = black ? lv_color_black() : lv_color_white();
+    fill.color = black ? UiColorForeground() : UiColorBackground();
     fill.opa = LV_OPA_COVER;
     fill.p[0] = p[0]; fill.p[1] = p[1]; fill.p[2] = p[2];
     lv_draw_triangle(layer, &fill);
@@ -339,7 +340,7 @@ void BuildHero(lv_obj_t* root) {
     lv_obj_add_flag(icon_box, LV_OBJ_FLAG_HIDDEN);
     s.wx_icon = lv_image_create(icon_box);
     lv_obj_clear_flag(s.wx_icon, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_image_recolor(s.wx_icon, lv_color_black(), 0);
+    lv_obj_set_style_image_recolor(s.wx_icon, UiColorForeground(), 0);
     lv_obj_set_style_image_recolor_opa(s.wx_icon, LV_OPA_COVER, 0);
     // The design greys the icon and text; the UI here is drawn in black and white, where grey comes out white.
     s.wx_text = Label(s.wx_row, "", Strong());
@@ -373,7 +374,7 @@ void DrawChoice(lv_event_t* e) {
         lv_draw_rect_dsc_t capsule;
         lv_draw_rect_dsc_init(&capsule);
         capsule.bg_opa = LV_OPA_TRANSP;
-        capsule.border_color = lv_color_white();
+        capsule.border_color = UiColorBackground();
         capsule.border_width = 5;
         capsule.border_opa = LV_OPA_COVER;
         capsule.radius = LV_RADIUS_CIRCLE;
@@ -381,7 +382,7 @@ void DrawChoice(lv_event_t* e) {
         lv_draw_rect(layer, &capsule, &body);
         lv_draw_arc_dsc_t arc;
         lv_draw_arc_dsc_init(&arc);
-        arc.color = lv_color_white();
+        arc.color = UiColorBackground();
         arc.width = 5;
         arc.opa = LV_OPA_COVER;
         arc.rounded = 1;
@@ -445,7 +446,7 @@ void BuildPair(lv_obj_t* root) {
                 lv_obj_set_size(icon, natural, natural);
                 lv_image_set_pivot(icon, natural / 2, natural / 2);
                 lv_image_set_scale(icon, kEdge * LV_SCALE_NONE / natural);
-                lv_obj_set_style_image_recolor(icon, lv_color_black(), 0);
+                lv_obj_set_style_image_recolor(icon, UiColorForeground(), 0);
                 lv_obj_set_style_image_recolor_opa(icon, LV_OPA_COVER, 0);
                 lv_obj_set_pos(icon, (kWidth / 2 - 8) - 60 - natural / 2, 62 - natural / 2);
             }
@@ -468,9 +469,9 @@ void BuildPair(lv_obj_t* root) {
             auto* track = Box(hit, 0, 0, 124, 12);
             lv_obj_align(track, LV_ALIGN_TOP_RIGHT, -36, 108);
             lv_obj_set_style_border_width(track, 2, 0);
-            lv_obj_set_style_border_color(track, lv_color_black(), 0);
+            lv_obj_set_style_border_color(track, UiColorForeground(), 0);
             s.book_track = Box(track, 0, 0, 0, 8);
-            lv_obj_set_style_bg_color(s.book_track, lv_color_black(), 0);
+            lv_obj_set_style_bg_color(s.book_track, UiColorForeground(), 0);
             lv_obj_set_style_bg_opa(s.book_track, LV_OPA_COVER, 0);
             s.book_track_w = 120;
             s.book_block = true;
@@ -499,8 +500,8 @@ void BuildWho(lv_obj_t* root) {
     lv_obj_align(dot, LV_ALIGN_LEFT_MID, 3, 0);
     lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_border_width(dot, 3, 0);
-    lv_obj_set_style_border_color(dot, lv_color_black(), 0);
-    lv_obj_set_style_bg_color(dot, ready ? lv_color_black() : lv_color_white(), 0);
+    lv_obj_set_style_border_color(dot, UiColorForeground(), 0);
+    lv_obj_set_style_bg_color(dot, ready ? UiColorForeground() : UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
     auto* label = Label(row, who.c_str(), Small(), false, kWidth - 90);
     lv_obj_align(label, LV_ALIGN_LEFT_MID, 38, 0);
@@ -524,7 +525,7 @@ void DrawBookCard(lv_event_t* e) {
     lv_draw_rect_dsc_t cover;
     lv_draw_rect_dsc_init(&cover);
     cover.bg_opa = LV_OPA_TRANSP;
-    cover.border_color = lv_color_black();
+    cover.border_color = UiColorForeground();
     cover.border_width = 2;
     cover.border_opa = LV_OPA_COVER;
     const lv_area_t outline = {cx, cy, cx + cw, cy + ch};
@@ -584,7 +585,7 @@ void BuildBook(lv_obj_t* root) {
     const std::string path = BookHomeSnapshotLoadLatestAbsPath();
     auto* card = Box(root, kSide, kBookY, kWidth, kBookH, Read);
     lv_obj_set_style_border_width(card, 3, 0);
-    lv_obj_set_style_border_color(card, lv_color_black(), 0);
+    lv_obj_set_style_border_color(card, UiColorForeground(), 0);
     lv_obj_add_event_cb(card, DrawBookCard, LV_EVENT_DRAW_MAIN, nullptr);
     const std::string title = path.empty() ? Text("还没有在读的书", "Nothing open yet") : BookTitle(path);
     s.book_title = Label(card, title.c_str(), Strong(), false, 268);
@@ -593,10 +594,10 @@ void BuildBook(lv_obj_t* root) {
     lv_obj_set_pos(s.book_sub, 138, 84);
     auto* track = Box(card, 138, 134, 240, 14);
     lv_obj_set_style_border_width(track, 2, 0);
-    lv_obj_set_style_border_color(track, lv_color_black(), 0);
+    lv_obj_set_style_border_color(track, UiColorForeground(), 0);
     s.book_track = Box(track, 0, 0, 0, 10);
     s.book_track_w = 236;
-    lv_obj_set_style_bg_color(s.book_track, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(s.book_track, UiColorForeground(), 0);
     lv_obj_set_style_bg_opa(s.book_track, LV_OPA_COVER, 0);
     if (path.empty()) lv_obj_add_flag(track, LV_OBJ_FLAG_HIDDEN);
     auto* go = Label(card, path.empty() ? Text("去书架", "Shelf") : Text("接着读", "Read"), Strong(), true);
@@ -648,10 +649,10 @@ void BuildTodo(lv_obj_t* root) {
     auto* row = Box(root, kSide, kTodoY, kWidth, kTodoH, Tasks);
     lv_obj_set_style_border_width(row, 2, 0);
     lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
-    lv_obj_set_style_border_color(row, lv_color_black(), 0);
+    lv_obj_set_style_border_color(row, UiColorForeground(), 0);
     auto* badge = Box(row, 3, 0, 44, 44);
     lv_obj_align(badge, LV_ALIGN_LEFT_MID, 3, -2);
-    lv_obj_set_style_bg_color(badge, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(badge, UiColorForeground(), 0);
     lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
     s.todo_count = Label(badge, "0", Small(), true);
     lv_obj_center(s.todo_count);
@@ -668,7 +669,7 @@ void BuildTodoList(lv_obj_t* root) {
     auto* list = Box(root, kSide, kBookY, kWidth, kHeadH + 3 * kItemH, Tasks);
     lv_obj_set_style_border_width(list, 3, 0);
     lv_obj_set_style_border_side(list, LV_BORDER_SIDE_TOP, 0);
-    lv_obj_set_style_border_color(list, lv_color_black(), 0);
+    lv_obj_set_style_border_color(list, UiColorForeground(), 0);
     auto* head = Box(list, 0, 0, kWidth, kHeadH);
     auto* title = Label(head, Text("今天的待办", "Today"), Strong());
     lv_obj_align(title, LV_ALIGN_LEFT_MID, 2, 0);
@@ -680,11 +681,11 @@ void BuildTodoList(lv_obj_t* root) {
         auto* row = Box(list, 0, kHeadH + i * kItemH, kWidth, kItemH);
         lv_obj_set_style_border_width(row, 1, 0);
         lv_obj_set_style_border_side(row, LV_BORDER_SIDE_TOP, 0);
-        lv_obj_set_style_border_color(row, lv_color_black(), 0);
+        lv_obj_set_style_border_color(row, UiColorForeground(), 0);
         auto* box = Box(row, 0, 0, 20, 20);
         lv_obj_align(box, LV_ALIGN_LEFT_MID, 4, 0);
         lv_obj_set_style_border_width(box, 2, 0);
-        lv_obj_set_style_border_color(box, lv_color_black(), 0);
+        lv_obj_set_style_border_color(box, UiColorForeground(), 0);
         s.todo_labels[i] = Label(row, "", Body(), false, kWidth - 50);
         lv_obj_align(s.todo_labels[i], LV_ALIGN_LEFT_MID, 42, 0);
         s.todo_rows[i] = row;
@@ -746,7 +747,7 @@ void BuildFoot(lv_obj_t* root, int height) {
             lv_obj_set_size(icon, natural, natural);
             lv_image_set_pivot(icon, natural / 2, natural / 2);
             lv_image_set_scale(icon, kEdge * LV_SCALE_NONE / natural);
-            lv_obj_set_style_image_recolor(icon, lv_color_black(), 0);
+            lv_obj_set_style_image_recolor(icon, UiColorForeground(), 0);
             lv_obj_set_style_image_recolor_opa(icon, LV_OPA_COVER, 0);
             // 图标墨迹在图里居中；中线对着「打电话」三个字的墨迹中线（比按钮中线高 3 px）
             lv_obj_set_pos(icon, 14 + kEdge / 2 - natural / 2, 29 - natural / 2);
@@ -822,7 +823,7 @@ void DrawLineIcon(lv_event_t* e) {
         if (ring.icon != icon) continue;
         lv_draw_arc_dsc_t arc;
         lv_draw_arc_dsc_init(&arc);
-        arc.color = white ? lv_color_white() : lv_color_black();
+        arc.color = white ? UiColorBackground() : UiColorForeground();
         const int r = (ring.r < 0 ? -ring.r : ring.r) * w / 240 + 3;
         arc.width = ring.r < 0 ? r : 5;
         arc.rounded = ring.end - ring.start < 360;
@@ -853,7 +854,7 @@ void BuildAppName(lv_obj_t* cell, const AppEntry& entry, int style) {
     if (style == HomeScreen::kCardStyleGray) {
         // Text on a dot pattern is unreadable; give the name a plain backing.
         lv_obj_set_width(name, LV_SIZE_CONTENT);
-        lv_obj_set_style_bg_color(name, lv_color_white(), 0);
+        lv_obj_set_style_bg_color(name, UiColorBackground(), 0);
         lv_obj_set_style_bg_opa(name, LV_OPA_COVER, 0);
         lv_obj_set_style_pad_hor(name, 8, 0);
     }
@@ -884,7 +885,7 @@ lv_obj_t* AppIcon(lv_obj_t* parent, const AppEntry& entry, int edge, int cx, int
         AppStoreIconsSetSource(icon, Home_AppIcon(entry), edge);
         lv_obj_set_size(icon, edge, edge);
     }
-    lv_obj_set_style_image_recolor(icon, white ? lv_color_white() : lv_color_black(), 0);
+    lv_obj_set_style_image_recolor(icon, white ? UiColorBackground() : UiColorForeground(), 0);
     lv_obj_set_style_image_recolor_opa(icon, LV_OPA_COVER, 0);
     lv_obj_set_pos(icon, cx - box / 2, cy - box / 2);
     lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);

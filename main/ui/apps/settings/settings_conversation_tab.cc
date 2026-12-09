@@ -648,14 +648,14 @@ static void BuildAssistants(lv_obj_t* page) {
         lv_obj_remove_style_all(card);
         lv_obj_set_size(card, lv_pct(100), 116);
         lv_obj_set_style_border_width(card, 3, 0);
-        lv_obj_set_style_border_color(card, lv_color_black(), 0);
+        lv_obj_set_style_border_color(card, UiColorForeground(), 0);
         lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_clear_flag(card, LV_OBJ_FLAG_CLICKABLE);
         if (official_active) {
             auto* bar = lv_obj_create(card);
             lv_obj_remove_style_all(bar);
             lv_obj_set_size(bar, 9, lv_pct(100));
-            lv_obj_set_style_bg_color(bar, lv_color_black(), 0);
+            lv_obj_set_style_bg_color(bar, UiColorForeground(), 0);
             lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
             lv_obj_clear_flag(bar, LV_OBJ_FLAG_CLICKABLE);
         }
@@ -726,14 +726,14 @@ static void BuildAssistants(lv_obj_t* page) {
         lv_obj_remove_style_all(card);
         lv_obj_set_size(card, lv_pct(100), 116);
         lv_obj_set_style_border_width(card, 3, 0);
-        lv_obj_set_style_border_color(card, lv_color_black(), 0);
+        lv_obj_set_style_border_color(card, UiColorForeground(), 0);
         lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_clear_flag(card, LV_OBJ_FLAG_CLICKABLE);
         if (current) {
             auto* bar = lv_obj_create(card);
             lv_obj_remove_style_all(bar);
             lv_obj_set_size(bar, 9, lv_pct(100));
-            lv_obj_set_style_bg_color(bar, lv_color_black(), 0);
+            lv_obj_set_style_bg_color(bar, UiColorForeground(), 0);
             lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
             lv_obj_clear_flag(bar, LV_OBJ_FLAG_CLICKABLE);
         }

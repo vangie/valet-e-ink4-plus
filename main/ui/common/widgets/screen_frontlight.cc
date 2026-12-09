@@ -4,6 +4,7 @@
 //  - 上面两块：网络（点一下在 自动 → 4G → Wi-Fi 之间轮换）、代理（点一下开 / 关当前这条网的代理）；长按进对应的设置页。
 //  - 下面两排：前光、色温，各 10 格，点格子调到那一档；前光的灯泡图标就是开关。
 //    图标跟着档位变：灯泡 关 / 暗 / 亮，温度计 冷 / 中 / 暖。音量有实体键，黑色深度调一次就不动，都不放这里。
+//  - 最下面一排三个小块（2.0.89 加的）：刷新模式、全刷间隔、白天 / 黑夜，点一下换到下一档。
 // 面板打开时整屏按灰度画（深灰块、平滑的图标），关掉后回到黑白。
 
 #include <algorithm>
@@ -20,6 +21,7 @@
 #include <wifi_station.h>
 
 #include "assets/lang_config.h"
+#include "assets/lang_screen.h"
 #include "ui/common/runtime/input/input_dispatch.h"
 #include "ui/common/widgets/screen_frontlight.h"
 #include "ui/common/widgets/screen_common.h"
@@ -67,8 +69,10 @@ constexpr int kLevels = 10;              // 每排几格
 constexpr int kPad = 22, kTileH = 94, kTileGap = 16, kTileBorder = 2;
 constexpr int kRowH = 52, kRowGap = 10, kRowIconW = 52, kBlockH = 34, kBlockGap = 5, kValueW = 64;
 constexpr int kGripW = 64, kGripH = 6;
-const lv_color_t kDark = lv_color_hex(0x4a4a48);   // 开着的块、亮着的格子：深灰，不用纯黑
-const lv_color_t kDim = lv_color_hex(0x9a9a98);    // 没设置的代理：浅灰边
+// 开着的块、亮着的格子：深灰，不用纯黑；黑夜模式反过来用浅灰
+lv_color_t Dark() { return UiThemeIsDark() ? lv_color_hex(0xb5b5b7) : lv_color_hex(0x4a4a48); }
+lv_color_t Dim() { return UiThemeIsDark() ? lv_color_hex(0x656567) : lv_color_hex(0x9a9a98); }   // 没设置的代理：浅灰边
+constexpr int kScreenTileH = 76;   // 刷新、全刷、白天黑夜那排
 
 const char* T(const char* zh, const char* en) { return std::strcmp(LangCurrent(), "zh-CN") == 0 ? zh : en; }
 
@@ -86,12 +90,18 @@ struct Row {
     lv_obj_t* blocks[kLevels] = {};
     lv_obj_t* value = nullptr;
 };
+struct ScreenTile {
+    lv_obj_t* box = nullptr;
+    lv_obj_t* title = nullptr;
+    lv_obj_t* value = nullptr;
+};
 struct PanelUi {
     lv_obj_t* root = nullptr;          // 全屏：圆点遮住下面的页面，点空白处收起
     EpdStatusBar previous_status;      // 原页面状态栏绑定
     lv_obj_t* panel_status_label = nullptr;
     Tile link, proxy;
     Row light, warm;
+    ScreenTile screen[3];              // 刷新模式、全刷间隔、白天 / 黑夜
     lv_timer_t* timer = nullptr;       // 网络状态刷新
 };
 PanelUi s_ui;
@@ -169,8 +179,8 @@ void PaintTile(Tile& tile, ValetIcon icon, const char* title, const char* sub, c
     if (tile.drawn == key) return;
     tile.drawn = key;
     const lv_color_t fg = on ? UiColorBackground() : UiColorForeground();
-    lv_obj_set_style_bg_color(tile.box, on ? kDark : UiColorBackground(), 0);
-    lv_obj_set_style_border_color(tile.box, on ? kDark : dim ? kDim : UiColorForeground(), 0);
+    lv_obj_set_style_bg_color(tile.box, on ? Dark() : UiColorBackground(), 0);
+    lv_obj_set_style_border_color(tile.box, on ? Dark() : dim ? Dim() : UiColorForeground(), 0);
     SetIcon(tile.icon, icon, fg);
     for (auto* label : {tile.title, tile.sub, tile.corner}) lv_obj_set_style_text_color(label, fg, 0);
     SetText(tile.title, title);
@@ -298,8 +308,8 @@ void RefreshRows() {
         const int lit = off ? 0 : std::max(value > 0 ? 1 : 0, (value + 5) / 10);
         for (int i = 0; i < kLevels; ++i) {
             const bool fill = i < lit;
-            lv_obj_set_style_bg_color(row.blocks[i], fill ? kDark : UiColorBackground(), 0);
-            lv_obj_set_style_border_color(row.blocks[i], fill ? kDark : UiColorForeground(), 0);
+            lv_obj_set_style_bg_color(row.blocks[i], fill ? Dark() : UiColorBackground(), 0);
+            lv_obj_set_style_border_color(row.blocks[i], fill ? Dark() : UiColorForeground(), 0);
         }
     };
     paint(s_ui.light, bright, !on);
@@ -380,6 +390,87 @@ void BuildRow(Row& row, lv_obj_t* panel, int y, int width, bool is_light) {
 }
 } // namespace
 
+// ── 刷新模式、全刷间隔、白天 / 黑夜：一排三块，点一下换到下一档（和 2.0.89 官方快捷面板同一套顺序） ──
+namespace {
+void RefreshScreenTiles() {
+    if (!s_ui.root || !s_ui.screen[0].box) return;
+    const char* profiles[] = {LangString_SETTINGS_SCREEN_REFRESH_CLEAR, LangString_SETTINGS_SCREEN_REFRESH_BALANCED,
+                              LangString_SETTINGS_SCREEN_REFRESH_FAST};
+    SetText(s_ui.screen[0].value, profiles[static_cast<int>(EpdGetRefreshProfile())]);
+    char text[24];
+    std::snprintf(text, sizeof(text), T("每 %d 次", "Every %d"), EpdGetFullRefreshCount());
+    SetText(s_ui.screen[1].value, text);
+    SetText(s_ui.screen[2].value, UiThemeIsDark() ? LangString_QUICK_THEME_NIGHT : LangString_QUICK_THEME_DAY);
+}
+
+void OnScreenTileClicked(lv_event_t* e) {
+    const int which = int(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    if (which == 0) {
+        // 均衡 → 清晰 → 快速 → 均衡；本机不支持的档跳过
+        const EpdRefreshProfile order[] = {EpdRefreshProfile::Balanced, EpdRefreshProfile::Clear, EpdRefreshProfile::Fast};
+        const auto current = EpdGetRefreshProfile();
+        for (int i = 0; i < 3; ++i) {
+            if (order[i] != current) continue;
+            for (int step = 1; step <= 3; ++step) {
+                const auto next = order[(i + step) % 3];
+                if (EpdProfileSupported(next)) {
+                    if (!EpdSetRefreshProfile(next)) ESP_LOGW(TAG, "operation=refresh_profile result=rejected");
+                    break;
+                }
+            }
+            break;
+        }
+    } else if (which == 1) {
+        const int current = EpdGetFullRefreshCount();
+        for (int i = 0; i < kEpdFullRefreshOptionCount; ++i) {
+            if (kEpdFullRefreshOptions[i] != current) continue;
+            if (!EpdSetFullRefreshCount(kEpdFullRefreshOptions[(i + 1) % kEpdFullRefreshOptionCount])) {
+                ESP_LOGW(TAG, "operation=full_refresh_count result=rejected");
+            }
+            break;
+        }
+    } else if (UiThemeSetDark(!UiThemeIsDark())) {
+        // 整屏已经按原地反色换过；面板里按状态算颜色的几处重画一遍
+        s_ui.link.drawn.clear();
+        s_ui.proxy.drawn.clear();
+        RefreshTiles();
+        RefreshRows();
+        if (UiThemeIsDark()) ScreenShowToast(LangString_SETTINGS_THEME_NIGHT_HINT);
+    }
+    RefreshScreenTiles();
+    if (s_changed != nullptr) s_changed();
+}
+
+void BuildScreenTiles(lv_obj_t* panel, int y, int width) {
+    const int w = (width - 2 * kPad - 2 * kTileGap) / 3;
+    const char* titles[] = {LangString_SETTINGS_SCREEN_REFRESH_TITLE, LangString_SETTINGS_SCREEN_FULL_REFRESH_COUNT,
+                            LangString_SETTINGS_THEME_MODE};
+    const auto* big = fontpack_lv_font_get(30, 2);
+    const auto* small = fontpack_lv_font_get(25, 2);
+    for (int i = 0; i < 3; ++i) {
+        auto& tile = s_ui.screen[i];
+        tile.box = Box(panel, kPad + i * (w + kTileGap), y, w, kScreenTileH);
+        lv_obj_set_style_bg_opa(tile.box, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(tile.box, UiColorBackground(), 0);
+        lv_obj_set_style_border_width(tile.box, kTileBorder, 0);
+        lv_obj_set_style_border_color(tile.box, UiColorForeground(), 0);
+        lv_obj_add_flag(tile.box, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_clear_flag(tile.box, LV_OBJ_FLAG_EVENT_BUBBLE);
+        HapticAttachClick(tile.box);
+        lv_obj_add_event_cb(tile.box, OnScreenTileClicked, LV_EVENT_CLICKED, reinterpret_cast<void*>(intptr_t(i)));
+        tile.title = Label(tile.box, small);
+        lv_obj_set_style_text_color(tile.title, UiColorForeground(), 0);
+        lv_label_set_long_mode(tile.title, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(tile.title, w - 28);
+        lv_label_set_text(tile.title, titles[i]);
+        lv_obj_set_pos(tile.title, 14, 6);
+        tile.value = Label(tile.box, big);
+        lv_obj_set_style_text_color(tile.value, UiColorForeground(), 0);
+        lv_obj_set_pos(tile.value, 14, 36);
+    }
+}
+}  // namespace
+
 bool ScreenFrontlightIsVisible() {
     return s_ui.root != nullptr;
 }
@@ -427,7 +518,8 @@ void ScreenFrontlightShow() {
     const int width = LV_HOR_RES;
     const int tiles_y = kPad;
     const int rows_y = tiles_y + kTileH + 18;
-    const int grip_y = BOARD_HAS_FRONTLIGHT ? rows_y + 2 * kRowH + kRowGap + 16 : rows_y;
+    const int screen_y = BOARD_HAS_FRONTLIGHT ? rows_y + 2 * kRowH + kRowGap + 16 : rows_y;
+    const int grip_y = screen_y + kScreenTileH + 18;
     const int height = grip_y + kGripH + 16;
     auto* panel = Box(root, 0, ScreenStatusBarHeight(), width, height);
     lv_obj_set_style_bg_color(panel, UiColorBackground(), 0);
@@ -447,6 +539,7 @@ void ScreenFrontlightShow() {
         BuildRow(s_ui.light, panel, rows_y, width, true);
         BuildRow(s_ui.warm, panel, rows_y + kRowH + kRowGap, width, false);
     }
+    BuildScreenTiles(panel, screen_y, width);
     auto* grip = Box(panel, (width - kGripW) / 2, grip_y, kGripW, kGripH);
     lv_obj_set_style_bg_color(grip, UiColorForeground(), 0);
     lv_obj_set_style_bg_opa(grip, LV_OPA_COVER, 0);
@@ -454,6 +547,7 @@ void ScreenFrontlightShow() {
 
     RefreshTiles();
     RefreshRows();
+    RefreshScreenTiles();
     s_ui.timer = lv_timer_create(RefreshTiles, 1000, nullptr);
     if (auto* display = LVAdapterDisplay::Instance()) display->RequestFullOnNextCommit();
 }

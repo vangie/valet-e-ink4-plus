@@ -554,7 +554,7 @@ lv_obj_t* SettingsValetLabel(lv_obj_t* parent, const char* text) {
     auto* label = lv_label_create(parent);
     lv_label_set_text(label, text);
     lv_obj_set_style_text_font(label, ValetSmall(), 0);
-    lv_obj_set_style_text_color(label, lv_color_black(), 0);
+    lv_obj_set_style_text_color(label, UiColorForeground(), 0);
     lv_obj_set_style_margin_bottom(label, 16, 0);
     lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
     return label;
@@ -566,7 +566,7 @@ lv_obj_t* SettingsValetNote(lv_obj_t* parent, const char* text) {
     lv_obj_set_width(note, lv_pct(100));
     lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_font(note, ValetSmall(), 0);
-    lv_obj_set_style_text_color(note, lv_color_black(), 0);
+    lv_obj_set_style_text_color(note, UiColorForeground(), 0);
     lv_obj_set_style_text_line_space(note, 6, 0);
     lv_obj_set_style_margin_top(note, 20, 0);
     lv_obj_clear_flag(note, LV_OBJ_FLAG_CLICKABLE);
@@ -633,7 +633,7 @@ void DrawCardMark(lv_event_t* e) {
     lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
     lv_draw_line_dsc_t line;
     lv_draw_line_dsc_init(&line);
-    line.color = ok ? lv_color_white() : lv_color_black();
+    line.color = ok ? UiColorBackground() : UiColorForeground();
     line.width = 4;
     line.opa = LV_OPA_COVER;
     line.round_start = line.round_end = 1;
@@ -653,7 +653,7 @@ void DrawDashedFrame(lv_event_t* e) {
     lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
     lv_draw_line_dsc_t line;
     lv_draw_line_dsc_init(&line);
-    line.color = lv_color_black();
+    line.color = UiColorForeground();
     line.width = 3;
     line.opa = LV_OPA_COVER;
     line.dash_width = 10;
@@ -675,7 +675,7 @@ lv_obj_t* SettingsValetCard(lv_obj_t* parent, const char* title, const char* det
     lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_clear_flag(card, LV_OBJ_FLAG_CLICKABLE);
     if (ok) {
-        lv_obj_set_style_bg_color(card, lv_color_black(), 0);
+        lv_obj_set_style_bg_color(card, UiColorForeground(), 0);
         lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
     } else {
         lv_obj_add_event_cb(card, DrawDashedFrame, LV_EVENT_DRAW_MAIN, nullptr);
@@ -687,7 +687,7 @@ lv_obj_t* SettingsValetCard(lv_obj_t* parent, const char* title, const char* det
     lv_obj_clear_flag(mark, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(mark, DrawCardMark, LV_EVENT_DRAW_MAIN,
                         reinterpret_cast<void*>(static_cast<intptr_t>(!ok ? 0 : device_icon ? 2 : 1)));
-    const lv_color_t ink = ok ? lv_color_white() : lv_color_black();
+    const lv_color_t ink = ok ? UiColorBackground() : UiColorForeground();
     auto* name = lv_label_create(card);
     lv_label_set_text(name, title);
     lv_obj_set_style_text_font(name, ValetStrong(), 0);
@@ -748,7 +748,7 @@ void DrawChevron(lv_event_t* e) {
     const bool back = lv_event_get_user_data(e) != nullptr;
     lv_draw_line_dsc_t line;
     lv_draw_line_dsc_init(&line);
-    line.color = lv_color_black();
+    line.color = UiColorForeground();
     line.width = size >= 44 ? 4 : 3;
     line.opa = LV_OPA_COVER;
     line.round_start = line.round_end = 1;
@@ -779,7 +779,7 @@ lv_obj_t* SettingsValetHeader(lv_obj_t* parent, const char* title, lv_event_cb_t
     lv_obj_set_size(header, lv_pct(100), 94);
     lv_obj_set_style_border_width(header, 3, 0);
     lv_obj_set_style_border_side(header, LV_BORDER_SIDE_BOTTOM, 0);
-    lv_obj_set_style_border_color(header, lv_color_black(), 0);
+    lv_obj_set_style_border_color(header, UiColorForeground(), 0);
     lv_obj_clear_flag(header, LV_OBJ_FLAG_SCROLLABLE);
     auto* button = lv_obj_create(header);
     lv_obj_remove_style_all(button);
@@ -792,7 +792,7 @@ lv_obj_t* SettingsValetHeader(lv_obj_t* parent, const char* title, lv_event_cb_t
     auto* heading = lv_label_create(header);
     lv_label_set_text(heading, title);
     lv_obj_set_style_text_font(heading, ValetStrong(), 0);
-    lv_obj_set_style_text_color(heading, lv_color_black(), 0);
+    lv_obj_set_style_text_color(heading, UiColorForeground(), 0);
     lv_obj_set_width(heading, LV_HOR_RES - 140);
     lv_label_set_long_mode(heading, LV_LABEL_LONG_DOT);
     lv_obj_align(heading, LV_ALIGN_LEFT_MID, 96, 0);
@@ -807,14 +807,14 @@ lv_obj_t* SettingsValetRow(lv_obj_t* parent, const char* title, const char* deta
     lv_obj_set_style_border_width(row, 2, 0);
     lv_obj_set_style_border_side(row, static_cast<lv_border_side_t>(
         LV_BORDER_SIDE_BOTTOM | (first ? LV_BORDER_SIDE_TOP : LV_BORDER_SIDE_NONE)), 0);
-    lv_obj_set_style_border_color(row, lv_color_black(), 0);
+    lv_obj_set_style_border_color(row, UiColorForeground(), 0);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
     const int right = callback ? 52 : 8;
     auto* name = lv_label_create(row);
     lv_label_set_text(name, title);
     lv_obj_set_style_text_font(name, ValetStrong(), 0);
-    lv_obj_set_style_text_color(name, lv_color_black(), 0);
+    lv_obj_set_style_text_color(name, UiColorForeground(), 0);
     lv_obj_set_width(name, lv_pct(100));
     lv_obj_set_style_pad_right(name, right, 0);
     lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
@@ -823,7 +823,7 @@ lv_obj_t* SettingsValetRow(lv_obj_t* parent, const char* title, const char* deta
     auto* sub = lv_label_create(row);
     lv_label_set_text(sub, detail);
     lv_obj_set_style_text_font(sub, ValetSmall(), 0);
-    lv_obj_set_style_text_color(sub, lv_color_black(), 0);
+    lv_obj_set_style_text_color(sub, UiColorForeground(), 0);
     lv_obj_set_width(sub, lv_pct(100));
     lv_obj_set_style_pad_right(sub, right, 0);
     lv_label_set_long_mode(sub, LV_LABEL_LONG_DOT);
@@ -862,8 +862,8 @@ lv_obj_t* SettingsValetButton(lv_obj_t* parent, const char* text, lv_event_cb_t 
     lv_obj_remove_style_all(button);
     lv_obj_set_size(button, lv_pct(100), 78);
     lv_obj_set_style_border_width(button, 3, 0);
-    lv_obj_set_style_border_color(button, lv_color_black(), 0);
-    lv_obj_set_style_bg_color(button, solid ? lv_color_black() : lv_color_white(), 0);
+    lv_obj_set_style_border_color(button, UiColorForeground(), 0);
+    lv_obj_set_style_bg_color(button, solid ? UiColorForeground() : UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(button, LV_OPA_COVER, 0);
     lv_obj_clear_flag(button, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(button, LV_OBJ_FLAG_CLICKABLE);
@@ -872,7 +872,7 @@ lv_obj_t* SettingsValetButton(lv_obj_t* parent, const char* text, lv_event_cb_t 
     auto* label = lv_label_create(button);
     lv_label_set_text(label, text);
     lv_obj_set_style_text_font(label, solid ? ValetStrong() : fontpack_lv_font_ui(), 0);
-    lv_obj_set_style_text_color(label, solid ? lv_color_white() : lv_color_black(), 0);
+    lv_obj_set_style_text_color(label, solid ? UiColorBackground() : UiColorForeground(), 0);
     lv_obj_center(label);
     lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
     return button;

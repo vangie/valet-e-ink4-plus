@@ -1,4 +1,5 @@
 #include "ui/home/valet_page.h"
+#include "ui/common/drawing/ui_theme.h"
 #include "ui/common/widgets/screen_text.h"
 #include "ui/common/drawing/font/fontpack_lvgl.h"
 #include "ui/common/runtime/haptic_feedback.h"
@@ -43,7 +44,7 @@ void DrawBack(lv_event_t* e) {
     const int h = a.y2 - a.y1, cx = (a.x1 + a.x2) / 2, cy = (a.y1 + a.y2) / 2, r = h / 2 - 2, d = r / 2;
     lv_draw_line_dsc_t line;
     lv_draw_line_dsc_init(&line);
-    line.color = lv_color_black();
+    line.color = UiColorForeground();
     line.width = h >= 40 ? 4 : 2;
     line.round_start = line.round_end = 1;
     line.p1 = {static_cast<lv_value_precise_t>(cx + d), static_cast<lv_value_precise_t>(cy - r)};
@@ -82,9 +83,9 @@ ValetPageHead ValetPageHeadCreate(lv_obj_t* parent, const char* title, const cha
         lv_obj_center(BackMark(hit, 44));
         lv_obj_set_style_pad_column(head.box, 6, 0);
     }
-    head.title = Text(head.box, "", Strong(), lv_color_black());
+    head.title = Text(head.box, "", Strong(), UiColorForeground());
     lv_label_set_long_mode(head.title, LV_LABEL_LONG_DOT);
-    head.sub = Text(head.box, "", Small(), lv_color_black());
+    head.sub = Text(head.box, "", Small(), UiColorForeground());
     lv_label_set_long_mode(head.sub, LV_LABEL_LONG_DOT);
     lv_obj_set_flex_grow(head.sub, 1);
     head.right = Plain(head.box);
@@ -113,12 +114,12 @@ lv_obj_t* ValetPageFootCreate(lv_obj_t* parent, const char* page, const char* ba
     auto* foot = Plain(parent);
     lv_obj_set_size(foot, LV_HOR_RES - 2 * kValetPageSide, kValetPageFootH);
     lv_obj_align(foot, LV_ALIGN_BOTTOM_MID, 0, 0);
-    auto* page_label = Text(foot, page, Small(), lv_color_black());
+    auto* page_label = Text(foot, page, Small(), UiColorForeground());
     lv_obj_align(page_label, LV_ALIGN_LEFT_MID, 0, 0);
     auto* link = Plain(foot, back);
     lv_obj_set_size(link, 260, kValetPageFootH);
     lv_obj_align(link, LV_ALIGN_RIGHT_MID, 0, 0);
-    auto* name = Text(link, back_name, Small(), lv_color_black());
+    auto* name = Text(link, back_name, Small(), UiColorForeground());
     lv_obj_align(name, LV_ALIGN_RIGHT_MID, 0, 0);
     BackMark(link, 24);
     ValetPageFootSetBack(name, back_name);
@@ -191,12 +192,12 @@ void DrawSlant(lv_event_t* e) {
     auto P = [](int x, int y) { return lv_point_precise_t{static_cast<lv_value_precise_t>(x), static_cast<lv_value_precise_t>(y)}; };
     lv_draw_triangle_dsc_t tri;
     lv_draw_triangle_dsc_init(&tri);
-    tri.color = lv_color_black();
+    tri.color = UiColorForeground();
     tri.opa = LV_OPA_COVER;
     if (st->split && st->count > 1) {
         lv_draw_line_dsc_t border;
         lv_draw_line_dsc_init(&border);
-        border.color = lv_color_black();
+        border.color = UiColorForeground();
         border.width = kSlantBorder;
         for (int i = 0; i < st->count; ++i) {
             const int xtl = i == 0 ? a.x1 : SlantEdgeX(a, *st, i, true) + kCutGap / 2;
@@ -229,7 +230,7 @@ void DrawSlant(lv_event_t* e) {
     }
     lv_draw_line_dsc_t line;
     lv_draw_line_dsc_init(&line);
-    line.color = lv_color_black();
+    line.color = UiColorForeground();
     line.width = kSlantBorder;
     for (int j = 1; j < st->count; ++j) {
         line.p1 = P(SlantEdgeX(a, *st, j, true), a.y1);
@@ -239,7 +240,7 @@ void DrawSlant(lv_event_t* e) {
     lv_draw_rect_dsc_t frame;
     lv_draw_rect_dsc_init(&frame);
     frame.bg_opa = LV_OPA_TRANSP;
-    frame.border_color = lv_color_black();
+    frame.border_color = UiColorForeground();
     frame.border_width = kSlantBorder;
     lv_draw_rect(layer, &frame, &a);
 }
@@ -256,7 +257,7 @@ void PaintSlantLabels(lv_obj_t* slant) {
     for (int i = 0; i < st->count; ++i) {
         lv_obj_t* cell = lv_obj_get_child(slant, i);
         lv_obj_t* label = cell ? lv_obj_get_child(cell, 0) : nullptr;
-        if (label) lv_obj_set_style_text_color(label, (st->fill & (1u << i)) ? lv_color_white() : lv_color_black(), 0);
+        if (label) lv_obj_set_style_text_color(label, (st->fill & (1u << i)) ? UiColorBackground() : UiColorForeground(), 0);
     }
 }
 }  // namespace
@@ -283,7 +284,7 @@ lv_obj_t* ValetSlantCreate(lv_obj_t* parent, lv_coord_t w, lv_coord_t h, const c
             lv_obj_add_event_cb(cell, cb, LV_EVENT_CLICKED, cell_user ? reinterpret_cast<void*>(cell_user[i]) : cb_user);
             HapticAttachClick(cell);
         }
-        auto* label = Text(cell, labels ? labels[i] : "", Small(), lv_color_black());
+        auto* label = Text(cell, labels ? labels[i] : "", Small(), UiColorForeground());
         lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
         lv_obj_set_style_max_width(label, cell_w - 24, 0);
         lv_obj_center(label);

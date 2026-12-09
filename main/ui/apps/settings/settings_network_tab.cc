@@ -454,7 +454,7 @@ static lv_obj_t* AddValetRow(lv_obj_t* page, const char* title, lv_event_cb_t ca
     lv_obj_set_size(row, lv_pct(100), first ? 114 : 112);
     lv_obj_set_style_border_width(row, 2, 0);
     lv_obj_set_style_border_side(row, static_cast<lv_border_side_t>(LV_BORDER_SIDE_BOTTOM | (first ? LV_BORDER_SIDE_TOP : LV_BORDER_SIDE_NONE)), 0);
-    lv_obj_set_style_border_color(row, lv_color_black(), 0);
+    lv_obj_set_style_border_color(row, UiColorForeground(), 0);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
     HapticAttachClick(row);

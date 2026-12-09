@@ -211,6 +211,7 @@ panel.addEventListener("click", (e) => {
   };
   if (setPick("[data-margin]", "margin")) return;
   if (setPick("[data-refresh-count]", "refreshCount")) return;
+  if (setPick("[data-night]", "night")) { if (state.night === "night") toast(L("黑夜模式建议搭配清晰模式使用，且可能加重残影", "Night mode works best with Clear refresh; more ghosting.")); return; }
   if (setPick("[data-screen-effect]", "screenEffect")) return;
   if (setPick("[data-cpu-mode]", "cpuMode")) return;
   if (setPick("[data-spacing]", "spacing")) return;

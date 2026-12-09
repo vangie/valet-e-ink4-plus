@@ -1,4 +1,5 @@
 #include "ui/apps/settings/settings_shelf_page.h"
+#include "ui/common/drawing/ui_theme.h"
 
 #include "assets/lang_config.h"
 #include "business/cloud/book_cloud_library.h"
@@ -148,7 +149,7 @@ void OpenFieldKeyboard(AddField field) {
         lv_obj_remove_style_all(sheet);
         lv_obj_set_size(sheet, lv_pct(100), UiSx(260) + UiSy(54) + UiSx(7) + 20);
         lv_obj_align(sheet, LV_ALIGN_BOTTOM_MID, 0, 0);
-        lv_obj_set_style_bg_color(sheet, lv_color_white(), 0);
+        lv_obj_set_style_bg_color(sheet, UiColorBackground(), 0);
         lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
         lv_obj_set_style_pad_hor(sheet, 24, 0);
         lv_obj_set_style_pad_bottom(sheet, 12, 0);
@@ -305,7 +306,7 @@ void OpenWeReadQr() {
     lv_obj_remove_style_all(sheet);
     lv_obj_set_size(sheet, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_align(sheet, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_set_style_bg_color(sheet, lv_color_white(), 0);
+    lv_obj_set_style_bg_color(sheet, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
     lv_obj_set_flex_flow(sheet, LV_FLEX_FLOW_COLUMN);
     lv_obj_clear_flag(sheet, LV_OBJ_FLAG_SCROLLABLE);
@@ -485,7 +486,7 @@ lv_obj_t* AddSourceActionRow(lv_obj_t* parent, const char* title, const char* de
     lv_obj_set_style_border_width(row, 2, 0);
     lv_obj_set_style_border_side(row, static_cast<lv_border_side_t>(
         LV_BORDER_SIDE_BOTTOM | (first ? LV_BORDER_SIDE_TOP : LV_BORDER_SIDE_NONE)), 0);
-    lv_obj_set_style_border_color(row, lv_color_black(), 0);
+    lv_obj_set_style_border_color(row, UiColorForeground(), 0);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
 
@@ -493,7 +494,7 @@ lv_obj_t* AddSourceActionRow(lv_obj_t* parent, const char* title, const char* de
     auto* name = lv_label_create(row);
     lv_label_set_text(name, title);
     lv_obj_set_style_text_font(name, Strong(), 0);
-    lv_obj_set_style_text_color(name, lv_color_black(), 0);
+    lv_obj_set_style_text_color(name, UiColorForeground(), 0);
     lv_obj_set_width(name, lv_pct(100));
     lv_obj_set_style_pad_right(name, right_pad, 0);
     lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
@@ -503,7 +504,7 @@ lv_obj_t* AddSourceActionRow(lv_obj_t* parent, const char* title, const char* de
     auto* sub = lv_label_create(row);
     lv_label_set_text(sub, detail);
     lv_obj_set_style_text_font(sub, Small(), 0);
-    lv_obj_set_style_text_color(sub, lv_color_black(), 0);
+    lv_obj_set_style_text_color(sub, UiColorForeground(), 0);
     lv_obj_set_width(sub, lv_pct(100));
     lv_obj_set_style_pad_right(sub, right_pad, 0);
     lv_label_set_long_mode(sub, LV_LABEL_LONG_DOT);
@@ -591,7 +592,7 @@ void BuildAddSourceView(lv_obj_t* page) {
         lv_obj_remove_style_all(box);
         lv_obj_set_size(box, lv_pct(100), 74);
         lv_obj_set_style_border_width(box, 2, 0);
-        lv_obj_set_style_border_color(box, lv_color_black(), 0);
+        lv_obj_set_style_border_color(box, UiColorForeground(), 0);
         lv_obj_set_style_radius(box, 6, 0);
         lv_obj_set_style_pad_hor(box, 18, 0);
         lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
@@ -603,7 +604,7 @@ void BuildAddSourceView(lv_obj_t* page) {
         }, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(field)));
         auto* lbl = lv_label_create(box);
         lv_obj_set_style_text_font(lbl, fontpack_lv_font_ui(), 0);
-        lv_obj_set_style_text_color(lbl, lv_color_black(), 0);
+        lv_obj_set_style_text_color(lbl, UiColorForeground(), 0);
         lv_obj_set_width(lbl, lv_pct(100));
         lv_label_set_long_mode(lbl, LV_LABEL_LONG_CLIP);
         lv_obj_align(lbl, LV_ALIGN_LEFT_MID, 0, 0);

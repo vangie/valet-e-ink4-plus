@@ -763,9 +763,8 @@ void RenderReaderPage() {
                 },
                 LV_EVENT_DELETE, nullptr);
         }
-        EpdSetContentRole(st.reader.text_raster_image, BookReaderPrefsAntialias() || background == 3
-                                                           ? EpdContentRole::ReaderAntialias
-                                                           : EpdContentRole::Monochrome);
+        // 2.0.89：正文图和正文框同一个用途（黑夜模式反色、有插图的页按黑白画）
+        EpdSetContentRole(st.reader.text_raster_image, content_role);
         ReaderSelectSetPage(std::move(prepared->glyphs), page);   // 长按选字：这一页每个字的位置
 
         size_t image_index = 0;

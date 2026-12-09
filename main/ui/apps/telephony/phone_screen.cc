@@ -210,7 +210,7 @@ static void RequestTab(PhoneTab tab) {
 static void DrawTabIcon(lv_event_t* e) {
     auto* obj = static_cast<lv_obj_t*>(lv_event_get_target(e));
     const auto tab = static_cast<PhoneTab>(reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)));
-    const lv_color_t color = tab == s_tab ? lv_color_white() : lv_color_black();
+    const lv_color_t color = tab == s_tab ? UiColorBackground() : UiColorForeground();
     lv_area_t a;
     lv_obj_get_coords(obj, &a);
     auto* layer = lv_event_get_layer(e);

@@ -1,4 +1,5 @@
 #include "ui/common/widgets/status_bar_icons.h"
+#include "ui/common/drawing/ui_theme.h"
 
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/drawing/icons/status_icons.h"
@@ -65,14 +66,14 @@ void DrawNetwork(lv_event_t* e) {
     const int mid = (a.y1 + a.y2 + 1) / 2;
     int x = a.x1;
     if (const auto* net = NetworkIcon(text)) {
-        DrawIcon(layer, net, x, mid - int(net->header.h) / 2, lv_color_black());
+        DrawIcon(layer, net, x, mid - int(net->header.h) / 2, UiColorForeground());
         x += net->header.w + kProxyGap;
     }
     if (std::strchr(text, kStatusProxyMark)) {
         // 网络睡下时扇形是网点，盾牌也跟着灰掉：不然看着像代理还在生效
         const bool asleep = StartsWith(text, FONT_AWESOME_WIFI_STANDBY);
         const auto* shield = Icon(asleep ? VALET_ICON_SB_PROXY_SLEEP : VALET_ICON_SB_PROXY);
-        DrawIcon(layer, shield, x, mid - int(shield->header.h) / 2, lv_color_black());
+        DrawIcon(layer, shield, x, mid - int(shield->header.h) / 2, UiColorForeground());
     }
 }
 
@@ -126,9 +127,9 @@ void DrawBattery(lv_event_t* e) {
     const int x0 = a.x1, y0 = (a.y1 + a.y2 + 1) / 2 - kBattH / 2;
 
     // Outline: a black rounded box with the inside cleared to white.
-    FillRound(layer, {x0, y0, x0 + kBattW - 1, y0 + kBattH - 1}, kBattRadius, lv_color_black());
+    FillRound(layer, {x0, y0, x0 + kBattW - 1, y0 + kBattH - 1}, kBattRadius, UiColorForeground());
     FillRound(layer, {x0 + kBattFrame, y0 + kBattFrame, x0 + kBattW - 1 - kBattFrame, y0 + kBattH - 1 - kBattFrame},
-              kBattRadius - kBattFrame, lv_color_white());
+              kBattRadius - kBattFrame, UiColorBackground());
     // Cap: the right half of a rounded block, flat side against the body.
     const int cap_x = x0 + kBattW + kBattCapGap, cap_y = y0 + (kBattH - kBattCapH) / 2;
     const auto clip = layer->_clip_area;
@@ -136,7 +137,7 @@ void DrawBattery(lv_event_t* e) {
     if (lv_area_intersect(&cap_clip, &cap_clip, &clip)) {
         layer->_clip_area = cap_clip;
         FillRound(layer, {cap_x - kBattCapW, cap_y, cap_x + kBattCapW - 1, cap_y + kBattCapH - 1}, kBattCapW,
-                  lv_color_black());
+                  UiColorForeground());
         layer->_clip_area = clip;
     }
 
@@ -191,10 +192,10 @@ void DrawBattery(lv_event_t* e) {
     lv_area_t level_clip{fill.x1, fill.y1, fill_end, fill.y2};
     if (fill_end >= fill.x1 && lv_area_intersect(&level_clip, &level_clip, &clip)) {
         layer->_clip_area = level_clip;
-        DrawIcon(layer, &dots_dsc, fill.x1, fill.y1, lv_color_black());
+        DrawIcon(layer, &dots_dsc, fill.x1, fill.y1, UiColorForeground());
         layer->_clip_area = clip;
     }
-    DrawIcon(layer, &ink_dsc, fill.x1, fill.y1, lv_color_black());
+    DrawIcon(layer, &ink_dsc, fill.x1, fill.y1, UiColorForeground());
 }
 
 void DrawMute(lv_event_t* e) {
@@ -204,7 +205,7 @@ void DrawMute(lv_event_t* e) {
     lv_area_t a;
     lv_obj_get_coords(label, &a);
     const auto* icon = Icon(VALET_ICON_SB_MUTE);
-    DrawIcon(lv_event_get_layer(e), icon, a.x1, (a.y1 + a.y2 + 1) / 2 - int(icon->header.h) / 2, lv_color_black());
+    DrawIcon(lv_event_get_layer(e), icon, a.x1, (a.y1 + a.y2 + 1) / 2 - int(icon->header.h) / 2, UiColorForeground());
 }
 
 // The label keeps its text (the adapter compares and sets it); only the glyphs are not drawn.

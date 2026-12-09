@@ -1,6 +1,7 @@
 // 书架 → 书库：浏览订阅的 OPDS 书库（目录一层层点进去）、跨书库搜书、下载到 books/ 后直接读。
 // 网络和解析都在后台任务里，结果用 ScreenLvAsync 交回 UI；离开页面后旧结果按代次丢弃。
 #include "ui/apps/book/shelf/book_opds.h"
+#include "ui/common/drawing/ui_theme.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "ui/common/runtime/screen_common_nav.h"
 #include "infra/tasks/task_create.h"
@@ -266,7 +267,7 @@ lv_obj_t* AddLabel(lv_obj_t* parent, const char* text, const lv_font_t* font) {
     auto* label = lv_label_create(parent);
     lv_label_set_text(label, text);
     lv_obj_set_style_text_font(label, font, 0);
-    lv_obj_set_style_text_color(label, lv_color_black(), 0);
+    lv_obj_set_style_text_color(label, UiColorForeground(), 0);
     lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
     return label;
 }
@@ -421,7 +422,7 @@ void Render() {
         lv_obj_set_size(row, row_w, kRowH);
         lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
         lv_obj_set_style_border_width(row, 2, 0);
-        lv_obj_set_style_border_color(row, lv_color_black(), 0);
+        lv_obj_set_style_border_color(row, UiColorForeground(), 0);
         lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
         lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
         lv_obj_set_style_pad_column(row, UiSx(8), 0);
@@ -692,7 +693,7 @@ void OpenDetail(int index) {
     lv_obj_remove_style_all(sheet);
     lv_obj_set_size(sheet, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_align(sheet, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_set_style_bg_color(sheet, lv_color_white(), 0);
+    lv_obj_set_style_bg_color(sheet, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
     lv_obj_set_flex_flow(sheet, LV_FLEX_FLOW_COLUMN);
     lv_obj_clear_flag(sheet, LV_OBJ_FLAG_SCROLLABLE);
@@ -730,7 +731,7 @@ void OpenDetail(int index) {
     s_ui.action = lv_obj_create(body);
     lv_obj_remove_style_all(s_ui.action);
     lv_obj_set_size(s_ui.action, lv_pct(100), 84);
-    lv_obj_set_style_bg_color(s_ui.action, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(s_ui.action, UiColorForeground(), 0);
     lv_obj_set_style_bg_opa(s_ui.action, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(s_ui.action, 0, 0);
     lv_obj_add_flag(s_ui.action, LV_OBJ_FLAG_CLICKABLE);
@@ -744,7 +745,7 @@ void OpenDetail(int index) {
     lv_obj_set_width(s_ui.action_text, lv_pct(94));
     lv_label_set_long_mode(s_ui.action_text, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_align(s_ui.action_text, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_set_style_text_color(s_ui.action_text, lv_color_white(), 0);
+    lv_obj_set_style_text_color(s_ui.action_text, UiColorBackground(), 0);
     lv_obj_center(s_ui.action_text);
     UpdateAction();
 
@@ -755,7 +756,7 @@ void OpenDetail(int index) {
         lv_obj_remove_style_all(upd_btn);
         lv_obj_set_size(upd_btn, lv_pct(100), 72);
         lv_obj_set_style_border_width(upd_btn, 2, 0);
-        lv_obj_set_style_border_color(upd_btn, lv_color_black(), 0);
+        lv_obj_set_style_border_color(upd_btn, UiColorForeground(), 0);
         lv_obj_set_style_radius(upd_btn, 0, 0);
         lv_obj_add_flag(upd_btn, LV_OBJ_FLAG_CLICKABLE);
         HapticAttachClick(upd_btn);
@@ -784,7 +785,7 @@ void OpenDetail(int index) {
         lv_obj_remove_style_all(wish_btn);
         lv_obj_set_size(wish_btn, lv_pct(100), 72);
         lv_obj_set_style_border_width(wish_btn, 2, 0);
-        lv_obj_set_style_border_color(wish_btn, lv_color_black(), 0);
+        lv_obj_set_style_border_color(wish_btn, UiColorForeground(), 0);
         lv_obj_set_style_radius(wish_btn, 0, 0);
         lv_obj_add_flag(wish_btn, LV_OBJ_FLAG_CLICKABLE);
         HapticAttachClick(wish_btn);
@@ -861,7 +862,7 @@ void OpenEditor() {
     lv_obj_remove_style_all(sheet);
     lv_obj_set_size(sheet, lv_pct(100), UiSx(260) + UiSy(54) + UiSx(7) + 28);
     lv_obj_align(sheet, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_set_style_bg_color(sheet, lv_color_white(), 0);
+    lv_obj_set_style_bg_color(sheet, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
     lv_obj_set_style_pad_hor(sheet, 24, 0);
     lv_obj_set_style_pad_bottom(sheet, 12, 0);
@@ -979,9 +980,9 @@ void OnShelfLibraryClicked(lv_event_t*) {
 lv_obj_t* CreateOpdsScreen() {
     ScreenSetIsHome(false);
     auto* scr = lv_obj_create(nullptr);
-    lv_obj_set_style_bg_color(scr, lv_color_white(), 0);
+    lv_obj_set_style_bg_color(scr, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
-    lv_obj_set_style_text_color(scr, lv_color_black(), 0);
+    lv_obj_set_style_text_color(scr, UiColorForeground(), 0);
     s_ui = Ui{};
     s_ui.scr = scr;
     lv_obj_add_event_cb(scr, [](lv_event_t* e) {
@@ -1032,7 +1033,7 @@ lv_obj_t* CreateOpdsScreen() {
     lv_obj_set_height(input_box, UiSy(50));
     lv_obj_set_flex_grow(input_box, 1);
     lv_obj_set_style_border_width(input_box, 2, 0);
-    lv_obj_set_style_border_color(input_box, lv_color_black(), 0);
+    lv_obj_set_style_border_color(input_box, UiColorForeground(), 0);
     lv_obj_set_style_radius(input_box, 0, 0);
     lv_obj_set_style_pad_hor(input_box, UiSx(14), 0);
     lv_obj_add_flag(input_box, LV_OBJ_FLAG_CLICKABLE);
@@ -1049,7 +1050,7 @@ lv_obj_t* CreateOpdsScreen() {
     lv_obj_set_size(cancel_btn, LV_SIZE_CONTENT, UiSy(50));
     lv_obj_set_style_pad_hor(cancel_btn, UiSx(14), 0);
     lv_obj_set_style_border_width(cancel_btn, 2, 0);
-    lv_obj_set_style_border_color(cancel_btn, lv_color_black(), 0);
+    lv_obj_set_style_border_color(cancel_btn, UiColorForeground(), 0);
     lv_obj_set_style_radius(cancel_btn, 0, 0);
     lv_obj_add_flag(cancel_btn, LV_OBJ_FLAG_CLICKABLE);
     Book_DisableScroll(cancel_btn);

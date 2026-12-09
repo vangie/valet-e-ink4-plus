@@ -17,6 +17,7 @@
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "ui/common/runtime/haptic_feedback.h"
 #include "ui/common/drawing/ui_theme.h"
+#include "ui/common/widgets/screen_common.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/home/home_screen.h"
 #include "business/wallpaper/wallpaper_active.h"
@@ -53,6 +54,7 @@ struct SettingsFrontlightTabSettingsFrontlightUi {
     int refresh_count = 0;
     lv_obj_t* depth_seg = nullptr;
     lv_obj_t* theme_seg = nullptr;
+    lv_obj_t* night_seg = nullptr;          // 白天 / 黑夜
     lv_obj_t* standby_seg = nullptr;        // 待机时屏上放什么
     lv_obj_t* standby_note = nullptr;
     int level_drawn = -1;
@@ -83,7 +85,7 @@ static void RefreshValet() {
         const int level = lit ? (std::clamp<int>(light.target_brightness(), 0, 100) + 5) / 10 : 0;
         if (level != s_ui.level_drawn) {
             for (int i = 0; i < 10; ++i)
-                lv_obj_set_style_bg_color(s_ui.blocks[i], i < level ? lv_color_black() : lv_color_white(), 0);
+                lv_obj_set_style_bg_color(s_ui.blocks[i], i < level ? UiColorForeground() : UiColorBackground(), 0);
             s_ui.level_drawn = level;
         }
         char value[8];
@@ -104,6 +106,7 @@ static void RefreshValet() {
     const char* hints[] = {LangString_SETTINGS_SCREEN_REFRESH_CLEAR_HINT,
         LangString_SETTINGS_SCREEN_REFRESH_BALANCED_HINT, LangString_SETTINGS_SCREEN_REFRESH_FAST_HINT};
     SetIfChanged(s_ui.refresh_hint, hints[std::clamp(static_cast<int>(profile), 0, 2)]);
+    SettingsValetSelect(s_ui.night_seg, UiThemeIsDark() ? 1 : 0);
     const int style = HomeScreen::LoadCardStyle();
     for (int i = 0; i < 5; ++i) if (kValetThemes[i] == style) SettingsValetSelect(s_ui.theme_seg, i);
     if (s_ui.standby_seg) {
@@ -356,6 +359,14 @@ static void OnStandbyStyle(lv_event_t* event) {
         ScreenLvAsync([](void*) { RefreshOptions(); });
     }, TaskDomain::Storage);
 }
+static void OnNightClicked(lv_event_t* event) {
+    const bool dark = reinterpret_cast<intptr_t>(lv_event_get_user_data(event)) != 0;
+    if (UiThemeIsDark() != dark && UiThemeSetDark(dark) && dark) {
+        ScreenShowToast(LangString_SETTINGS_THEME_NIGHT_HINT);
+    }
+    RefreshValet();
+}
+
 static void OnValetTheme(lv_event_t* event) {
     const int style = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(event)));
     if (HomeScreen::LoadCardStyle() != style) HomeScreen::SaveCardStyle(style);
@@ -398,8 +409,8 @@ static void BuildValet(lv_obj_t* page) {
             lv_obj_set_size(s_ui.blocks[i], kBlockW, 40);
             lv_obj_align(s_ui.blocks[i], LV_ALIGN_LEFT_MID, 0, 0);
             lv_obj_set_style_border_width(s_ui.blocks[i], 2, 0);
-            lv_obj_set_style_border_color(s_ui.blocks[i], lv_color_black(), 0);
-            lv_obj_set_style_bg_color(s_ui.blocks[i], lv_color_white(), 0);
+            lv_obj_set_style_border_color(s_ui.blocks[i], UiColorForeground(), 0);
+            lv_obj_set_style_bg_color(s_ui.blocks[i], UiColorBackground(), 0);
             lv_obj_set_style_bg_opa(s_ui.blocks[i], LV_OPA_COVER, 0);
             lv_obj_clear_flag(s_ui.blocks[i], LV_OBJ_FLAG_CLICKABLE);
         }
@@ -441,6 +452,13 @@ static void BuildValet(lv_obj_t* page) {
     const char* effects[] = {LangString_SETTINGS_SCREEN_PAGE_WIPE, LangString_SETTINGS_SCREEN_PAGE_DIRECT};
     s_ui.page_effect_seg = SettingsValetSegments(page, effects, 2, OnPageEffectClicked);
     #endif
+
+    SettingsValetGap(page);
+    SettingsValetLabel(page, LangString_SETTINGS_THEME_MODE);
+    const char* const nights[] = {LangString_QUICK_THEME_DAY, LangString_QUICK_THEME_NIGHT};
+    s_ui.night_seg = SettingsValetSegments(page, nights, 2, OnNightClicked);
+    SettingsValetNote(page, ValetText("黑夜：黑底白字。建议配合「清晰」刷新，残影会多一些。",
+                                      "Night: white on black. Best with Clear refresh; more ghosting."));
 
     SettingsValetGap(page);
     SettingsValetLabel(page, ValetText("待机时屏上放什么", "Standby shows"));

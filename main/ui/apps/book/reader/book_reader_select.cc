@@ -1,4 +1,5 @@
 #include "ui/apps/book/reader/book_reader_select.h"
+#include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/screen_common_nav.h"
 
 #include "assets/lang_config.h"
@@ -221,14 +222,14 @@ lv_obj_t* MakeHandle(int which) {
     EpdSetContentRole(h, EpdContentRole::GrayPanel);
     auto* bar = lv_obj_create(h);
     lv_obj_remove_style_all(bar);
-    lv_obj_set_style_bg_color(bar, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(bar, UiColorForeground(), 0);
     lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
     lv_obj_clear_flag(bar, LV_OBJ_FLAG_CLICKABLE);
     auto* dot = lv_obj_create(h);
     lv_obj_remove_style_all(dot);
     lv_obj_set_size(dot, kHandleDot, kHandleDot);
     lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(dot, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(dot, UiColorForeground(), 0);
     lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
     lv_obj_clear_flag(dot, LV_OBJ_FLAG_CLICKABLE);
     const auto data = reinterpret_cast<void*>(intptr_t(which));
@@ -391,7 +392,7 @@ void BuildCard() {
     if (!font) font = fontpack_lv_font_ui();
     const lv_font_t* small = fontpack_lv_font_get(25, 2);
     if (!small) small = font;
-    const lv_color_t white = lv_color_white(), black = lv_color_black();
+    const lv_color_t white = UiColorBackground(), black = UiColorForeground();
     const lv_color_t rule = lv_color_hex(0x8a8a88);
     const bool agent = AgentReady(), word = WordKind();
     const int width = lv_obj_get_width(scr) - 2 * kCardSide;
@@ -478,7 +479,7 @@ void BuildCard() {
         if (s.mode == Mode::kSentence) {
             lv_draw_triangle_dsc_t tri;
             lv_draw_triangle_dsc_init(&tri);
-            tri.color = lv_color_white();
+            tri.color = UiColorBackground();
             tri.opa = LV_OPA_COVER;
             const lv_point_precise_t q[4] = {P(edge_x(1, true), a.y1), P(edge_x(2, true), a.y1),
                                              P(edge_x(2, false), a.y2), P(edge_x(1, false), a.y2)};

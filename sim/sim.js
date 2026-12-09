@@ -181,6 +181,7 @@ function render() {
   if (state.toast && !state.off && !state.booting) html += `<div class="toast">${esc(state.toast)}</div>`;
   panel.lang = L("zh-CN", "en");
   panel.classList.toggle("v2", isV2());
+  panel.classList.toggle("night", isV2() && state.night === "night");   // 黑夜模式：整屏反色，图片不反
   panel.innerHTML = html;
   // 官方设计：设置里换了系统字体，整个界面跟着换（正文用阅读字体，不受影响）。
   panel.style.fontFamily = !isV2() && state.systemFont ? systemFontFamily() : "";

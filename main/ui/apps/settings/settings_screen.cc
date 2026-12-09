@@ -5,6 +5,7 @@
 #include <esp_app_desc.h>
 #include <esp_log.h>
 #include "config.h"
+#include "ui/common/drawing/ui_theme.h"
 #include "sdkconfig.h"
 #include "assets/lang_config.h"
 #include "assets/lang_charging.h"
@@ -243,7 +244,7 @@ static void SetHeading(const char* text);
 static void DrawLine(lv_layer_t* layer, int x1, int y1, int x2, int y2, int width) {
     lv_draw_line_dsc_t line;
     lv_draw_line_dsc_init(&line);
-    line.color = lv_color_black();
+    line.color = UiColorForeground();
     line.width = width;
     line.opa = LV_OPA_COVER;
     line.round_start = line.round_end = 1;
@@ -265,7 +266,7 @@ static void DrawGlyph(lv_event_t* e) {
     auto Ring = [&](int cx, int cy, int r, int from, int to) {
         lv_draw_arc_dsc_t arc;
         lv_draw_arc_dsc_init(&arc);
-        arc.color = lv_color_black();
+        arc.color = UiColorForeground();
         arc.width = w;
         arc.opa = LV_OPA_COVER;
         arc.rounded = 1;
@@ -377,8 +378,8 @@ static void AddLevel(lv_obj_t* box, Glyph glyph, const char* name, int value, bo
         lv_obj_set_size(block, kBlockW, 38);
         lv_obj_align(block, LV_ALIGN_LEFT_MID, 0, 0);
         lv_obj_set_style_border_width(block, 2, 0);
-        lv_obj_set_style_border_color(block, lv_color_black(), 0);
-        lv_obj_set_style_bg_color(block, i < filled ? lv_color_black() : lv_color_white(), 0);
+        lv_obj_set_style_border_color(block, UiColorForeground(), 0);
+        lv_obj_set_style_bg_color(block, i < filled ? UiColorForeground() : UiColorBackground(), 0);
         lv_obj_set_style_bg_opa(block, LV_OPA_COVER, 0);
         lv_obj_clear_flag(block, LV_OBJ_FLAG_CLICKABLE);
     }
@@ -393,7 +394,7 @@ static lv_obj_t* AddQuickBox() {
     lv_obj_remove_style_all(box);
     lv_obj_set_size(box, lv_pct(100), LV_SIZE_CONTENT);
     lv_obj_set_style_border_width(box, 3, 0);
-    lv_obj_set_style_border_color(box, lv_color_black(), 0);
+    lv_obj_set_style_border_color(box, UiColorForeground(), 0);
     lv_obj_set_style_pad_hor(box, 22, 0);
     lv_obj_set_style_pad_ver(box, 7, 0);
     lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
@@ -418,7 +419,7 @@ static void AddRow(const char* title, const char* detail, lv_event_cb_t callback
     lv_obj_set_size(row, lv_pct(100), glyph >= 0 ? 134 : two ? 112 : 84);
     lv_obj_set_style_border_width(row, 2, 0);
     lv_obj_set_style_border_side(row, LV_BORDER_SIDE_BOTTOM, 0);
-    lv_obj_set_style_border_color(row, lv_color_black(), 0);
+    lv_obj_set_style_border_color(row, UiColorForeground(), 0);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
     HapticAttachClick(row);
@@ -690,7 +691,7 @@ static void ShowGroup(int group) {
             auto* rule = lv_obj_create(s_ui.content_page);
             lv_obj_remove_style_all(rule);
             lv_obj_set_size(rule, lv_pct(100), 3);
-            lv_obj_set_style_bg_color(rule, lv_color_black(), 0);
+            lv_obj_set_style_bg_color(rule, UiColorForeground(), 0);
             lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
             // One row per thing to manage, each with its current state, grouped as in the design.
             char line[128];
@@ -730,7 +731,7 @@ static void ShowOverview() {
     auto* rule = lv_obj_create(s_ui.content_page);
     lv_obj_remove_style_all(rule);
     lv_obj_set_size(rule, lv_pct(100), 3);
-    lv_obj_set_style_bg_color(rule, lv_color_black(), 0);
+    lv_obj_set_style_bg_color(rule, UiColorForeground(), 0);
     lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
     lv_obj_set_style_margin_top(rule, 16, 0);
     const auto provider = ChatCloudActiveProvider();
@@ -854,10 +855,10 @@ static lv_obj_t* CreateInternal() {
     lv_obj_t* scr = lv_obj_create(nullptr);
     s_settings_scr = scr;
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_style_bg_color(scr, lv_color_white(), 0);
+    lv_obj_set_style_bg_color(scr, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
     lv_obj_set_style_text_font(scr, fontpack_lv_font_ui(), 0);
-    lv_obj_set_style_text_color(scr, lv_color_black(), 0);
+    lv_obj_set_style_text_color(scr, UiColorForeground(), 0);
     lv_obj_add_event_cb(scr, OnScreenDeleted, LV_EVENT_DELETE, nullptr);
 
     EpdStatusBar status = ScreenCreateStatusBar(scr);
