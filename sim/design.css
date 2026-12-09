@@ -61,9 +61,11 @@ body { font-family: "PingFang SC", "Avenir Next", "Helvetica Neue", sans-serif; 
 .v-c-time i { font-style: normal; position: relative; top: -0.114em; }
 .v-wxr { position: absolute; left: 0; right: 0; top: 83px; display: flex; align-items: center; justify-content: center; gap: 3px; font: 400 10.8px/1.2 "Avenir Next", "PingFang SC", sans-serif; letter-spacing: 0.3px; color: var(--g1); white-space: nowrap; }
 .v-wxr b { font-weight: 400; color: var(--ink); }
+/* 城市、天气、温度都是粗体，两个图标都是空心（固件首页，用户 2026-12-09） */
+.v-wxr { font-weight: 600; color: var(--ink); }
+.v-wxr b { font-weight: 600; }
 .v-wx-place { display: inline-flex; align-items: center; gap: 2px; margin-right: 3px; color: var(--ink); }
-.v-pin { width: 8px; height: 10px; fill: var(--ink); position: relative; top: -0.6px; }
-.v-pin circle { fill: var(--paper); }
+.v-pin { width: 8px; height: 10px; fill: none; stroke: var(--ink); stroke-width: 2.6; position: relative; top: -0.6px; }
 /* 天气图标：和灰字同样深浅；中心对准文字的中心（图标比字高，按中心对齐，不按底线） */
 .v-wx { position: relative; top: -1.7px; width: 15px; height: 15px; flex: none; }   /* 不再变淡：固件首页用加粗的 42 px 图（用户 2026-12-09） */
 /* AI 键提示：贴着屏幕右边缘的黑色斜切签，左边是首页统一的「/」斜边，只放声纹，中心正对机身右侧 AI 键 */

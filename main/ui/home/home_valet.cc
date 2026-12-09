@@ -349,7 +349,7 @@ void BuildHero(lv_obj_t* root) {
     lv_obj_set_flex_align(s.wx_row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(s.wx_row, 8, 0);
     lv_obj_align(s.wx_row, LV_ALIGN_TOP_MID, 0, kWeatherY);
-    // 定位图标 + 城市（用户 2026-12-09）；城市用常规字重，和后面粗体的天气分开
+    // 定位图标 + 城市（用户 2026-12-09）：空心图标、粗体城市，和后面空心的天气图标、粗体天气一致
     s.wx_place = Box(s.wx_row, 0, 0, LV_SIZE_CONTENT, kWeatherH);
     lv_obj_set_flex_flow(s.wx_place, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(s.wx_place, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -362,7 +362,7 @@ void BuildHero(lv_obj_t* root) {
     lv_obj_set_style_image_recolor_opa(pin, LV_OPA_COVER, 0);
     lv_obj_set_style_translate_y(pin, -2, 0);   // 和天气图标一样往上提一点，对齐字的墨迹
     HomeIconSetFullSource(pin, "A:ic_v_pin.spng");
-    s.wx_city = Label(s.wx_place, "", Body());
+    s.wx_city = Label(s.wx_place, "", Strong());
     lv_obj_add_flag(s.wx_place, LV_OBJ_FLAG_HIDDEN);
     auto* icon_box = Box(s.wx_row, 0, 0, kWeatherH, kWeatherH);
     lv_obj_add_flag(icon_box, LV_OBJ_FLAG_HIDDEN);
