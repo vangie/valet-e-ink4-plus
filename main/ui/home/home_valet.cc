@@ -352,8 +352,12 @@ void BuildHero(lv_obj_t* root) {
     auto* hint = Box(root, LV_HOR_RES - kHintW, kHintY, kHintW, kHintH);
     lv_obj_add_event_cb(hint, DrawHint, LV_EVENT_DRAW_MAIN, nullptr);
     // 只有图标的话看不出这是入口（用户 2026-12-09）：底下一行小字，说旁边那颗键是干什么的
+    // 左边缘对齐上面黑块的左下角（用户 2026-12-09）；英文太长出了屏幕就往左挪
     auto* key_note = Label(root, Text("按住提问", "Hold to ask"), Small());
-    lv_obj_align(key_note, LV_ALIGN_TOP_RIGHT, -kSide, kHintY + kHintH + 8);
+    lv_obj_update_layout(key_note);
+    const int note_w = static_cast<int>(lv_obj_get_width(key_note));
+    const int note_x = LV_HOR_RES - kHintW + note_w <= LV_HOR_RES - 6 ? LV_HOR_RES - kHintW : LV_HOR_RES - 6 - note_w;
+    lv_obj_set_pos(key_note, note_x, kHintY + kHintH + 8);
 }
 
 // ── The two blocks (user 2026-12-09): 4G 通话 on the left when a card can call, else 提问
@@ -450,7 +454,7 @@ void BuildPair(lv_obj_t* root) {
         auto* title = Label(hit, name, &kValetTitleFont, left);
         lv_obj_set_style_text_letter_space(title, 4, 0);
         auto* note = Label(hit, kind == kChoiceAsk ? Text("按住，说一句", "Hold and say it") :
-            kind == kChoiceCall ? Text("接通就聊", "Just talk") : kind == kChoicePhone ? Text("拨号就打", "Dial and talk") :
+            kind == kChoiceCall ? Text("接通就聊", "Just talk") : kind == kChoicePhone ? Text("蜂窝通话", "Cellular call") :
             path.empty() ? Text("去书架挑一本", "Pick a book") : "", Small(), left);
         if (kind == kChoicePhone) {
             // The phone app's own icon, where the other blocks draw theirs; white on the black block.
