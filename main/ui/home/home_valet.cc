@@ -450,7 +450,7 @@ void BuildPair(lv_obj_t* root) {
         auto* title = Label(hit, name, &kValetTitleFont, left);
         lv_obj_set_style_text_letter_space(title, 4, 0);
         auto* note = Label(hit, kind == kChoiceAsk ? Text("按住，说一句", "Hold and say it") :
-            kind == kChoiceCall ? Text("接通就聊", "Just talk") : kind == kChoicePhone ? Text("拨号 · 通讯录", "Dial · Contacts") :
+            kind == kChoiceCall ? Text("接通就聊", "Just talk") : kind == kChoicePhone ? Text("拨号就打", "Dial and talk") :
             path.empty() ? Text("去书架挑一本", "Pick a book") : "", Small(), left);
         if (kind == kChoicePhone) {
             // The phone app's own icon, where the other blocks draw theirs; white on the black block.

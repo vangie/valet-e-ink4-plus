@@ -715,7 +715,7 @@ function v2Home() {
   const pairArt = `<polygon class="dark" ${phone ? `data-go="phone"` : "data-ask"} points="0.6,0.6 127,0.6 96,133.4 0.6,133.4" />
         <polygon ${call ? `class="${liveOk ? "" : "off"}" data-live` : askRight ? "data-ask" : `data-go="reader"`} points="134,0.6 221.4,0.6 221.4,133.4 103,133.4" />`;
   const leftBlock = phone
-    ? `<div class="v-ask">${ic("phone")}<b>${L("4G 通话", "4G Call")}</b><span>${L("拨号 · 通讯录", "Dial · Contacts")}</span></div>`
+    ? `<div class="v-ask">${ic("phone")}<b>${L("4G 通话", "4G Call")}</b><span>${L("拨号就打", "Dial and talk")}</span></div>`
     : `<div class="v-ask">${ic("mic")}<b>${L("提问", "Ask")}</b><span>${L("按住，说一句", "Hold and say it")}</span></div>`;
   const callBlock = call
     ? `<div class="v-call${liveOk ? "" : " off"}">${ic("wave")}<b>${L("AI 通话", "AI Call")}</b><span>${liveOk ? L("接通就聊", "Just talk") : L("还没配置通话", "Call not set up")}</span></div>`
