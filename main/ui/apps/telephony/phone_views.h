@@ -41,8 +41,9 @@ void PhoneCreateEmptyHint(lv_obj_t* parent, const char* text);
 lv_obj_t* PhoneCreateSingleLineInput(lv_obj_t* parent, const char* hint, lv_coord_t width, lv_coord_t height,
                                     lv_coord_t cursor_width);
 
-/** @brief 创建页面键盘浮层，点击输入区外部时调用 dismiss，键盘确认时调用 confirm。 */
-lv_obj_t* PhoneCreateKeyboardOverlay(lv_obj_t* input, lv_obj_t* field, lv_event_cb_t dismiss, void (*confirm)());
+/** @brief 创建页面键盘浮层，点击输入区外部时调用 dismiss，键盘确认时调用 confirm；chinese=false 时是拨号键盘（号码）。 */
+lv_obj_t* PhoneCreateKeyboardOverlay(lv_obj_t* input, lv_obj_t* field, lv_event_cb_t dismiss, void (*confirm)(),
+                                     bool chinese = true);
 
 /** @brief 处理通话列表的触摸翻页手势。 */
 void PhoneListGesture(lv_event_t* event);

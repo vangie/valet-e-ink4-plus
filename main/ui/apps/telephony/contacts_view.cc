@@ -6,6 +6,7 @@
 #include "assets/lang_config.h"
 #include "assets/lang_screen.h"
 #include "business/telephony/phone_contacts.h"
+#include "ui/home/valet_page.h"
 #include "ui/apps/telephony/phone_views.h"
 #include "ui/common/drawing/font/font_awesome.h"
 #include "ui/common/drawing/font/ui_fonts.h"
@@ -21,7 +22,6 @@ static constexpr lv_coord_t kAvatar = UiSx(40);
 static constexpr lv_coord_t kCallBtn = UiSx(40);
 static constexpr lv_coord_t kBarTop = UiSy(16);
 static constexpr lv_coord_t kBarH = UiSy(50);
-static constexpr lv_coord_t kBarBorder = 2;
 static constexpr uint32_t kDeleteHoldMs = 800;     // 长于 LVGL 默认长按，避免点按稍慢就弹删除
 static constexpr lv_coord_t kHoldSlop = UiSx(12);  // 按住期间位移超过此值视为滑动，不再触发长按或点击
 
@@ -222,29 +222,54 @@ static void OnSearchChanged(lv_event_t*) try {
     ScreenShowToast(LangString_COMMON_MEMORY_RETRY);
 }
 
+// 「新增联系人」：一组里的黑色斜切块（Valet 斜切按钮组，和电话分栏同一个斜度：高的 3/8），白字
+static lv_coord_t AddSlantSpan() {
+    return kBarH * 3 / 8;
+}
+
+static void DrawAddSlant(lv_event_t* e) {
+    lv_area_t a;
+    lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_current_target(e)), &a);
+    auto P = [](int x, int y) { return lv_point_precise_t{static_cast<lv_value_precise_t>(x), static_cast<lv_value_precise_t>(y)}; };
+    lv_draw_triangle_dsc_t tri;
+    lv_draw_triangle_dsc_init(&tri);
+    tri.color = UiColorForeground();
+    tri.opa = LV_OPA_COVER;
+    // 左边斜：上面靠右、下面靠左
+    const lv_point_precise_t q[4] = {P(a.x1 + AddSlantSpan(), a.y1), P(a.x2 + 1, a.y1), P(a.x2 + 1, a.y2 + 1), P(a.x1, a.y2 + 1)};
+    tri.p[0] = q[0]; tri.p[1] = q[1]; tri.p[2] = q[2];
+    lv_draw_triangle(lv_event_get_layer(e), &tri);
+    tri.p[1] = q[2]; tri.p[2] = q[3];
+    lv_draw_triangle(lv_event_get_layer(e), &tri);
+}
+
 static void CreateAddButton(lv_obj_t* parent) {
     lv_obj_t* btn = lv_obj_create(parent);
     lv_obj_remove_style_all(btn);
     lv_obj_set_size(btn, LV_SIZE_CONTENT, lv_pct(100));
-    lv_obj_set_style_pad_hor(btn, UiSx(12), 0);
+    lv_obj_set_style_pad_left(btn, AddSlantSpan() + UiSx(6), 0);
+    lv_obj_set_style_pad_right(btn, UiSx(12), 0);
     lv_obj_set_style_pad_column(btn, UiSx(6), 0);
     lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
     HapticAttachClick(btn);
+    lv_obj_add_event_cb(btn, DrawAddSlant, LV_EVENT_DRAW_MAIN, nullptr);
     lv_obj_add_event_cb(btn, [](lv_event_t*) { PhoneShellShowContactForm(); }, LV_EVENT_CLICKED, nullptr);
     lv_obj_t* plus = lv_label_create(btn);
     lv_label_set_text(plus, "+");
     lv_obj_set_style_text_font(plus, UiFont(UiFontRole::LargeEmphasis), 0);
+    lv_obj_set_style_text_color(plus, UiColorBackground(), 0);
     lv_obj_t* label = lv_label_create(btn);
     lv_label_set_text(label, LangString_PHONE_ADD_TITLE);
     lv_obj_set_style_text_font(label, UiFont(UiFontRole::CaptionEmphasis), 0);
+    lv_obj_set_style_text_color(label, UiColorBackground(), 0);
     lv_obj_clear_flag(plus, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
 }
 
-// 左侧搜索框与右侧新增按钮共用一个圆角描边框，中间竖线分隔
+// 左侧搜索框与右侧新增按钮共用一个直角描边框（斜切按钮组的线宽），右边是黑色斜切的「新增联系人」
 static void CreateSearchBar(lv_obj_t* parent, lv_coord_t width) {
     lv_obj_t* bar = lv_obj_create(parent);
     s_ui.bar = bar;
@@ -254,7 +279,7 @@ static void CreateSearchBar(lv_obj_t* parent, lv_coord_t width) {
     lv_obj_set_style_bg_color(bar, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(bar, UiColorForeground(), 0);
-    lv_obj_set_style_border_width(bar, kBarBorder, 0);
+    lv_obj_set_style_border_width(bar, kValetSlantBorder, 0);
     lv_obj_set_style_radius(bar, 0, 0);  // Valet：直角
     lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -282,13 +307,6 @@ static void CreateSearchBar(lv_obj_t* parent, lv_coord_t width) {
     lv_obj_set_flex_grow(input, 1);
     lv_obj_add_event_cb(input, OpenSearchKeyboard, LV_EVENT_CLICKED, nullptr);
     lv_obj_add_event_cb(input, OnSearchChanged, LV_EVENT_VALUE_CHANGED, nullptr);
-
-    lv_obj_t* divider = lv_obj_create(bar);
-    lv_obj_remove_style_all(divider);
-    lv_obj_set_size(divider, kBarBorder, lv_pct(100));
-    lv_obj_set_style_bg_color(divider, UiColorForeground(), 0);
-    lv_obj_set_style_bg_opa(divider, LV_OPA_COVER, 0);
-    lv_obj_clear_flag(divider, LV_OBJ_FLAG_CLICKABLE);
 
     CreateAddButton(bar);
 }

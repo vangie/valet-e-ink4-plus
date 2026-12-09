@@ -22,7 +22,8 @@
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/runtime/page_lifecycle.h"
 #include "ui/common/runtime/screen_common_nav.h"
-#include "ui/common/widgets/ime/zh_CN/screen_pinyin_input.h"
+#include "ui/common/widgets/screen_keyboard.h"
+#include "ui/common/drawing/font/valet_fonts.h"
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/screen_scrollbar.h"
 #include "ui/home/valet_page.h"
@@ -537,7 +538,154 @@ lv_obj_t* PhoneCreateSingleLineInput(lv_obj_t* parent, const char* hint, lv_coor
     return input;
 }
 
-lv_obj_t* PhoneCreateKeyboardOverlay(lv_obj_t* input, lv_obj_t* field, lv_event_cb_t dismiss, void (*confirm)()) {
+// ── 号码用的拨号键盘：和拨号页一样的方格键（直角、2 px 框、44 px 数字），右边一列是删除和确认。
+//   1 2 3 ⌫
+//   4 5 6 ⌫      ⌫ 点一下删一位，按住清空
+//   7 8 9 ✓      ✓ 黑底，同全键盘的勾选
+//   + 0 # ✓
+namespace {
+struct NumberPad {
+    lv_obj_t* textarea = nullptr;
+    void (*confirm)() = nullptr;
+};
+
+void PadKeyStyle(lv_obj_t* key, bool dark) {
+    lv_obj_remove_style_all(key);
+    lv_obj_set_style_border_color(key, UiColorForeground(), 0);
+    lv_obj_set_style_border_width(key, 2, 0);
+    lv_obj_set_style_bg_color(key, dark ? UiColorForeground() : UiColorBackground(), 0);
+    lv_obj_set_style_bg_opa(key, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(key, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(key, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(key, kTouchUiOwnsHorizontalDrag);
+    HapticAttachClick(key);
+}
+
+// 按字形墨迹上下居中（拨号页同样做法），不受字体行框留白影响
+lv_obj_t* PadLabel(lv_obj_t* key, const char* text, const lv_font_t* font, lv_coord_t key_h) {
+    lv_obj_t* label = lv_label_create(key);
+    lv_label_set_text(label, text);
+    lv_obj_set_style_text_font(label, font, 0);
+    lv_obj_set_style_text_color(label, UiColorForeground(), 0);
+    lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
+    lv_coord_t top = LV_COORD_MAX, bottom = LV_COORD_MIN;
+    for (const char* p = text; *p != '\0'; ++p) {   // 只有 ASCII
+        lv_font_glyph_dsc_t g{};
+        if (lv_font_get_glyph_dsc(font, &g, static_cast<uint8_t>(*p), 0) && g.box_h > 0) {
+            const lv_coord_t t = font->line_height - font->base_line - g.box_h - g.ofs_y;
+            top = std::min(top, t);
+            bottom = std::max<lv_coord_t>(bottom, t + g.box_h);
+        }
+    }
+    if (top > bottom) {
+        lv_obj_center(label);
+    } else {
+        lv_obj_align(label, LV_ALIGN_TOP_MID, 0, (key_h - 4 - (bottom - top)) / 2 - top);   // 4 = 上下框
+    }
+    return label;
+}
+
+// 退格符号：字体里没有，和拨号页一样用折线画左尖头框加叉号
+void PadBackspaceGlyph(lv_obj_t* key) {
+    static constexpr lv_coord_t W = 36, H = 28, T = W * 3 / 10;
+    static const lv_point_precise_t kFrame[] = {{T, 1}, {W - 1, 1}, {W - 1, H - 1}, {T, H - 1}, {1, H / 2}, {T, 1}};
+    static const lv_point_precise_t kCross1[] = {{W * 9 / 20, H * 3 / 10}, {W * 15 / 20, H * 7 / 10}};
+    static const lv_point_precise_t kCross2[] = {{W * 15 / 20, H * 3 / 10}, {W * 9 / 20, H * 7 / 10}};
+    lv_obj_t* glyph = lv_obj_create(key);
+    lv_obj_remove_style_all(glyph);
+    lv_obj_set_size(glyph, W, H);
+    lv_obj_center(glyph);
+    lv_obj_clear_flag(glyph, LV_OBJ_FLAG_CLICKABLE);
+    const struct { const lv_point_precise_t* points; uint32_t count; } kParts[] = {{kFrame, 6}, {kCross1, 2}, {kCross2, 2}};
+    for (const auto& part : kParts) {
+        lv_obj_t* line = lv_line_create(glyph);
+        lv_line_set_points(line, part.points, part.count);
+        lv_obj_set_style_line_width(line, 3, 0);
+        lv_obj_set_style_line_rounded(line, true, 0);
+        lv_obj_set_style_line_color(line, UiColorForeground(), 0);
+    }
+}
+
+lv_obj_t* CreateNumberPad(lv_obj_t* parent, lv_obj_t* textarea, void (*confirm)()) {
+    auto* pad = new (std::nothrow) NumberPad{textarea, confirm};
+    if (pad == nullptr) {
+        return nullptr;
+    }
+    const lv_coord_t height = ScreenKeyboardForTextareaHeight();
+    lv_obj_t* sheet = lv_obj_create(parent);
+    lv_obj_remove_style_all(sheet);
+    lv_obj_set_size(sheet, lv_pct(100), height);
+    lv_obj_align(sheet, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_style_bg_color(sheet, UiColorBackground(), 0);
+    lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_side(sheet, LV_BORDER_SIDE_TOP, 0);
+    lv_obj_set_style_border_width(sheet, 1, 0);
+    lv_obj_set_style_border_color(sheet, UiColorForeground(), 0);
+    lv_obj_clear_flag(sheet, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(sheet, LV_OBJ_FLAG_CLICKABLE);   // 键之间的空隙不落到下面的页面
+    lv_obj_add_event_cb(sheet, [](lv_event_t* e) {
+        if (lv_event_get_target_obj(e) == lv_event_get_current_target_obj(e)) {
+            delete static_cast<NumberPad*>(lv_event_get_user_data(e));
+        }
+    }, LV_EVENT_DELETE, pad);
+
+    constexpr lv_coord_t kSide = kValetPageSide, kGap = 12, kTop = 16, kBottom = 16;
+    const lv_coord_t w = LV_HOR_RES - 2 * kSide;
+    const lv_coord_t key_w = (w - 3 * kGap) / 4;
+    const lv_coord_t key_h = (height - kTop - kBottom - 3 * kGap) / 4;
+    static const char* const kDigits[4][3] = {{"1", "2", "3"}, {"4", "5", "6"}, {"7", "8", "9"}, {"+", "0", "#"}};
+    for (int r = 0; r < 4; ++r) {
+        for (int c = 0; c < 3; ++c) {
+            lv_obj_t* key = lv_obj_create(sheet);
+            PadKeyStyle(key, false);
+            lv_obj_set_size(key, key_w, key_h);
+            lv_obj_set_pos(key, kSide + c * (key_w + kGap), kTop + r * (key_h + kGap));
+            PadLabel(key, kDigits[r][c], &kValetDialFont, key_h);
+            lv_obj_add_event_cb(key, [](lv_event_t* e) {
+                auto* pad = static_cast<NumberPad*>(lv_event_get_user_data(e));
+                auto* label = lv_obj_get_child(lv_event_get_current_target_obj(e), 0);
+                lv_textarea_add_text(pad->textarea, lv_label_get_text(label));
+            }, LV_EVENT_CLICKED, pad);
+        }
+    }
+    const lv_coord_t right_x = kSide + 3 * (key_w + kGap);
+    lv_obj_t* erase = lv_obj_create(sheet);
+    PadKeyStyle(erase, false);
+    lv_obj_set_size(erase, key_w, 2 * key_h + kGap);
+    lv_obj_set_pos(erase, right_x, kTop);
+    PadBackspaceGlyph(erase);
+    lv_obj_add_event_cb(erase, [](lv_event_t* e) {
+        lv_textarea_delete_char(static_cast<NumberPad*>(lv_event_get_user_data(e))->textarea);
+    }, LV_EVENT_CLICKED, pad);
+    lv_obj_add_event_cb(erase, [](lv_event_t* e) {
+        lv_textarea_set_text(static_cast<NumberPad*>(lv_event_get_user_data(e))->textarea, "");
+    }, LV_EVENT_LONG_PRESSED, pad);
+    lv_obj_t* done = lv_obj_create(sheet);
+    PadKeyStyle(done, true);
+    lv_obj_set_size(done, key_w, 2 * key_h + kGap);
+    lv_obj_set_pos(done, right_x, kTop + 2 * (key_h + kGap));
+    // 勾也用折线画：图标字体里的勾在这块黑键上太小
+    static const lv_point_precise_t kCheck[] = {{2, 17}, {13, 28}, {38, 3}};
+    lv_obj_t* tick = lv_line_create(done);
+    lv_line_set_points(tick, kCheck, 3);
+    lv_obj_set_style_line_width(tick, 4, 0);
+    lv_obj_set_style_line_rounded(tick, true, 0);
+    lv_obj_set_style_line_color(tick, UiColorBackground(), 0);
+    lv_obj_clear_flag(tick, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_center(tick);
+    lv_obj_add_event_cb(done, [](lv_event_t* e) {
+        auto* pad = static_cast<NumberPad*>(lv_event_get_user_data(e));
+        if (pad->confirm) {
+            // 下一轮再调：回调会删掉这块键盘
+            lv_async_call([](void* fn) { reinterpret_cast<void (*)()>(fn)(); }, reinterpret_cast<void*>(pad->confirm));
+        }
+    }, LV_EVENT_CLICKED, pad);
+    return sheet;
+}
+}  // namespace
+
+lv_obj_t* PhoneCreateKeyboardOverlay(lv_obj_t* input, lv_obj_t* field, lv_event_cb_t dismiss, void (*confirm)(),
+                                     bool chinese) {
     lv_obj_t* screen = lv_obj_get_screen(field);
     lv_obj_t* panel = lv_obj_create(screen);
     lv_obj_remove_style_all(panel);
@@ -548,7 +696,7 @@ lv_obj_t* PhoneCreateKeyboardOverlay(lv_obj_t* input, lv_obj_t* field, lv_event_
     // 保留输入区与键盘的触摸，其余区域点击时收起键盘。
     lv_area_t bounds{};
     lv_obj_get_coords(field, &bounds);
-    const lv_coord_t keyboard_top = lv_obj_get_height(screen) - ScreenPinyinInputPreferredHeight();
+    const lv_coord_t keyboard_top = lv_obj_get_height(screen) - ScreenKeyboardForTextareaHeight();
     auto create_dismiss_area = [&](lv_coord_t y, lv_coord_t height) {
         if (height <= 0) {
             return;
@@ -563,7 +711,9 @@ lv_obj_t* PhoneCreateKeyboardOverlay(lv_obj_t* input, lv_obj_t* field, lv_event_
     create_dismiss_area(0, bounds.y1);
     create_dismiss_area(bounds.y2 + 1, keyboard_top - bounds.y2 - 1);
 
-    if (ScreenPinyinInputCreate(panel, input, confirm) == nullptr) {
+    // 文字用 Valet 系统键盘（和书架搜书同一个，词库、下载和官方拼音键盘共用）；号码用拨号键盘
+    lv_obj_t* keyboard = chinese ? ScreenKeyboardForTextarea(panel, input, confirm) : CreateNumberPad(panel, input, confirm);
+    if (keyboard == nullptr) {
         lv_obj_delete(panel);
         return nullptr;
     }

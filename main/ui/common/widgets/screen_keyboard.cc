@@ -10,6 +10,8 @@
 #include <esp_log.h>
 #include "assets/lang_config.h"
 #include "boards/common/storage/sd_access.h"
+#include "business/ime/dictionary_download.h"
+#include "infra/storage/sd_paths.h"
 #include "infra/ime/zh_CN/pinyin_composition.h"
 #include "ui/common/widgets/screen_keyboard.h"
 #include "ui/common/widgets/screen_pinyin_dict.h"
@@ -55,7 +57,7 @@ enum class ScreenKeyboardKbAction : uint8_t {
 // SD 词库（fonts_ime/zh-CN/pinyin-dictionary.bin）状态；不可用时本次挂载内改用内置字表
 enum class ScreenKeyboardDict : uint8_t { kUnknown, kReady, kUnavailable };
 // 最近一次后台查询的用途
-enum class ScreenKeyboardLookup : uint8_t { kNone, kPinyin, kEnglish };
+enum class ScreenKeyboardLookup : uint8_t { kNone, kPinyin, kEnglish, kProbe };  // kProbe：打开时探一下有没有词库
 
 struct ScreenKeyboardKbKeyDesc {
     const char* label = nullptr;                                    // 显示
@@ -138,7 +140,11 @@ struct ScreenKeyboardKeyboard {
     ScreenKeyboardKbAction pending_commit = ScreenKeyboardKbAction::kEmpty;  // 结果到达前按下的空格 / 确认。
     ScreenKeyboardDict dict = ScreenKeyboardDict::kUnknown;  // SD 词库状态。
     unsigned dict_mount = 0;                      // 判定不可用时的挂载代次。
-    bool dict_warned = false;                     // 词库损坏只提示一次。
+    bool dict_missing = false;                    // SD 上没有词库（或损坏）：候选栏位置给出「下载」。
+    lv_obj_t* notice = nullptr;                   // 盖在候选栏上的词库提示，同样大小。
+    lv_obj_t* notice_label = nullptr;
+    lv_obj_t* notice_btn_label = nullptr;
+    lv_timer_t* download_poll = nullptr;          // 下载进行中时刷新进度。
 
     lv_obj_t* cand_bar = nullptr;              // 顶部拼音与候选词栏。
     lv_obj_t* py_label = nullptr;              // 拼音字母显示。
@@ -180,6 +186,8 @@ struct ScreenKeyboardKeyboard {
     void PickCandidate(int slot, bool touch);
     void CommitPinyin();
     void ClearPinyin();
+    void RefreshNotice();
+    void NoticeClicked();
     void Layout();
     void Rebuild();
 };
@@ -265,7 +273,7 @@ bool ScreenKeyboardKeyboard::StartLookup(ScreenKeyboardLookup kind, const std::s
         }
         dict = ScreenKeyboardDict::kUnknown;  // 换卡或重新挂载后再试
     }
-    if (key.empty() || key.size() > PinyinDictionary::kMaxKeyBytes) {
+    if ((key.empty() && kind != ScreenKeyboardLookup::kProbe) || key.size() > PinyinDictionary::kMaxKeyBytes) {
         return false;
     }
     if (lookup_pending && lookup_for == kind && lookup_key == key) {
@@ -324,7 +332,8 @@ bool ScreenKeyboardKeyboard::Pending() {
         return false;
     }
     const bool still = allow_zh && mode == ScreenKeyboardKbMode::kEn &&
-                       ((lookup_for == ScreenKeyboardLookup::kPinyin && zh_mode && py_buf == lookup_key) ||
+                       (lookup_for == ScreenKeyboardLookup::kProbe ||
+                        (lookup_for == ScreenKeyboardLookup::kPinyin && zh_mode && py_buf == lookup_key) ||
                         (lookup_for == ScreenKeyboardLookup::kEnglish && !zh_mode && !url_hint_mode &&
                          EnglishPrefix() == lookup_key));
     if (!still) {
@@ -346,6 +355,18 @@ void ScreenKeyboardKeyboard::PollLookup() {
         return;
     }
     lookup_pending = false;
+    if (lookup_for == ScreenKeyboardLookup::kProbe) {
+        if (status == PinyinDictionary::Result::Missing || status == PinyinDictionary::Result::Invalid) {
+            dict = ScreenKeyboardDict::kUnavailable;
+            dict_mount = lookup_mount;
+            dict_missing = true;
+        } else if (status == PinyinDictionary::Result::Ready) {
+            dict = ScreenKeyboardDict::kReady;
+            dict_missing = false;
+        }
+        RefreshNotice();
+        return;
+    }
     PinyinComposition parsed;
     bool ok = status == PinyinDictionary::Result::Ready;
     if (ok) {
@@ -364,12 +385,9 @@ void ScreenKeyboardKeyboard::PollLookup() {
         // 缺失或损坏：本次挂载内直接用内置字表，不再每个字母读卡
         dict = ScreenKeyboardDict::kUnavailable;
         dict_mount = lookup_mount;
+        dict_missing = true;
         ESP_LOGI(kKbTag, "operation=lookup_dictionary result=%s; built-in table used",
                  status == PinyinDictionary::Result::Missing ? "missing" : "invalid");
-        if (status != PinyinDictionary::Result::Missing && !dict_warned && !SdAccessIsQuiescing()) {
-            dict_warned = true;
-            ScreenShowToast(LangString_PINYIN_DICT_UNAVAILABLE);
-        }
     }
     // IoError / Cancelled：这一次用内置字表，下一个字母再试 SD
     if (lookup_for == ScreenKeyboardLookup::kPinyin) {
@@ -641,15 +659,99 @@ bool ScreenKeyboardKeyboard::CandidatesInked() const {
     return !lookup_pending && static_cast<int32_t>(EpdGetStats().completed - cands_changed_at) > 0;
 }
 
+// ── 中文词库：SD 上没有就在候选栏的位置给出「下载」（和官方 2.0.89 的拼音键盘同一个下载接口）
+// 下载由后台任务做完，键盘关掉也不停；下一次打开键盘时接着显示进度或结果。
+static std::shared_ptr<DictionaryDownloadRequest> s_dict_download;
+
+static const char* KbText(const char* zh, const char* en) {
+    return std::strcmp(LangCurrent(), "zh-CN") == 0 ? zh : en;
+}
+
+static bool DictionaryFileValid(FILE* file) {
+    size_t bytes = 0;
+    char empty = 0;
+    return PinyinDictionary::Lookup(file, "", &empty, bytes) == PinyinDictionary::Result::Ready;
+}
+
+// 下载结束：成功就让键盘重新查词库，失败把原因告诉用户。返回 true 表示刚刚结束。
+static bool TakeDictionaryDownloadResult(bool& saved) {
+    if (!s_dict_download || !s_dict_download->completed.load(std::memory_order_acquire)) {
+        return false;
+    }
+    saved = s_dict_download->saved;
+    if (saved) {
+        ScreenShowToast(KbText("中文词库已装好", "Chinese dictionary installed"));
+    } else if (s_dict_download->error[0] && !s_dict_download->gate.IsCancelled()) {
+        ScreenShowToast(s_dict_download->error);
+    }
+    ESP_LOGI(kKbTag, "operation=dictionary_download result=%s", saved ? "saved" : "failed");
+    s_dict_download.reset();
+    return true;
+}
+
+void ScreenKeyboardKeyboard::RefreshNotice() {
+    if (!notice) {
+        return;
+    }
+    bool saved = false;
+    if (TakeDictionaryDownloadResult(saved) && saved) {
+        dict_missing = false;
+        dict = ScreenKeyboardDict::kUnknown;
+    }
+    const bool downloading = s_dict_download != nullptr;
+    const bool show = cand_bar && allow_zh && zh_mode && mode == ScreenKeyboardKbMode::kEn && py_buf.empty() &&
+                      list.empty() && !sd_cands && (dict_missing || downloading);
+    if (!show) {
+        lv_obj_add_flag(notice, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        lv_obj_clear_flag(notice, LV_OBJ_FLAG_HIDDEN);
+        char text[64];
+        if (downloading) {
+            std::snprintf(text, sizeof(text), KbText("正在下载中文词库 %d%%", "Downloading Chinese dictionary %d%%"),
+                          s_dict_download->percent.load());
+        } else {
+            std::snprintf(text, sizeof(text), "%s", KbText("中文词库没装，只能打常用字", "No Chinese dictionary: common characters only"));
+        }
+        if (std::strcmp(lv_label_get_text(notice_label), text) != 0) lv_label_set_text(notice_label, text);
+        const char* button = downloading ? KbText("取消", "Cancel") : KbText("下载", "Download");
+        if (std::strcmp(lv_label_get_text(notice_btn_label), button) != 0) lv_label_set_text(notice_btn_label, button);
+    }
+    // 进度每秒刷一次（墨水屏，刷太勤没必要），下载停了就停
+    if (downloading && !download_poll) {
+        download_poll = lv_timer_create(
+            [](lv_timer_t* t) { static_cast<ScreenKeyboardKeyboard*>(lv_timer_get_user_data(t))->RefreshNotice(); }, 1000,
+            this);
+    } else if (!downloading && download_poll) {
+        lv_timer_delete(download_poll);
+        download_poll = nullptr;
+    }
+}
+
+void ScreenKeyboardKeyboard::NoticeClicked() {
+    if (s_dict_download) {
+        CancelDictionaryDownload(s_dict_download);
+        RefreshNotice();
+        return;
+    }
+    const char* error = nullptr;
+    s_dict_download = StartDictionaryDownload("pinyin-dictionary.bin", SD_PATH_PINYIN_DICT, DictionaryFileValid, error);
+    if (!s_dict_download && error) {
+        ScreenShowToast(error);
+    }
+    RefreshNotice();
+}
+
 void ScreenKeyboardKeyboard::RefreshCandBar() {
     if (!cand_bar) {
         return;
     }
     if (!allow_zh || mode != ScreenKeyboardKbMode::kEn) {
         lv_obj_add_flag(cand_bar, LV_OBJ_FLAG_HIDDEN);
+        RefreshNotice();
         return;
     }
     lv_obj_clear_flag(cand_bar, LV_OBJ_FLAG_HIDDEN);
+    RefreshNotice();
     const bool waiting = Pending();
     if (py_label) {
         if (!zh_mode) {
@@ -1062,6 +1164,10 @@ void ScreenKeyboardKeyboard::Layout() {
         lv_obj_set_size(cand_bar, w, kCandBarH);
         lv_obj_set_pos(cand_bar, 0, 0);
     }
+    if (notice) {
+        lv_obj_set_size(notice, w, kCandBarH);
+        lv_obj_set_pos(notice, 0, 0);
+    }
     for (int r = 0; r < kKbRows; ++r) {
         int count = 0;
         int weights[kKbCols] = {};
@@ -1114,6 +1220,9 @@ void ScreenKeyboardKeyboard::Rebuild() {
     Stop();
     lv_obj_clean(root);
     cand_bar = nullptr;
+    notice = nullptr;
+    notice_label = nullptr;
+    notice_btn_label = nullptr;
     py_label = nullptr;
     prev_btn = nullptr;
     next_btn = nullptr;
@@ -1230,6 +1339,47 @@ void ScreenKeyboardKeyboard::Rebuild() {
         };
         prev_btn = make_page_btn("<", -1);
         next_btn = make_page_btn(">", 1);
+
+        // 词库提示：和候选栏一样大、一样的框，盖在它上面；只在中文、还没打字、没有词库（或正在下载）时出现
+        notice = lv_obj_create(root);
+        Strip(notice);
+        lv_obj_set_style_bg_color(notice, UiColorBackground(), 0);
+        lv_obj_set_style_bg_opa(notice, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_color(notice, UiColorForeground(), 0);
+        lv_obj_set_style_border_width(notice, 1, 0);
+        lv_obj_set_style_radius(notice, UiSx(7), 0);
+        lv_obj_set_style_pad_left(notice, UiSx(10), 0);
+        lv_obj_set_style_pad_right(notice, UiSx(6), 0);
+        lv_obj_set_flex_flow(notice, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(notice, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_pad_column(notice, kCandGap, 0);
+        lv_obj_add_flag(notice, LV_OBJ_FLAG_CLICKABLE);   // 盖住下面的候选，点空白处不落到它们身上
+        notice_label = lv_label_create(notice);
+        lv_label_set_text(notice_label, "");
+        lv_obj_set_style_text_font(notice_label, small_font, 0);
+        lv_obj_set_style_text_color(notice_label, UiColorForeground(), 0);
+        lv_label_set_long_mode(notice_label, LV_LABEL_LONG_DOT);
+        lv_obj_set_width(notice_label, 0);
+        lv_obj_set_flex_grow(notice_label, 1);
+        lv_obj_clear_flag(notice_label, LV_OBJ_FLAG_CLICKABLE);
+        auto* nbtn = lv_obj_create(notice);
+        Strip(nbtn);
+        lv_obj_set_size(nbtn, UiSx(80), kCandBarH - UiSy(10));
+        lv_obj_set_style_border_color(nbtn, UiColorForeground(), 0);
+        lv_obj_set_style_border_width(nbtn, 1, 0);
+        lv_obj_set_style_radius(nbtn, UiSx(5), 0);
+        lv_obj_add_flag(nbtn, LV_OBJ_FLAG_CLICKABLE);
+        HapticAttachClick(nbtn);
+        lv_obj_add_event_cb(
+            nbtn, [](lv_event_t* e) { static_cast<ScreenKeyboardKeyboard*>(lv_event_get_user_data(e))->NoticeClicked(); },
+            LV_EVENT_CLICKED, this);
+        notice_btn_label = lv_label_create(nbtn);
+        lv_label_set_text(notice_btn_label, "");
+        lv_obj_set_style_text_font(notice_btn_label, small_font, 0);
+        lv_obj_set_style_text_color(notice_btn_label, UiColorForeground(), 0);
+        lv_obj_center(notice_btn_label);
+        lv_obj_clear_flag(notice_btn_label, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(notice, LV_OBJ_FLAG_HIDDEN);
         RefreshCandBar();
     }
 
@@ -1488,6 +1638,7 @@ lv_obj_t* ScreenKeyboardCreate(lv_obj_t* parent, ScreenKeyboardCallback callback
             if (lv_event_get_code(e) == LV_EVENT_DELETE) {
                 kb->Stop();
                 kb->CloseLookup();
+                if (kb->download_poll) lv_timer_delete(kb->download_poll);
                 delete kb;
             } else if (lv_event_get_code(e) == LV_EVENT_SIZE_CHANGED) {
                 kb->Layout();
@@ -1540,6 +1691,8 @@ void ScreenKeyboardEnableChinese(lv_obj_t* root, bool default_zh) {
         kb->UpdateEnglishCandidates();
     }
     kb->Rebuild();
+    // 先看一眼 SD 上有没有词库：没有的话还没打字就能看到「下载」
+    kb->StartLookup(ScreenKeyboardLookup::kProbe, "");
 }
 
 void ScreenKeyboardSetUrlHintMode(lv_obj_t* root, bool url_mode) {
@@ -1614,4 +1767,107 @@ void ScreenKeyboardSetLanguageKey(lv_obj_t* keyboard, const char* label, bool up
     kb->mode = ScreenKeyboardKbMode::kEn;
     kb->upper = uppercase;
     kb->Rebuild();
+}
+
+// ── 接在 lv_textarea 上的整套键盘
+namespace {
+struct TextareaKeyboard {
+    lv_obj_t* sheet = nullptr;     // 贴底的白底块
+    lv_obj_t* textarea = nullptr;  // 调用方的输入框
+    void (*confirm)() = nullptr;
+};
+constexpr lv_coord_t kSheetPadBottom = 12;
+lv_coord_t SheetHeight(bool bar) {
+    // 和书架搜书的键盘一样：四行按键固定高度，有候选栏时整块往上加一条
+    return ScreenKeyboardPreferredHeight() + 20 + (bar ? kCandBarH + kKbGap : 0);
+}
+}  // namespace
+
+lv_coord_t ScreenKeyboardForTextareaHeight() {
+    return SheetHeight(true);
+}
+
+lv_obj_t* ScreenKeyboardForTextarea(lv_obj_t* parent, lv_obj_t* textarea, void (*confirm)(), bool chinese) {
+    if (!parent || !textarea) {
+        return nullptr;
+    }
+    auto* ctx = new (std::nothrow) TextareaKeyboard;
+    if (!ctx) {
+        return nullptr;
+    }
+    ctx->textarea = textarea;
+    ctx->confirm = confirm;
+    auto* sheet = lv_obj_create(parent);
+    ctx->sheet = sheet;
+    lv_obj_remove_style_all(sheet);
+    lv_obj_set_size(sheet, lv_pct(100), SheetHeight(chinese));
+    lv_obj_align(sheet, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_style_bg_color(sheet, UiColorBackground(), 0);
+    lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_hor(sheet, 24, 0);
+    lv_obj_set_style_pad_bottom(sheet, kSheetPadBottom, 0);
+    lv_obj_set_flex_flow(sheet, LV_FLEX_FLOW_COLUMN);
+    lv_obj_clear_flag(sheet, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(sheet, LV_OBJ_FLAG_CLICKABLE);   // 键盘之间的空隙不落到下面的页面
+    lv_obj_set_user_data(sheet, ctx);
+    lv_obj_add_event_cb(sheet, [](lv_event_t* e) {
+        if (lv_event_get_target_obj(e) == lv_event_get_current_target_obj(e)) {
+            delete static_cast<TextareaKeyboard*>(lv_event_get_user_data(e));
+        }
+    }, LV_EVENT_DELETE, ctx);
+
+    auto* keyboard = ScreenKeyboardCreate(sheet, [](ScreenKeyboardEvent event, const char* text, void* user) {
+        auto* ctx = static_cast<TextareaKeyboard*>(user);
+        lv_obj_t* kb = lv_obj_get_child(ctx->sheet, 0);
+        switch (event) {
+            case ScreenKeyboardEvent::kInsert:
+                lv_textarea_add_text(ctx->textarea, text);
+                break;
+            case ScreenKeyboardEvent::kBackspace:
+                lv_textarea_delete_char(ctx->textarea);
+                break;
+            case ScreenKeyboardEvent::kClear:
+                lv_textarea_set_text(ctx->textarea, "");
+                break;
+            case ScreenKeyboardEvent::kConfirm:
+                if (ctx->confirm) {
+                    // 下一轮再调：回调可能删掉键盘所在的页面，而这里还在键盘自己的事件里
+                    lv_async_call([](void* fn) { reinterpret_cast<void (*)()>(fn)(); },
+                                  reinterpret_cast<void*>(ctx->confirm));
+                }
+                return;
+            case ScreenKeyboardEvent::kLayout:
+                if (kb) {
+                    lv_obj_set_height(ctx->sheet, SheetHeight(ScreenKeyboardHasCandidateBar(kb)));
+                    lv_obj_align(ctx->sheet, LV_ALIGN_BOTTOM_MID, 0, 0);
+                }
+                return;
+        }
+        if (kb) ScreenKeyboardSetContextText(kb, lv_textarea_get_text(ctx->textarea));
+    }, ctx);
+    if (!keyboard) {
+        lv_obj_delete(sheet);
+        return nullptr;
+    }
+    lv_obj_set_height(keyboard, 0);
+    lv_obj_set_flex_grow(keyboard, 1);
+    if (chinese) {
+        ScreenKeyboardEnableChinese(keyboard, true);
+    } else {
+        ScreenKeyboardShowSymbols(keyboard);
+    }
+    ScreenKeyboardSetContextText(keyboard, lv_textarea_get_text(textarea));
+    return sheet;
+}
+
+void ScreenKeyboardForTextareaClear(lv_obj_t* sheet) {
+    auto* ctx = sheet ? static_cast<TextareaKeyboard*>(lv_obj_get_user_data(sheet)) : nullptr;
+    if (!ctx) {
+        return;
+    }
+    if (auto* kb = KeyboardOf(lv_obj_get_child(sheet, 0))) {
+        kb->ClearPinyin();
+    }
+    lv_textarea_set_text(ctx->textarea, "");
+    if (lv_obj_t* kb = lv_obj_get_child(sheet, 0)) ScreenKeyboardSetContextText(kb, "");
 }

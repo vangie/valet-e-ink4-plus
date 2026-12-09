@@ -724,9 +724,9 @@ function phone({valet = false} = {}) {
     content = `${valet ? v2Head(title) : `<header class="sim-phone-heading"><button class="sim-phone-icon-button" data-phone-tab="contacts" aria-label="${L("返回", "Back")}">${ic("back")}</button><b>${title}</b></header>`}
       <form data-phone-contact>
         <label>${L("姓名", "Name")}<input name="name" placeholder="${L("请输入姓名", "Enter a name")}" value="${esc(contact?.name || "")}" required maxlength="16"></label>
-        <label>${L("手机号码", "Phone number")}<input name="number" type="tel" placeholder="${L("请输入手机号码", "Enter a phone number")}" value="${esc(contact?.number || "")}" required maxlength="20" pattern="[+]?[0-9]+"></label>
+        <label>${L("手机号码", "Phone number")}<input name="number" type="tel" placeholder="${L("请输入手机号码", "Enter a phone number")}" value="${esc(contact?.number || "")}" required maxlength="20" pattern="[+]?[0-9#]+"${valet ? ` readonly inputmode="none" data-phone-pad-open` : ""}></label>
         <footer><button type="submit">${L("保存", "Save")}</button></footer>
-      </form>`;
+      </form>${valet ? phoneNumberPad() : ""}`;
   }
   if (valet) {
     const title = formOpen ? "" : v2Head(L("电话", "Phone"), state.sim === "ext" ? L("外置 SIM", "External SIM") : "");
@@ -738,6 +738,16 @@ function phone({valet = false} = {}) {
   }
   const nav = phoneDemo.tab === "form" ? "" : `<nav aria-label="${L("电话分栏", "Phone views")}">${tabs.map(([id, text, glyph]) => `<button data-phone-tab="${id}" aria-pressed="${id === phoneDemo.tab}">${phoneGlyph(glyph)}${text}</button>`).join("")}</nav>`;
   return `${bar()}<main class="sim-phone" aria-label="${L("电话", "Phone")}"><div class="sim-phone-body">${content}</div>${nav}</main>`;
+}
+
+// 号码框的拨号键盘（固件 phone_screen.cc CreateNumberPad）：方格键 1–9、+ 0 #，右边一列高的 ⌫ 和黑底 ✓。
+// 直接改输入框的值，不重画页面，姓名框里打的字不会丢。
+function phoneNumberPad() {
+  const keys = [..."123456789+0#"].map((key) => `<button type="button" data-phone-pad-key="${key}">${key}</button>`).join("");
+  return `<div class="v-phone-pad" data-phone-pad hidden>${keys}
+    <button type="button" class="v-phone-pad-erase" data-phone-pad-key="erase" aria-label="${L("删除一位", "Backspace")}">${phoneGlyph("erase")}</button>
+    <button type="button" class="v-phone-pad-done" data-phone-pad-key="done" aria-label="${L("完成", "Done")}"><svg viewBox="0 0 40 32" aria-hidden="true"><path d="M2 17 13 28 38 3"/></svg></button>
+  </div>`;
 }
 
 function phoneToggleCall() {
@@ -803,6 +813,16 @@ panel.addEventListener("input", (event) => {
   if (empty) empty.hidden = found;
 });
 panel.addEventListener("click", (event) => {
+  const pad = panel.querySelector("[data-phone-pad]");
+  const number = panel.querySelector("[data-phone-pad-open]");
+  if (pad && number) {
+    const key = event.target.closest("[data-phone-pad-key]")?.dataset.phonePadKey;
+    if (event.target.closest("[data-phone-pad-open]")) { pad.hidden = false; number.focus(); return; }
+    if (key === "done") { pad.hidden = true; number.blur(); return; }
+    if (key === "erase") { number.value = number.value.slice(0, -1); return; }
+    if (key) { number.value = (number.value + key).slice(0, 20); number.dispatchEvent(new Event("input")); return; }
+    if (event.target.closest("input")) pad.hidden = true;   // 点了姓名框：换回系统键盘
+  }
   const button = event.target.closest("[data-phone-tab],[data-phone-digit],[data-phone-action],[data-phone-number],[data-phone-filter],[data-phone-edit]");
   if (!button) return;
   const {phoneTab, phoneDigit, phoneAction, phoneNumber, phoneFilter, phoneEdit} = button.dataset;

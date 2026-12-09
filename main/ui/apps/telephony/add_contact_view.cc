@@ -55,7 +55,8 @@ static void OpenKeyboard(lv_obj_t* input, lv_obj_t* box) {
         AddContactViewCloseOverlay();
     }
     s_ui.keyboard_panel =
-        PhoneCreateKeyboardOverlay(input, box, [](lv_event_t*) { AddContactViewCloseOverlay(); }, AddContactViewCloseOverlay);
+        PhoneCreateKeyboardOverlay(input, box, [](lv_event_t*) { AddContactViewCloseOverlay(); }, AddContactViewCloseOverlay,
+                                   input != s_ui.number_input);
     if (s_ui.keyboard_panel == nullptr) {
         return;
     }

@@ -1269,7 +1269,18 @@ div.v-row { box-sizing: border-box; }
 .v-phone button.sim-phone-call { border-radius: 0; font-size: 12px; }
 .v-phone button.sim-phone-call:disabled { border: 1px solid var(--g2); color: var(--g1); background: transparent; }
 .v-phone .sim-phone-search, .v-phone .sim-phone-filters { margin-inline: 0; }
-.v-phone .sim-phone-search { margin-top: 9px; height: 27px; border-radius: 0; }
+.v-phone .sim-phone-search { margin-top: 9px; height: 27px; border-radius: 0; border-width: 1.5px; }
+/* 新增联系人：黑底，左边按 Valet 斜切（高度的 3/8，上端朝右），右边贴框；固件 contacts_view.cc DrawAddSlant */
+.v-phone .sim-phone-search button { border-left: 0; margin-right: -0.5px; padding: 0 6px 0 14px; color: var(--paper); background: var(--ink); clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%); }
+/* 号码框的拨号键盘：4 行 × 4 列，方格键同拨号页；右列高的 ⌫ 在上、黑底 ✓ 在下 */
+.v-phone-pad { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; height: 236px; padding: 8px 18px; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); gap: 6px; border-top: 0.5px solid var(--ink); background: var(--paper); }
+.v-phone-pad[hidden] { display: none; }
+.v-phone-pad button { border: 1px solid var(--ink); border-radius: 0; font-size: 18px; font-weight: 650; }
+.v-phone-pad button:active { background: var(--ink); color: var(--paper); }
+.v-phone-pad .v-phone-pad-erase { grid-column: 4; grid-row: 1 / span 2; display: grid; place-items: center; }
+.v-phone-pad .v-phone-pad-erase svg { width: 17px; height: 14px; }
+.v-phone-pad .v-phone-pad-done { grid-column: 4; grid-row: 3 / span 2; display: grid; place-items: center; background: var(--ink); }
+.v-phone-pad .v-phone-pad-done svg { width: 20px; height: 16px; fill: none; stroke: var(--paper); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .v-phone .sim-phone-list { padding: 0; }
 .v-phone .sim-phone-row { min-height: 40px; }
 .v-phone .sim-phone-row .sim-phone-icon-button, .v-phone .sim-phone-avatar { border-radius: 0; }

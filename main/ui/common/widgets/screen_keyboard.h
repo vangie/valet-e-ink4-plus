@@ -43,3 +43,19 @@ void ScreenKeyboardShowSymbols(lv_obj_t* keyboard);
 /** @brief 将大小写键替换为语言切换键，按键布局及反馈沿用原键盘 */
 void ScreenKeyboardSetLanguageKey(lv_obj_t* keyboard, const char* label, bool uppercase,
                                   void (*switch_language)(void*));
+
+// ── 接在一个 lv_textarea 上的整套键盘（电话、应用商店的搜索和表单用）：贴底的一块白底，里面是上面这个键盘，
+// 默认中文；打的字直接进输入框（输入框自己的字数上限、可接受字符照常生效），勾选键调用 confirm。
+
+/** @brief 带候选栏时这块键盘的高度（调用方用它算输入框和键盘之间还剩多少地方）。 */
+lv_coord_t ScreenKeyboardForTextareaHeight();
+
+/**
+ * @brief 在 parent 底部建一块接到 textarea 的键盘，失败返回空指针。
+ * @param confirm 勾选键（拼音会先上屏首选）后在下一轮 UI 调用，回调里可以删掉键盘所在的页面
+ * @param chinese false 时不带中英切换，一打开就是数字符号（电话号码）
+ */
+lv_obj_t* ScreenKeyboardForTextarea(lv_obj_t* parent, lv_obj_t* textarea, void (*confirm)(), bool chinese = true);
+
+/** @brief 清空输入框和还没上屏的拼音，键盘保持打开。 */
+void ScreenKeyboardForTextareaClear(lv_obj_t* sheet);

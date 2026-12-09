@@ -26,7 +26,7 @@
 #include "ui/common/runtime/modal.h"
 #include "ui/common/widgets/screen_options.h"
 #include "ui/common/widgets/screen_text.h"
-#include "ui/common/widgets/ime/zh_CN/screen_pinyin_input.h"
+#include "ui/common/widgets/screen_keyboard.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "ui/common/runtime/input/screen_gesture.h"
 #include "ui/common/runtime/haptic_feedback.h"
@@ -336,7 +336,7 @@ static void OpenStoreSearch(lv_event_t* event) {
             CloseStoreSearch(false);
         }
     }, LV_EVENT_CLICKED, nullptr);
-    auto* keyboard = ScreenPinyinInputCreate(panel, page->search_input, []() { CloseStoreSearch(true); });
+    auto* keyboard = ScreenKeyboardForTextarea(panel, page->search_input, []() { CloseStoreSearch(true); });
     if (!keyboard) {
         lv_obj_delete(panel);
         page->search_panel = nullptr;
@@ -1453,7 +1453,7 @@ lv_obj_t* AppStoreScreen::Create() {
             return;
         }
         if (current->search_keyboard) {
-            ScreenPinyinInputClear(current->search_keyboard);
+            ScreenKeyboardForTextareaClear(current->search_keyboard);
         } else {
             lv_textarea_set_text(current->search_input, "");
             ApplyStoreSearch(current, "");
