@@ -1,7 +1,7 @@
 """Write sim/weather.js: the firmware's weather codes, names and icons for the simulator.
 
-Names come from the WeatherPhenom table in main/assets/lang_home.cc; icons are the
-official main/assets/device/ic_s_weather_<code>.png. Rerun after either changes.
+Names come from the WeatherPhenom table in main/assets/lang_home.cc; icons are the home page's
+42 px main/assets/device/ic_v_weather_<code>.png (tools/icons/gen_home_weather.py). Rerun after either changes.
 """
 import base64
 import json
@@ -14,7 +14,7 @@ rows = re.findall(r'\{"(\d+)", "([^"]+)", "([^"]+)", "([^"]+)"\}', table)
 assert len(rows) >= 40, "weather table not found"
 weather = {}
 for code, zh, en_day, _en_night in rows:
-    icon = ROOT / f"main/assets/device/ic_s_weather_{code}.png"
+    icon = ROOT / f"main/assets/device/ic_v_weather_{code}.png"
     if not icon.exists():
         continue
     data = "data:image/png;base64," + base64.b64encode(icon.read_bytes()).decode()

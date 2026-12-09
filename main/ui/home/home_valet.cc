@@ -288,10 +288,11 @@ void RefreshWeather() {
     if (std::strcmp(view.icon_code, s.wx_code) != 0) {
         std::snprintf(s.wx_code, sizeof(s.wx_code), "%s", view.icon_code);
         char path[48];
-        std::snprintf(path, sizeof(path), "A:ic_s_weather_%s.spng", view.icon_code);
+        // 首页专用的 42 px 版（tools/icons/gen_home_weather.py）：官方 70 px 图缩下来线只剩 1 px，黑白屏上发虚
+        std::snprintf(path, sizeof(path), "A:ic_v_weather_%s.spng", view.icon_code);
         auto* box = lv_obj_get_parent(s.wx_icon);
         if (view.icon_code[0] && HomeIconSetFullSource(s.wx_icon, path)) {
-            // Official icons are 70 px; scaled to the line, centred in their box.
+            // Drawn at the line's height already (scale stays 1:1); centred in their box.
             const int natural = std::max(1, static_cast<int>(lv_image_get_src_width(s.wx_icon)));
             lv_obj_set_size(s.wx_icon, natural, natural);
             lv_image_set_pivot(s.wx_icon, natural / 2, natural / 2);
