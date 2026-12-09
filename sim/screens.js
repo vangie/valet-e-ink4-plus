@@ -24,6 +24,8 @@ function battIcon() {
   return `<i class="batt${state.charging ? " bolt" : ""}" data-fill="${n}"></i>`;
 }
 function bar(center = "10:48") {
+  // 切朗读的提示临时换掉状态栏中间的时间（固件 ShowNotification，用户 2026-12-10）
+  if (state.ttsTip && center) center = state.ttsTip;
   if (isV2()) return v2Bar(center);
   const mute = state.volume === 0 ? `<i class="mute"></i>` : "";
   return `<div class="bar">${netIcon()}<span class="c">${center}</span><span class="right">${mute}<span class="pct">${state.battery}%</span>${battIcon()}</span></div>`;

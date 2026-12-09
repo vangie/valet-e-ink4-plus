@@ -648,7 +648,11 @@ void OnHeadTool(lv_event_t* e) {
     ChatCloudSetLocalTtsImmediate(next);
     if (s_head_tools.tools && lv_obj_is_valid(s_head_tools.tools))
         ValetSlantSetFill(s_head_tools.tools, next ? 1u << (s_head_tools.has_new ? 1 : 0) : 0);
-    ScreenShowToast(next ? ValetText("回答出声", "Spoken replies") : ValetText("回答只看字", "Text only"));
+    // 提示临时换掉状态栏中间的时间，2 秒后换回（用户 2026-12-10：浮在页面上的提示怎么放都怪，状态栏更和谐）
+    if (auto* display = Board::GetInstance().GetDisplay())
+        display->ShowNotification(next ? ValetText("回答会念出来", "Replies are read aloud")
+                                       : ValetText("回答只显示文字", "Replies are text only"),
+                                  2000);
     ConversationController::GetInstance().SetLocalTtsEnabled(next);
 }
 

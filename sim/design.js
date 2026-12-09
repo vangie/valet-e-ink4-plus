@@ -514,6 +514,9 @@ function v2ToggleTts() {
     state.speaking = false;
   }
   log(state.tts ? "回答出声：已开启（保持生效）。" : "回答静音：已关闭朗读（保持生效，下次查词/提问也不出声）。");
+  // 提示临时换掉状态栏中间的时间，2 秒后换回（固件 OnHeadTool → ShowNotification，用户 2026-12-10）
+  state.ttsTip = state.tts ? L("回答会念出来", "Replies are read aloud") : L("回答只显示文字", "Replies are text only");
+  later("ttsTip", 2000, () => { state.ttsTip = ""; render(); });
   render();
 }
 function v2FloatBody(s) {
