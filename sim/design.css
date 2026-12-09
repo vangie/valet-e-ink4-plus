@@ -575,6 +575,12 @@ div.v-row { box-sizing: border-box; }
 .v-float-x .ic { width: 13px; height: 13px; }
 .v-right { display: flex; align-items: center; }
 .v-head-tts { margin-left: 6px; margin-right: -6px; }
+/* 提问页页头的按钮组：两格各 40 × 29（机器 84 × 62），图标 21（机器 44），框和斜线同「使用 / 配置」 */
+.v-head-tools { flex: none; width: 79px; margin-left: 6px; }
+.v-head-tools .v-slant { height: 29px; }
+.v-head-tools .v-slant > button { padding: 0; }
+.v-head-tools .v-slant > button .ic { width: 21px; height: 21px; }
+.v-head-tools .v-slant > button:disabled .ic { stroke-dasharray: 1.6 2; }
 .v-head-tts .ic { width: 14px; height: 14px; }
 .v-float-body { flex: 1; min-height: 0; overflow: hidden; padding: 10px 14px 4px; display: flex; flex-direction: column; }
 .v-float-body .v-live { height: auto; flex: 1; }

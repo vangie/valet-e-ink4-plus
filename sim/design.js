@@ -835,9 +835,13 @@ function v2Ai() {
   const book = onBook();
   const s = nowTalk();
   const who = agent ? v2Who() : `${PROVIDERS[state.provider]} AI`;
-  const fresh = s.a.length && !state.listening && !state.live ? `<button class="v-float-x v-head-tts" data-new aria-label="${L("新对话", "New chat")}">${ic("newchat")}</button>` : "";
-  // 提问页右上角的喇叭：回答出声 / 只看字（和悬窗、设置同一个开关）；通话本来就出声，不放
-  const tts = state.live ? "" : `<button class="v-float-x v-head-tts" data-float-tts aria-label="${state.tts ? L("静音", "Mute") : L("开启朗读", "Unmute")}">${ic(state.tts ? "speaker" : "mute")}</button>`;
+  // 提问页右上角：一个斜切按钮组，左格「新对话」、右格喇叭（回答出声 / 只看字，和悬窗、设置同一个开关）。
+  // 没有对话时新对话不藏（外框会缺一块），图标画成虚线、点不动；通话页整组不放（固件 assistant_screen.cc）
+  const canNew = s.a.length && !state.listening;
+  const tools = state.live ? "" : `<div class="v-head-tools">${v2Slant([
+    [`data-new aria-label="${L("新对话", "New chat")}"${canNew ? "" : " disabled"}`, ic("newchat")],
+    [`data-float-tts aria-label="${state.tts ? L("静音", "Mute") : L("开启朗读", "Unmute")}"`, ic(state.tts ? "speaker" : "mute")],
+  ])}</div>`;
   let top = "";
   if (agent) {
     top = `<div class="v-subject ${book ? "at-book" : "at-solo"}">
@@ -879,7 +883,7 @@ function v2Ai() {
     foot = `${pager}${attachment}<div class="v-talk v-askbar${state.listening ? " rec" : ""}">${cam}<span data-hold>${holdWord}</span>
       ${callEntry() ? `<button class="tolive" data-live>${ic("wave")}${L("通话", "Call")}</button>` : ""}</div>`;
   }
-  return `${bar()}<main class="v-page v-ai">${v2Head(state.live ? L("通话", "Call") : L("提问", "Ask"), who, fresh + tts, true)}${top}
+  return `${bar()}<main class="v-page v-ai">${v2Head(state.live ? L("通话", "Call") : L("提问", "Ask"), who, tools, true)}${top}
     <div class="v-body">${body}</div>${foot}</main>`;
 }
 
