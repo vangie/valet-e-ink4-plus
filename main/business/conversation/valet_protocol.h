@@ -204,6 +204,7 @@ private:
     uint64_t playback_sequence_ = 0;
     int64_t ask_deadline_ = 0, last_poll_ = 0, last_ping_ = 0;
     bool awaiting_ = false;
+    bool run_ended_ = false;   // 网关发了 chat final 但没带正文，回答要从会话记录里取
     bool reply_completed_ = false;
     bool session_live_ = false; // Frozen when opening, independent of UI mode changes.
     std::string request_id_;

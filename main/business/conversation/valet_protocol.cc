@@ -496,7 +496,7 @@ void ValetProtocol::SendStartListening(ListeningMode) {
     std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if (session_live_) { if (call_id_.empty() && !call_pending_) CreateCall(); return; }
     if (awaiting_ || speech_active_) SendAbortSpeaking();
-    awaiting_ = false; reply_completed_ = true; run_id_.clear(); request_id_.clear();
+    awaiting_ = false; reply_completed_ = true; run_id_.clear(); request_id_.clear(); run_ended_ = false;
     interrupted_ = false;
     {
         std::lock_guard<std::mutex> record(record_mutex_);
@@ -780,7 +780,7 @@ bool ValetProtocol::Submit() {
     { std::lock_guard<std::mutex> lock(s_test_question_mutex); text_question.swap(s_test_question); }
 #endif
     if (!max_payload_ || audio.size() + 1024 > max_payload_) { SetError("录音超过网关限制，请缩短后重试"); return false; }
-    run_id_.clear(); reply_.clear(); reply_completed_ = false; interrupted_ = false;
+    run_id_.clear(); reply_.clear(); reply_completed_ = false; interrupted_ = false; run_ended_ = false;
     awaiting_ = true; ask_deadline_ = esp_timer_get_time() + 180000000; last_poll_ = 0;
     request_id_ = "valet-" + std::to_string(esp_random()) + "-" + std::to_string(++sequence_);
     auto* root = valet::wire::Request(request_id_.c_str(), "chat.send"); auto* params = cJSON_GetObjectItem(root, "params");
@@ -807,7 +807,7 @@ bool ValetProtocol::AskText(const std::string& question) {
     if (question.empty() || session_live_ || !IsAudioChannelOpened()) return false;
     if (awaiting_ || speech_active_) SendAbortSpeaking();
     recording_ = false; submit_pending_ = false;
-    run_id_.clear(); reply_.clear(); reply_completed_ = false; interrupted_ = false;
+    run_id_.clear(); reply_.clear(); reply_completed_ = false; interrupted_ = false; run_ended_ = false;
     awaiting_ = true; ask_deadline_ = esp_timer_get_time() + 180000000; last_poll_ = 0;
     request_id_ = "valet-" + std::to_string(esp_random()) + "-" + std::to_string(++sequence_);
     const auto note = valet::ReadingQuoteNote();
@@ -939,18 +939,20 @@ void ValetProtocol::Handle(cJSON* root) {
         reply_ = String(payload, "text"); return;
     }
     if (id == "valet-history" && awaiting_ && !interrupted_) {
+        // 一轮里可能先有过程说明（「我查一下……」）、工具调用，最后才是回答：只认结尾那条（valet_wire ReplyEnd）。
+        // 网关已经说这一轮结束了（chat final 没带正文）还找不到结尾标记：老网关，用这一轮最后一条说完的话。
         const cJSON* message;
+        std::string last_text;
         cJSON_ArrayForEach(message, cJSON_GetObjectItemCaseSensitive(payload, "messages")) {
             const auto* meta = cJSON_GetObjectItemCaseSensitive(message, "__openclaw");
             if (String(meta, "runId") != run_id_ || std::strcmp(String(message, "role"), "assistant")) continue;
+            const int end = valet::wire::ReplyEnd(message);
+            if (end < 0) { awaiting_ = false; SetError("助理处理失败，请重试"); return; }
+            if (end > 0) { awaiting_ = false; CompleteReply(valet::wire::MessageText(message)); return; }
             const std::string stop = String(message, "stopReason");
-            if (stop == "error" || stop == "aborted") { awaiting_ = false; SetError("助理处理失败，请重试"); return; }
-            if (stop == "stop" || stop == "end_turn") {
-                awaiting_ = false;
-                const auto text = valet::wire::MessageText(message);
-                CompleteReply(text); return;
-            }
+            if (stop == "stop" || stop == "end_turn") last_text = valet::wire::MessageText(message);
         }
+        if (run_ended_ && !last_text.empty()) { awaiting_ = false; CompleteReply(last_text); }
         return;
     }
     for (auto it = steering_.begin(); it != steering_.end(); ++it) if (it->first == id) {
@@ -987,7 +989,12 @@ void ValetProtocol::Handle(cJSON* root) {
     if (event == "chat" && awaiting_ && !session_live_ && !interrupted_ && String(payload, "sessionKey") == session_id_ &&
         (!run_id_.empty() && String(payload, "runId") == run_id_)) {
         const std::string status = String(payload, "state");
-        if (status == "final") { awaiting_ = false; auto text = valet::wire::MessageText(cJSON_GetObjectItemCaseSensitive(payload, "message")); CompleteReply(text); }
+        if (status == "final") {
+            auto text = valet::wire::MessageText(cJSON_GetObjectItemCaseSensitive(payload, "message"));
+            // codex 转来的回答，final 事件常常不带正文：马上去会话记录里取结尾那条
+            if (text.empty()) { run_ended_ = true; last_poll_ = 0; return; }
+            awaiting_ = false; CompleteReply(text);
+        }
         else if (status == "error" || status == "aborted") { awaiting_ = false; SetError("助理处理失败，请重新提问"); }
         return;
     }
@@ -1401,12 +1408,13 @@ void ValetProtocol::DrainPlayback() {
     }
     if (awaiting_ && !run_id_.empty() && now - last_poll_ > 3000000) {
         last_poll_ = now;
-        auto* history = valet::wire::Request("valet-history", "chat.history"); auto* params = cJSON_GetObjectItem(history, "params");
-        cJSON_AddStringToObject(params, "sessionKey", session_id_.c_str()); cJSON_AddNumberToObject(params, "limit", 8);
-        cJSON_AddNumberToObject(params, "maxBytes", 8192); Send(history);
-        auto* transcript = valet::wire::Request("valet-transcript", "passport.transcript"); params = cJSON_GetObjectItem(transcript, "params");
+        // 先问识别结果再问回答：回答一到这一轮就收尾了，之后回来的识别结果不再用（屏幕上会是「（语音）」）
+        auto* transcript = valet::wire::Request("valet-transcript", "passport.transcript"); auto* params = cJSON_GetObjectItem(transcript, "params");
         cJSON_AddStringToObject(params, "sessionKey", session_id_.c_str()); cJSON_AddStringToObject(params, "runId", run_id_.c_str());
         cJSON_AddStringToObject(params, "requestId", request_id_.c_str()); Send(transcript);
+        auto* history = valet::wire::Request("valet-history", "chat.history"); params = cJSON_GetObjectItem(history, "params");
+        cJSON_AddStringToObject(params, "sessionKey", session_id_.c_str()); cJSON_AddNumberToObject(params, "limit", 8);
+        cJSON_AddNumberToObject(params, "maxBytes", 8192); Send(history);
     }
     // 播到哪个确认点就回哪个，不等扬声器完全空下来：助理连着说时扬声器一直不空。
     auto& audio = AudioRuntime::GetInstance().Service();

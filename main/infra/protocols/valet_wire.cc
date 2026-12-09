@@ -73,6 +73,17 @@ std::string MessageText(const cJSON* message) {
     cJSON_ArrayForEach(item, content) if (!std::strcmp(String(item, "type"), "text")) result += String(item, "text");
     return result.substr(0, 16384);
 }
+int ReplyEnd(const cJSON* message) {
+    if (std::strcmp(String(message, "role"), "assistant")) return 0;
+    const std::string stop = String(message, "stopReason");
+    if (stop == "error" || stop == "aborted") return -1;
+    if (stop != "stop" && stop != "end_turn") return 0;
+    if (!std::strcmp(String(message, "phase"), "commentary")) return 0;
+    const auto* meta = cJSON_GetObjectItemCaseSensitive(message, "__openclaw");
+    if (std::strstr(String(meta, "mirrorIdentity"), ":commentary:")) return 0;
+    if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(meta, "runTerminal"))) return 1;
+    return std::strcmp(String(meta, "mirrorOrigin"), "codex-app-server") ? 1 : 0;
+}
 uint8_t MuLaw(int16_t sample) {
     int value = sample; const uint8_t sign = value < 0 ? 0x80 : 0;
     if (value < 0) value = -value;
