@@ -293,12 +293,17 @@ const char* ValetProtocol::Prepare() {
     SendDeviceFacts();
     return nullptr;
 }
-// 用户 2026-12-09：问助理「我在哪」它不知道。插件按登录时的 deviceFamily 知道是哪台设备，
-// 这里补上城市（设置里自动定位或手动设定的）和时区；插件每轮把它们写成一行「设备信息」给助理。不等回复。
+// 用户 2026-12-09：问助理「我在哪」它不知道，还以为在用工牌。这里告诉插件设备是什么、城市（设置里自动定位或
+// 手动设定的）和时区；插件每轮把它们写成一行「设备信息」给助理。不等回复。
 void ValetProtocol::SendDeviceFacts() {
     if (!device_context_supported_) return;
     auto* request = valet::wire::Request("valet-device", "valet.device.set");
     auto* params = cJSON_GetObjectItem(request, "params");
+    // 设备是什么、怎么用由设备自己说（用户 2026-12-09：工牌和墨水屏阅读器现在都叫 Valet，以客户端的说法为准）
+    const bool zh = std::strcmp(LangCode, "zh-CN") == 0;
+    cJSON_AddStringToObject(params, "description", zh
+        ? "Valet 墨水屏阅读器：按住侧面的 AI 键语音提问，回答显示在墨水屏上，可以设成念出来；在书里提问时会带上正在读的那一页"
+        : "Valet e-ink reader: hold the side AI key to ask by voice; answers appear on the e-ink screen and can be read aloud");
     const std::string city = PlaceCity();
     if (!city.empty()) {
         cJSON_AddStringToObject(params, "city", city.c_str());
