@@ -3,7 +3,7 @@
 //  - 已经有问答：在最后加一行我的话，内容是一条小波形 + 「：我」（靠右）；松手后这一行原地换成
 //    「（正在识别…）：我」，再换成原话（assistant_ingest.cc 的占位行），屏幕只刷这一行。
 // 波形照首页「声波」图标的样子：细线、圆头、左右对称、中间高两边低；没声音时是一排小圆点。
-// 跟着麦克风电平（引擎每 20 ms 一帧的 RMS）每 0.25 秒刷一次，墨水屏只局部刷波形那一块。
+// 跟着麦克风电平（这一格里最响的一帧）每 0.18 秒刷一次，墨水屏只局部刷波形那一块。
 #include "ui/apps/assistant/assistant_screen_priv.h"
 #include "ui/apps/assistant/assistant_flow.h"
 #include "ui/common/drawing/a2ui/a2ui_render.h"
@@ -14,13 +14,16 @@
 #include "sysmgmt/system_state.h"
 #include "sysmgmt/tasks/task_executor.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <esp_random.h>
 
 namespace {
 constexpr int kBigN = 25, kSmallN = 11;
-constexpr int kTickMs = 250;
+constexpr int kTickMs = 180;
+constexpr int kHistory = 13;   // 最近 13 格的电平：中间是最新的，往两边是越来越早的
 constexpr lv_coord_t kBigW = 330, kBigH = 106, kBigLine = 5;
 constexpr lv_coord_t kSmallW = 132, kSmallH = 34, kSmallLine = 3;
 
@@ -35,18 +38,25 @@ struct Listen {
     lv_timer_t* settle = nullptr;
     float big_h[kBigN] = {};
     float small_h[kSmallN] = {};
+    float history[kHistory] = {};
     int connecting = -1;
 } s;
 
 bool Zh() { return std::strcmp(LangCode, "zh-CN") == 0; }
 bool Connecting() { return SystemState::GetInstance().Device() == kDeviceStateConnecting; }
 
-void Step(float* h, int n, float level, float max_h) {
+// 从中间往两边推开的波纹（用户 2026-12-10：一起放大缩小不够灵动）：第 k 根（离中间 k 格）画 k 格之前的电平，
+// 再乘一点两边收窄的包络和随机起伏；起得快、落得慢一点，字和字之间不会一下塌成点
+void Step(float* h, int n, float max_h) {
+    const int center = (n - 1) / 2;
     for (int i = 0; i < n; ++i) {
-        const float d = n > 1 ? (i - (n - 1) / 2.0f) / ((n - 1) / 2.0f) : 0;
-        const float envelope = std::pow(std::cos(d * float(M_PI) / 2), 1.6f);
-        const float jitter = 0.55f + 0.45f * (esp_random() % 1000) / 1000.0f;
-        h[i] = h[i] * 0.25f + level * envelope * max_h * jitter * 0.75f;
+        const int k = std::abs(i - center);
+        const int slot = std::min(kHistory - 1, k * (kHistory - 1) / std::max(1, center));
+        const float d = center ? float(k) / center : 0;
+        const float envelope = 0.35f + 0.65f * std::cos(d * float(M_PI) / 2);
+        const float jitter = 0.7f + 0.3f * (esp_random() % 1000) / 1000.0f;
+        const float target = s.history[slot] * envelope * jitter * max_h;
+        h[i] = target > h[i] ? target : h[i] * 0.45f + target * 0.55f;
     }
 }
 
@@ -91,9 +101,10 @@ const char* Hint() {
 }
 
 void Tick(lv_timer_t*) {
-    const float level = ValetProtocol::AskMicLevel() / 1000.0f;
-    Step(s.big_h, kBigN, level, kBigH - 8);
-    Step(s.small_h, kSmallN, level, kSmallH - 4);
+    for (int i = kHistory - 1; i > 0; --i) s.history[i] = s.history[i - 1];
+    s.history[0] = ValetProtocol::AskMicLevel() / 1000.0f;
+    Step(s.big_h, kBigN, kBigH - 8);
+    Step(s.small_h, kSmallN, kSmallH - 4);
     if (s.big && lv_obj_is_valid(s.big)) lv_obj_invalidate(s.big);
     if (s.inline_wave && lv_obj_is_valid(s.inline_wave)) lv_obj_invalidate(s.inline_wave);
     const int connecting = Connecting() ? 1 : 0;
@@ -175,6 +186,7 @@ void Assistant_ShowListenUi(bool show) {
         if (s.settle) { lv_timer_delete(s.settle); s.settle = nullptr; }
         for (auto& v : s.big_h) v = 0;
         for (auto& v : s.small_h) v = 0;
+        for (auto& v : s.history) v = 0;
         if (ChatEmpty()) {
             Assistant_HideIdleHint();
             BuildPanel();

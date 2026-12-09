@@ -25,7 +25,7 @@ public:
     static bool Muted();
     // 通话里麦克风最近一包的声音大小（均方根，满幅 32767）和时刻；通话页的波形用。人声门关着时为 0。
     static int MicLevel(int64_t* at_us = nullptr);
-    /** @brief 提问用的麦克风电平 0–1000（按 dBFS 映射：-55 dB 以下 0，-15 dB 以上 1000）；引擎没开时 0 */
+    /** @brief 提问用的麦克风电平 0–1000：上次取之后最响的一帧（-50 dBFS 以下 0，-20 dBFS 以上 1000）；引擎没开时 0 */
     static int AskMicLevel();
     // 通话中线路断了、正在自动接回（通话页显示「重新连接」）。
     static bool Reconnecting();

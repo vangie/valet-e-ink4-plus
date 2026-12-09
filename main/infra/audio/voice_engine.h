@@ -50,6 +50,8 @@ public:
     void DropMic();
     // 最近一帧麦克风的 RMS（0–32767），每 20 ms 更新；画波形用
     int MicRms() const { return mic_rms_.load(); }
+    // 上次取之后最响的一帧 RMS（取完清零）：波形每格取这段时间里最响的，不会正好落在字间的空隙
+    int TakeMicPeak() { return mic_peak_.exchange(0); }
 
     // ---- 插话检测 ----
     // 通话中、没静音时打开。每判定一次插话计数加一。
@@ -90,7 +92,7 @@ private:
     size_t mic_read_ = 0, mic_count_ = 0;
     SemaphoreHandle_t mic_ready_ = nullptr;
     int64_t mic_at_us_ = 0;
-    std::atomic<int> mic_rms_{0};
+    std::atomic<int> mic_rms_{0}, mic_peak_{0};
 
     TalkOver talk_over_;
     std::atomic<bool> armed_{false};

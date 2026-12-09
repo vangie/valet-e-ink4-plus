@@ -51,10 +51,11 @@ using valet::wire::String;
 int ValetProtocol::AskMicLevel() {
     auto& audio = AudioRuntime::GetInstance().Service();
     if (!audio.EngineMode() || !audio.Engine().Running()) return 0;
-    const int rms = audio.Engine().MicRms();
+    const int rms = audio.Engine().TakeMicPeak();
     if (rms <= 0) return 0;
+    // -50 dBFS（安静的屋子）以下 0，-20 dBFS（正常说话离设备一臂远）以上满格
     const double db = 20.0 * std::log10(rms / 32767.0);
-    return std::clamp(int((db + 55.0) / 40.0 * 1000.0), 0, 1000);
+    return std::clamp(int((db + 50.0) / 30.0 * 1000.0), 0, 1000);
 }
 int ValetProtocol::MicLevel(int64_t* at_us) { if (at_us) *at_us = mic_level_at.load(); return mic_voice.load() ? mic_level.load() : 0; }
 bool ValetProtocol::Reconnecting() { return link_reconnecting.load() || call_retrying.load(); }

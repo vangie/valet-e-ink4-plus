@@ -149,7 +149,10 @@ void VoiceEngine::Run() {
         {   // 麦克风电平（每帧 RMS）：提问页的波形照它画，连上助理之前也有
             double sq = 0;
             for (int i = 0; i < kFrame; ++i) sq += double(mono[i]) * mono[i];
-            mic_rms_.store(int(std::sqrt(sq / kFrame)));
+            const int rms = int(std::sqrt(sq / kFrame));
+            mic_rms_.store(rms);
+            int peak = mic_peak_.load();
+            while (rms > peak && !mic_peak_.compare_exchange_weak(peak, rms)) {}
         }
         // 一直跑（底噪、回声比例一直在学），只在通话里才算数
         if (talk_over_.Process(mono, out.data()) && armed_.load()) {

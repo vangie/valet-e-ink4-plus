@@ -855,13 +855,17 @@ function v2ListenInline() {
   return `<div class="v-qa v-next"><p class="q me">${linking ? `<em class="v-linking">${L("连接中", "Connecting")}</em>` : ""}${wave}<b>${L("：我", " :Me")}</b></p></div>`;
 }
 // 假的人声：一句话里有几个音节的起伏，句间停顿时回到一排圆点。每条波形按自己的根数算包络（中间高两边低）。
-const v2Wave = { t: 0, level: 0, last: new WeakMap() };
+// 和固件一样（assistant_listen.cc）：中间那根是最新的电平，旧的一格格往两边推开，像波纹（用户 2026-12-10：要灵动）
+const v2Wave = { t: 0, level: 0, history: Array(13).fill(0), last: new WeakMap() };
 function v2WaveHeights(n, prev) {
+  const center = (n - 1) / 2, K = v2Wave.history.length - 1;
   return Array.from({ length: n }, (_, i) => {
-    const d = n > 1 ? (i - (n - 1) / 2) / ((n - 1) / 2) : 0;
-    const envelope = Math.cos(d * Math.PI / 2) ** 1.6;
-    const target = v2Wave.level * envelope * (V2_WAVE_H - 6) * (0.55 + 0.45 * Math.random());
-    return Math.max(0, (prev?.[i] ?? 0) * 0.25 + target * 0.75);
+    const k = Math.abs(i - center);
+    const slot = Math.min(K, Math.floor(k * K / Math.max(1, center)));
+    const envelope = 0.35 + 0.65 * Math.cos((center ? k / center : 0) * Math.PI / 2);
+    const target = v2Wave.history[slot] * envelope * (0.7 + 0.3 * Math.random()) * (V2_WAVE_H - 6);
+    const before = prev?.[i] ?? 0;
+    return target > before ? target : before * 0.45 + target * 0.55;
   });
 }
 function v2WaveTick() {
@@ -869,13 +873,15 @@ function v2WaveTick() {
   v2Wave.t += 1;
   const phase = v2Wave.t % 14;
   v2Wave.level = phase < 10 ? 0.35 + 0.65 * Math.abs(Math.sin(v2Wave.t * 1.7)) * (0.6 + 0.4 * Math.random()) : 0;
+  v2Wave.history.unshift(v2Wave.level);
+  v2Wave.history.pop();
   for (const svg of svgs) {
     const heights = v2WaveHeights(Number(svg.dataset.n), v2Wave.last.get(svg));
     v2Wave.last.set(svg, heights);
     svg.innerHTML = v2WaveLines(heights);
   }
 }
-setInterval(v2WaveTick, 220);
+setInterval(v2WaveTick, 180);
 // 聊天像飞书（用户 2026-12-09/10）：我的话靠右，「我」在最右边写成「：我」（像头像在右），不加框；助理的话靠左，
 // 开头写它的名字（「杜春庭：」，官方云写「百问：」，没有名字才写「AI：」）
 function v2AiName() {
