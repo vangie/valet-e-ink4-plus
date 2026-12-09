@@ -394,6 +394,62 @@ static bool IsA2uiBatch(const cJSON* root) {
     return has_a2ui;
 }
 
+// ---- 提问占位行（不存盘）：松手先出「我：（正在识别…）」，识别结果、回答到了原地替换 ----
+namespace {
+bool Zh() { return std::strcmp(LangCode, "zh-CN") == 0; }
+const char* PendingText(bool user) {
+    return user ? (Zh() ? "（正在识别…）" : "(transcribing…)") : (Zh() ? "（正在想…）" : "(thinking…)");
+}
+FlowItem PendingLine(bool user, const char* text) {
+    FlowItem item;
+    item.kind = FlowKind::RichText;
+    SpanRun prefix;
+    prefix.text = user ? LangString_ASSISTANT_USER_PREFIX : Assistant_AiPrefix();
+    prefix.bold = true;
+    item.spans.push_back(std::move(prefix));
+    SpanRun body;
+    body.text = text;
+    item.spans.push_back(std::move(body));
+    return item;
+}
+// 屏上（或还在合并缓冲里）最后一行是不是这个角色的占位行
+bool LastIsPending(bool user) {
+    auto& st = Assistant_State();
+    const char* pending = PendingText(user);
+    auto matches = [pending](const FlowItem& item) {
+        return item.kind == FlowKind::RichText && item.spans.size() == 2 && item.spans[1].text == pending;
+    };
+    if (st.stream.coalesce_pending && !st.stream.coalesce_buf.empty()) return matches(st.stream.coalesce_buf.back());
+    std::lock_guard<std::mutex> g(st.stream.session_mu);
+    return !st.layout.flow.empty() && matches(st.layout.flow.back());
+}
+void ReplaceLast(FlowItem&& item) {
+    FlowList chunk;
+    chunk.push_back(std::move(item));
+    Assistant_ReplaceYunxinSpeech(std::move(chunk), true);
+}
+void AppendPending(bool user) {
+    FlowList chunk;
+    chunk.push_back(PendingLine(user, PendingText(user)));
+    Assistant_QueueOrShowChunk(std::move(chunk), true);   // 翻到它所在的页：用户马上看到有反应
+}
+}  // namespace
+
+void ConversationPresentation::ShowPendingQuestion() {
+    if (!IsActive() || !ChatCloudIsCustom() || LastIsPending(true)) return;
+    if (LastIsPending(false)) ReplaceLast(PendingLine(false, Zh() ? "（没有回答）" : "(no answer)"));   // 上一问还挂着
+    AppendPending(true);
+}
+
+void ConversationPresentation::SettlePending(const char* why) {
+    if (!IsActive() || !ChatCloudIsCustom()) return;
+    if (LastIsPending(true)) ReplaceLast(PendingLine(true, Zh() ? "（语音）" : "(voice)"));
+    if (LastIsPending(false)) {
+        std::string text = std::string(Zh() ? "（" : "(") + (why && *why ? why : (Zh() ? "没有回答" : "no answer")) + (Zh() ? "）" : ")");
+        ReplaceLast(PendingLine(false, text.c_str()));
+    }
+}
+
 void ConversationPresentation::AddMessage(const char* role, const char* content) {
     ESP_LOGD(TAG, "AddMessage user=%d assistant=%d bytes=%u", role != nullptr && std::strcmp(role, "user") == 0,
              role != nullptr && std::strcmp(role, "assistant") == 0,
@@ -513,6 +569,21 @@ void ConversationPresentation::AddMessage(const char* role, const char* content)
         return;
     }
     const bool jump_user = role != nullptr && std::strcmp(role, "user") == 0;
+    // 自建助理的提问：占位行原地换成识别结果 / 回答
+    if (ChatCloudIsCustom() && !is_a2ui && chunk.size() == 1 && chunk.front().kind == FlowKind::RichText && role != nullptr) {
+        if (jump_user && LastIsPending(true)) {
+            ReplaceLast(std::move(chunk.front()));
+            AppendPending(false);
+            return;
+        }
+        if (std::strcmp(role, "assistant") == 0) {
+            if (LastIsPending(true)) ReplaceLast(PendingLine(true, Zh() ? "（语音）" : "(voice)"));   // 识别结果没回来
+            if (LastIsPending(false)) {
+                ReplaceLast(std::move(chunk.front()));
+                return;
+            }
+        }
+    }
     Assistant_QueueOrShowChunk(std::move(chunk), jump_user);
 }
 

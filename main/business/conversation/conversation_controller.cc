@@ -823,6 +823,9 @@ void ConversationController::DispatchVoiceEvents() {
                     if (generation == requests_.Generation() && ConversationPresentation::IsActive() &&
                         !PowerLifecycleIsStandby()) {
                         ESP_LOGW(TAG, "voice error: %s", error.c_str());
+                        TaskExecutor::Schedule([] {   // 和上屏同一个任务里改，不跟它抢
+                            ConversationPresentation::SettlePending(std::strcmp(LangCurrent(), "zh-CN") == 0 ? "出错了，没有回答" : "error, no answer");
+                        });
                         SetDeviceState(kDeviceStateIdle);
                         UiShowSystemAlert(error.c_str(), error.c_str(), "cloud_slash");
                     }

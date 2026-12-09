@@ -164,17 +164,32 @@ function stopListeningAndSend() {
     return render();
   }
   state.listening = false;
-  state.speaking = state.tts;
   state.answered = true;
   state.answerPage = 0;
   log(`松开发送：「${questionFor()}」${state.tts ? "" : "（已静音，只显示文字）"}`);
+  const speak = () => {
+    state.speaking = state.tts;
+    render();
+    if (state.tts) {
+      later("reply", 1800, () => {
+        state.speaking = false;
+        render();
+      });
+    }
+  };
+  if (!isV2()) return speak();
+  // 固件一样（用户 2026-12-09）：松手马上出「正在识别…」，识别回来换成原话、助理那行「正在想…」，回答到了再换
+  const s = nowTalk(), real = { q: s.q, a: s.a };
+  Object.assign(s, { q: L("（正在识别…）", "(transcribing…)"), a: [""] });
   render();
-  if (state.tts) {
-    later("reply", 1800, () => {
-      state.speaking = false;
-      render();
+  later("pending", 900, () => {
+    Object.assign(s, { q: real.q, a: [L("（正在想…）", "(thinking…)")] });
+    render();
+    later("pending", 1400, () => {
+      s.a = real.a;
+      speak();
     });
-  }
+  });
 }
 
 function abortSpeaking() {

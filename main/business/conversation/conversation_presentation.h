@@ -41,6 +41,13 @@ public:
 
     /** @brief 向会话流追加消息；须在持 LVGL 锁时调用 */
     static void AddMessage(const char* role, const char* content);
+    /**
+     * @brief 提问松手：先在聊天里放一行「我：（正在识别…）」（不存盘），识别结果回来替换成原话，
+     *        再放「助理：（正在想…）」等回答替换（用户 2026-12-09：松手后屏幕半天不动，以为卡死了）。
+     */
+    static void ShowPendingQuestion();
+    /** @brief 提问出错：把还挂着的占位行改成结果（why 写在助理那行括号里）。 */
+    static void SettlePending(const char* why);
 
     /** @brief 提交最后的语音回答快照并保存最终内容，结束本段流式状态。 */
     static void FinishYunxinSpeech();

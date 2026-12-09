@@ -816,6 +816,8 @@ void ValetProtocol::SendStopListening() {
     std::lock_guard<std::recursive_mutex> lock(state_mutex_);
     if (!recording_.exchange(false)) { ESP_LOGW(TAG, "ask: released but was not recording"); return; }
     ESP_LOGI(TAG, "ask: released, %u samples so far", unsigned(recording_data_.size()));
+    // 松手就在聊天里放一行「我：（正在识别…）」，不等识别结果（墨水屏刷一次要一秒，越早越好）
+    TaskExecutor::Schedule([] { ConversationPresentation::ShowPendingQuestion(); });
     // 新引擎：上行任务把松开之前录到的帧取完，再上传
     if (Engine()) { submit_at_us_ = esp_timer_get_time(); submit_pending_ = true; return; }
     Submit();
