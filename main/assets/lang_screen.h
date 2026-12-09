@@ -89,6 +89,7 @@ extern const char* LangString_AUDIO_PROCESSOR_FAILED;
 extern const char* LangString_ASSISTANT_USER_PREFIX;
 extern const char* LangString_ASSISTANT_CONNECTING_HOLD;
 extern const char* LangString_ASSISTANT_CONNECTING_SPEAK;
+extern const char* LangString_ASSISTANT_USER_TAG;
 extern const char* LangString_COMMON_MEMORY_RETRY;
 extern const char* LangString_STORAGE_RESTART_REQUIRED;
 extern const char* LangString_COMMON_RESTART;

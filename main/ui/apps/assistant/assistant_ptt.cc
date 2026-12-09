@@ -190,12 +190,17 @@ void AsyncSyncPttOverlay(void* /*arg*/) {
     }
     const bool connecting = ConversationPresentation::IsActive() && Assistant_IsAnyPttHeld() &&
                             SystemState::GetInstance().Device() == kDeviceStateConnecting;
-    if (connecting && !Assistant_State().ptt.ptt_connecting_hint_shown) {
-        // 自建助理：按下那一刻起就在录（连接期间的话先攒着），不用等连上再说
+    // 自建助理的整屏提问页：按下就出波形（连接中也在录），联网进度写在波形那里，不再弹提示、不占状态栏
+    const bool custom_page = ChatCloudIsCustom() && !Assistant_State().chrome.panel;
+    if (custom_page) {
+        const auto device = SystemState::GetInstance().Device();
+        Assistant_ShowListenUi(ConversationPresentation::IsActive() && Assistant_IsAnyPttHeld() &&
+                               (device == kDeviceStateListening || device == kDeviceStateConnecting));
+    } else if (connecting && !Assistant_State().ptt.ptt_connecting_hint_shown) {
         ScreenShowToast(ChatCloudIsCustom() ? LangString_ASSISTANT_CONNECTING_SPEAK : LangString_ASSISTANT_CONNECTING_HOLD);
     }
     Assistant_State().ptt.ptt_connecting_hint_shown = connecting;
-    Assistant_ApplyPttWave(Assistant_IsPttWaveWanted());
+    Assistant_ApplyPttWave(!custom_page && Assistant_IsPttWaveWanted());
 }
 
 // dir: -1 上一页，+1 下一页。已在首页时上一页返回 false；末页下一页 no-op 仍返回 true。

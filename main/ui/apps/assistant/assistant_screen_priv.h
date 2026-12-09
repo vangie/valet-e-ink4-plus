@@ -149,7 +149,27 @@ struct FlowItem {
     int spacer_h = kDefaultSpacerH;
     int pct = 0;
     bool math_display = false;
+    // 我的话靠右（用户 2026-12-10，像飞书）：整段放在右边，tag「：我」加粗画在第一行最右（分页后只有第一段带 tag）
+    bool align_right = false;
+    SpirString tag;
 };
+
+/** @brief 我那一行按住说话时的小波形：这个字符独占 spans 时，渲染成 A2UI「VoiceWave」 */
+inline constexpr const char* kVoiceWaveMarker = "\xEE\x80\x80";
+/** @brief 按住说话的界面（assistant_listen.cc）：空会话正中大波形，已有问答在最后加「波形 ：我」一行 */
+void Assistant_ListenUiInit();
+void Assistant_ShowListenUi(bool show);
+void Assistant_ListenUiTeardown();
+/** @brief 在最后加 / 去掉「波形 ：我」那一行（会话任务里调；不存盘） */
+void Assistant_AppendVoiceWaveLine();
+void Assistant_DropVoiceWaveLine();
+/** @brief 去掉 flow 最后一项（连同它前面的间隔）并重画 */
+bool Assistant_RemoveLastFlowItem();
+
+/** @brief 靠右的那段话最多占正文宽的多少（%）；分页折行和 A2UI 画的时候用同一个数 */
+constexpr int kAlignRightPct = 86;
+/** @brief 靠右那段话折行用的宽度：最宽 kAlignRightPct%，再让出 tag 的宽度 */
+lv_coord_t Assistant_AlignRightWrapWidth(const FlowItem& item, lv_coord_t viewport_w);
 
 using FlowList = SpirVec<FlowItem>;
 using PageList = SpirVec<FlowList>;

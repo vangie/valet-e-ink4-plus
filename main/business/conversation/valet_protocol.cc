@@ -48,6 +48,14 @@ using Json = std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
 using valet::wire::String;
 }
 // 只在人声门开着时报电平：屋里有杂音时竖条不跟着跳，墨水屏也就不用一直刷。
+int ValetProtocol::AskMicLevel() {
+    auto& audio = AudioRuntime::GetInstance().Service();
+    if (!audio.EngineMode() || !audio.Engine().Running()) return 0;
+    const int rms = audio.Engine().MicRms();
+    if (rms <= 0) return 0;
+    const double db = 20.0 * std::log10(rms / 32767.0);
+    return std::clamp(int((db + 55.0) / 40.0 * 1000.0), 0, 1000);
+}
 int ValetProtocol::MicLevel(int64_t* at_us) { if (at_us) *at_us = mic_level_at.load(); return mic_voice.load() ? mic_level.load() : 0; }
 bool ValetProtocol::Reconnecting() { return link_reconnecting.load() || call_retrying.load(); }
 bool ValetProtocol::InitializeIdentity() {

@@ -146,6 +146,11 @@ void VoiceEngine::Run() {
         if (loop_ms > max_loop_ms_.load()) max_loop_ms_.store(loop_ms);
         frames_.fetch_add(1);
         for (int i = 0; i < kFrame; ++i) mono[i] = in[size_t(i) * channels];
+        {   // 麦克风电平（每帧 RMS）：提问页的波形照它画，连上助理之前也有
+            double sq = 0;
+            for (int i = 0; i < kFrame; ++i) sq += double(mono[i]) * mono[i];
+            mic_rms_.store(int(std::sqrt(sq / kFrame)));
+        }
         // 一直跑（底噪、回声比例一直在学），只在通话里才算数
         if (talk_over_.Process(mono, out.data()) && armed_.load()) {
             talk_overs_.fetch_add(1);

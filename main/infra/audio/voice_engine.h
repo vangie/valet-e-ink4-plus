@@ -48,6 +48,8 @@ public:
     bool ReadMic(int16_t* frame, int timeout_ms, int64_t* at_us = nullptr);
     // 丢掉还没取走的麦克风帧（开始新的录音前）。
     void DropMic();
+    // 最近一帧麦克风的 RMS（0–32767），每 20 ms 更新；画波形用
+    int MicRms() const { return mic_rms_.load(); }
 
     // ---- 插话检测 ----
     // 通话中、没静音时打开。每判定一次插话计数加一。
@@ -88,6 +90,7 @@ private:
     size_t mic_read_ = 0, mic_count_ = 0;
     SemaphoreHandle_t mic_ready_ = nullptr;
     int64_t mic_at_us_ = 0;
+    std::atomic<int> mic_rms_{0};
 
     TalkOver talk_over_;
     std::atomic<bool> armed_{false};

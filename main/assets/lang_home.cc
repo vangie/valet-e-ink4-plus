@@ -197,6 +197,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(ASSISTANT_RELEASE_SEND, "松开发送", "Release to send")                                                                                                                               \
     X(ASSISTANT_SEND, "发送", "Send")                                                                                                                                                      \
     X(ASSISTANT_USER_PREFIX, "我：", "Me: ")                                                                                                                                           \
+    X(ASSISTANT_USER_TAG, "：我", " :Me")                                                                                                                                              \
     X(ASSISTANT_CONNECTING_HOLD, "正在连接语音服务，请继续按住", "Connecting to voice service. Keep holding.")                                                                             \
     X(ASSISTANT_CONNECTING_SPEAK, "正在连接，可以直接说，说完松手", "Connecting. Start talking, release when done.")                                                                        \
     X(BOOK_IMPORT_TTF, "导入 TTF", "Import TTF")                                                                                                                                           \

@@ -185,6 +185,7 @@ void Assistant_Leave() {
         a2ui_image_clear();
         Assistant_ResetTouchPttState();
         AssistantPhoto_Reset();
+        Assistant_ListenUiTeardown();
         Assistant_State().chrome.scr = nullptr;
         Assistant_State().chrome.content = nullptr;
         Assistant_State().chrome.page_label = nullptr;
@@ -1141,6 +1142,7 @@ const char* Assistant_AiPrefix() {
 // host = nullptr：整屏助手页；否则画进 host（阅读页）上从 top 到底的一块悬窗。
 lv_obj_t* BuildAssistant(lv_obj_t* host, lv_coord_t top) {
     RestoreContextHistory();
+    Assistant_ListenUiInit();
     const bool panel = host != nullptr;
     ESP_LOGI(TAG, "launch AssistantScreen%s", panel ? " (panel over the page)" : "");
     const lv_font_t* ui_font = Assistant_UiFont();

@@ -129,6 +129,30 @@ static int32_t variant_letter_space(const char* variant) {
     return 0;
 }
 
+static a2ui_voice_wave_factory_t s_voice_wave_factory;
+void a2ui_set_voice_wave_factory(a2ui_voice_wave_factory_t factory) { s_voice_wave_factory = factory; }
+
+/** VoiceWave：右对齐的一行 [波形][tag]（tag 加粗，「：我」） */
+static lv_obj_t* create_voice_wave(lv_obj_t* parent, const cJSON* comp) {
+    lv_obj_t* row = lv_obj_create(parent);
+    lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(row, 0, 0);
+    lv_obj_set_style_pad_all(row, 0, 0);
+    lv_obj_set_style_pad_column(row, 0, 0);
+    lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    if (s_voice_wave_factory) s_voice_wave_factory(row);
+    const cJSON* tag = cJSON_GetObjectItemCaseSensitive(comp, "tag");
+    if (cJSON_IsString(tag) && tag->valuestring && tag->valuestring[0]) {
+        lv_obj_t* label = lv_label_create(row);
+        lv_label_set_text(label, tag->valuestring);
+        lv_obj_set_style_text_font(label, s_font_bold ? s_font_bold : s_font_regular, 0);
+    }
+    return row;
+}
+
 /** RichText: inline bold/normal spans that wrap like a paragraph (lv_spangroup). */
 static lv_obj_t* create_rich_text(lv_obj_t* parent, const cJSON* comp) {
     const cJSON* variant = cJSON_GetObjectItemCaseSensitive(comp, "variant");
@@ -168,7 +192,36 @@ static lv_obj_t* create_rich_text(lv_obj_t* parent, const cJSON* comp) {
     }
 
     lv_spangroup_refresh(spans);
-    return spans;
+
+    // align=right：整段放在右边，宽度按字实际要的（最宽 maxWidth），tag（「：我」）加粗画在第一行最右
+    const cJSON* align = cJSON_GetObjectItemCaseSensitive(comp, "align");
+    if (!cJSON_IsString(align) || !align->valuestring || strcmp(align->valuestring, "right") != 0) {
+        return spans;
+    }
+    const cJSON* max_j = cJSON_GetObjectItemCaseSensitive(comp, "maxWidth");
+    const uint32_t max_w = cJSON_IsNumber(max_j) && max_j->valueint > 0 ? (uint32_t)max_j->valueint : 400;
+    lv_obj_t* row = lv_obj_create(parent);
+    lv_obj_set_size(row, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(row, 0, 0);
+    lv_obj_set_style_pad_all(row, 0, 0);
+    lv_obj_set_style_pad_column(row, 0, 0);
+    lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_parent(spans, row);
+    uint32_t w = lv_spangroup_get_expand_width(spans, max_w);
+    if (w == 0 || w > max_w) w = max_w;
+    lv_obj_set_width(spans, (int32_t)w + 1);
+    lv_spangroup_refresh(spans);
+    const cJSON* tag = cJSON_GetObjectItemCaseSensitive(comp, "tag");
+    if (cJSON_IsString(tag) && tag->valuestring && tag->valuestring[0]) {
+        lv_obj_t* label = lv_label_create(row);
+        lv_label_set_text(label, tag->valuestring);
+        lv_obj_set_style_text_font(label, s_font_bold ? s_font_bold : s_font_regular, 0);
+        lv_obj_set_style_text_letter_space(label, letter_space, 0);
+    }
+    return row;
 }
 
 static void action_cb(lv_event_t* e) {
@@ -239,6 +292,8 @@ static lv_obj_t* create_component(lv_obj_t* parent, const cJSON* comp) {
         obj = create_text_obj(parent, cJSON_IsString(text) ? text->valuestring : "", var, parse_bold(comp), full_width);
     } else if (strcmp(type, "RichText") == 0) {
         obj = create_rich_text(parent, comp);
+    } else if (strcmp(type, "VoiceWave") == 0) {
+        obj = create_voice_wave(parent, comp);
     } else if (strcmp(type, "Math") == 0 || strcmp(type, "Formula") == 0) {
         const cJSON* latex_j = cJSON_GetObjectItemCaseSensitive(comp, "latex");
         if (!cJSON_IsString(latex_j) || !latex_j->valuestring) {

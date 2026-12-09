@@ -245,6 +245,35 @@ bool Assistant_ReplaceYunxinSpeech(FlowList&& chunk, bool follow) {
     return true;
 }
 
+// 去掉最后一项（按住说话没发出去时的「波形 ：我」）：重排后停在最后一页
+bool Assistant_RemoveLastFlowItem() {
+    auto& st = Assistant_State();
+    if (st.stream.coalesce_pending && !st.stream.coalesce_buf.empty()) {
+        st.stream.coalesce_buf.pop_back();
+        return true;
+    }
+    bool empty = false;
+    {
+        std::lock_guard<std::mutex> g(st.stream.session_mu);
+        if (st.layout.flow.empty()) return false;
+        st.layout.flow.pop_back();
+        while (!st.layout.flow.empty() && st.layout.flow.back().kind == FlowKind::MsgGap) st.layout.flow.pop_back();
+        empty = st.layout.flow.empty();
+        st.layout.has_a2ui_content = !empty;
+        st.layout.pin_flow_idx = -1;
+        Assistant_RebuildPages();
+        st.layout.page_index = st.layout.pages.empty() ? 0 : static_cast<int>(st.layout.pages.size()) - 1;
+        Assistant_ClampPageIndex();
+    }
+    auto* display = Board::GetInstance().GetDisplay();
+    if (display == nullptr) return true;
+    DisplayLockGuard lock(display);
+    if (!lock || !ConversationPresentation::IsActive()) return true;
+    if (empty) Assistant_ShowIdleHint();
+    Assistant_RequestRenderCurrentPage();
+    return true;
+}
+
 void CoalesceTimerCb(void* /*arg*/) {
     if (!TaskExecutor::Schedule([]() {
             FlowList chunk;

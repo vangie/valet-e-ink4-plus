@@ -96,8 +96,19 @@ bool BuildPageJson(const FlowList& page, ChatString& out_json) try {
                 }
                 break;
             case FlowKind::RichText: {
+                if (item.align_right && item.spans.size() == 1 && item.spans[0].text == kVoiceWaveMarker) {
+                    comp = MakeComp(id.c_str(), "VoiceWave");   // 按住说话：「波形 ：我」
+                    if (!item.tag.empty()) cJSON_AddStringToObject(comp, "tag", item.tag.c_str());
+                    break;
+                }
                 comp = MakeComp(id.c_str(), "RichText");
                 cJSON_AddStringToObject(comp, "variant", item.variant.c_str());
+                if (item.align_right) {   // 我的话：靠右，tag「：我」画在最右（分页时算过的同一个宽度）
+                    cJSON_AddStringToObject(comp, "align", "right");
+                    const lv_coord_t vw = Assistant_State().layout.viewport_w > 0 ? Assistant_State().layout.viewport_w : kDefaultImgW;
+                    cJSON_AddNumberToObject(comp, "maxWidth", Assistant_AlignRightWrapWidth(item, vw));
+                    if (!item.tag.empty()) cJSON_AddStringToObject(comp, "tag", item.tag.c_str());
+                }
                 cJSON* spans = cJSON_AddArrayToObject(comp, "spans");
                 for (const auto& sp : item.spans) {
                     cJSON* s = cJSON_CreateObject();

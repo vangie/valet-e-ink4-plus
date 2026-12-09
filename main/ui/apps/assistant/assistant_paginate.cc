@@ -137,6 +137,17 @@ ChatString JoinLines(const ChatVector<ChatString>& lines, size_t begin, size_t e
     return out;
 }
 
+lv_coord_t Assistant_AlignRightWrapWidth(const FlowItem& item, lv_coord_t viewport_w) {
+    lv_coord_t w = viewport_w * kAlignRightPct / 100;
+    if (!item.tag.empty()) {
+        lv_point_t size{};
+        lv_text_get_size(&size, item.tag.c_str(), Assistant_UiFontBold(), Assistant_VariantLetterSpace(item.variant.c_str()), 0,
+                         LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        w -= size.x;
+    }
+    return w > 40 ? w : 40;
+}
+
 // 按字节范围切片 RichText spans（UTF-8 字节偏移）。
 SpirVec<SpanRun> SliceSpans(const SpirVec<SpanRun>& spans, size_t byte_begin, size_t byte_end) {
     SpirVec<SpanRun> out;
@@ -224,7 +235,8 @@ lv_coord_t EstimateItemHeight(const FlowItem& item, lv_coord_t viewport_w, lv_co
             ChatVector<ChatString> lines;
             // 折行宽度按 regular 估算（bold 略宽，偏保守多留一行）
             WrapTextToLines(SpansConcat(item.spans), Assistant_UiFont(),
-                            Assistant_VariantLetterSpace(item.variant.c_str()), viewport_w, lines);
+                            Assistant_VariantLetterSpace(item.variant.c_str()),
+                            item.align_right ? Assistant_AlignRightWrapWidth(item, viewport_w) : viewport_w, lines);
             return static_cast<lv_coord_t>(lines.size()) * line_h;
         }
         case FlowKind::Math: {
@@ -304,8 +316,8 @@ void PaginateTextLike(const FlowItem& item, FlowList& cur, lv_coord_t& y, lv_coo
     ChatString full;
     if (item.kind == FlowKind::RichText) {
         full = SpansConcat(item.spans);
-        WrapTextToLines(full, Assistant_UiFont(), Assistant_VariantLetterSpace(item.variant.c_str()), viewport_w,
-                        lines);
+        WrapTextToLines(full, Assistant_UiFont(), Assistant_VariantLetterSpace(item.variant.c_str()),
+                        item.align_right ? Assistant_AlignRightWrapWidth(item, viewport_w) : viewport_w, lines);
     } else {
         full.assign(item.text.data(), item.text.size());
         WrapTextToLines(item.text, Assistant_FontFor(item.bold), Assistant_VariantLetterSpace(item.variant.c_str()),
@@ -365,6 +377,7 @@ void PaginateTextLike(const FlowItem& item, FlowList& cur, lv_coord_t& y, lv_coo
             const size_t b1 = ranges[i + take - 1].second;
             slice.spans = SliceSpans(item.spans, b0, b1);
             slice.text.clear();
+            if (i > 0) slice.tag.clear();   // 「：我」只跟着第一段
         } else {
             const ChatString joined = JoinLines(lines, i, i + take);
             slice.text.assign(joined.data(), joined.size());

@@ -138,6 +138,12 @@ void WalkToFlow(cJSON* comps, cJSON* comp, FlowList& out, bool parent_center = f
                 item.spans.push_back(std::move(run));
             }
         }
+        // 我的话靠右，「我：」挪到最右写成「：我」（用户 2026-12-10）。存盘的格式不变，只在显示时换。
+        if (item.spans.size() >= 2 && item.spans[0].bold && item.spans[0].text == LangString_ASSISTANT_USER_PREFIX) {
+            item.spans.erase(item.spans.begin());
+            item.tag = LangString_ASSISTANT_USER_TAG;
+            item.align_right = true;
+        }
         out.push_back(std::move(item));
     } else if (std::strcmp(type, "Header") == 0) {
         item.kind = FlowKind::Header;
@@ -403,10 +409,15 @@ const char* PendingText(bool user) {
 FlowItem PendingLine(bool user, const char* text) {
     FlowItem item;
     item.kind = FlowKind::RichText;
-    SpanRun prefix;
-    prefix.text = user ? LangString_ASSISTANT_USER_PREFIX : Assistant_AiPrefix();
-    prefix.bold = true;
-    item.spans.push_back(std::move(prefix));
+    if (user) {   // 我的话：靠右，「：我」在最右（和读进来的我的话一个样子）
+        item.align_right = true;
+        item.tag = LangString_ASSISTANT_USER_TAG;
+    } else {
+        SpanRun prefix;
+        prefix.text = Assistant_AiPrefix();
+        prefix.bold = true;
+        item.spans.push_back(std::move(prefix));
+    }
     SpanRun body;
     body.text = text;
     item.spans.push_back(std::move(body));
@@ -416,8 +427,9 @@ FlowItem PendingLine(bool user, const char* text) {
 bool LastIsPending(bool user) {
     auto& st = Assistant_State();
     const char* pending = PendingText(user);
-    auto matches = [pending](const FlowItem& item) {
-        return item.kind == FlowKind::RichText && item.spans.size() == 2 && item.spans[1].text == pending;
+    auto matches = [pending, user](const FlowItem& item) {
+        if (item.kind != FlowKind::RichText || item.align_right != user || item.spans.empty()) return false;
+        return item.spans.back().text == pending && item.spans.size() == (user ? 1u : 2u);
     };
     if (st.stream.coalesce_pending && !st.stream.coalesce_buf.empty()) return matches(st.stream.coalesce_buf.back());
     std::lock_guard<std::mutex> g(st.stream.session_mu);
@@ -428,6 +440,15 @@ void ReplaceLast(FlowItem&& item) {
     chunk.push_back(std::move(item));
     Assistant_ReplaceYunxinSpeech(std::move(chunk), true);
 }
+bool LastIsVoiceWave() {
+    auto& st = Assistant_State();
+    auto matches = [](const FlowItem& item) {
+        return item.kind == FlowKind::RichText && item.align_right && item.spans.size() == 1 && item.spans[0].text == kVoiceWaveMarker;
+    };
+    if (st.stream.coalesce_pending && !st.stream.coalesce_buf.empty()) return matches(st.stream.coalesce_buf.back());
+    std::lock_guard<std::mutex> g(st.stream.session_mu);
+    return !st.layout.flow.empty() && matches(st.layout.flow.back());
+}
 void AppendPending(bool user) {
     FlowList chunk;
     chunk.push_back(PendingLine(user, PendingText(user)));
@@ -437,8 +458,24 @@ void AppendPending(bool user) {
 
 void ConversationPresentation::ShowPendingQuestion() {
     if (!IsActive() || !ChatCloudIsCustom() || LastIsPending(true)) return;
+    if (LastIsVoiceWave()) {   // 按住时的「波形 ：我」原地换成「（正在识别…）：我」
+        ReplaceLast(PendingLine(true, PendingText(true)));
+        return;
+    }
     if (LastIsPending(false)) ReplaceLast(PendingLine(false, Zh() ? "（没有回答）" : "(no answer)"));   // 上一问还挂着
     AppendPending(true);
+}
+
+void Assistant_AppendVoiceWaveLine() {
+    if (!ConversationPresentation::IsActive() || LastIsVoiceWave()) return;
+    if (LastIsPending(false)) ReplaceLast(PendingLine(false, Zh() ? "（没有回答）" : "(no answer)"));
+    FlowList chunk;
+    chunk.push_back(PendingLine(true, kVoiceWaveMarker));
+    Assistant_QueueOrShowChunk(std::move(chunk), true);
+}
+
+void Assistant_DropVoiceWaveLine() {
+    if (LastIsVoiceWave()) Assistant_RemoveLastFlowItem();
 }
 
 void ConversationPresentation::SettlePending(const char* why) {
