@@ -826,9 +826,66 @@ function v2Welcome(book) {
     : book ? L("正文已经带上，不用念给我听。", "The page is attached.") : L("不带书。待办、天气，随便聊。", "No book. Tasks, weather, anything.");
   return `<div class="v-welcome"><h2>${h}</h2><p>${p}</p><div class="v-sugs">${sugs}</div></div>`;
 }
-function v2Answer(s) {
+// 按住说话的面板（方案，用户 2026-12-09）：一按下就进提问页，联网和录音同时开始；正中间粗竖条跟着声音跳
+// （真机用局部快刷，每秒 3–4 次），下面一行写现在到哪一步。联网进度也在这里，不再占状态栏下面一行。
+// 还没有问答时放在页面正中；已经有问答时同一个面板盖在内容中间，松手就收起，露出「我：（正在识别…）」。
+// 波形照首页「声波」图标的样子：细线、圆头、左右对称、中间高两边低。没声音时收成一排小圆点，
+// 说话时跟着声音起伏。真机按麦克风电平一格一格地刷（局部快刷），这里每 0.22 秒换一格、用假的说话节奏。
+const V2_WAVE_N = 25, V2_WAVE_STEP = 6, V2_WAVE_H = 48;
+function v2WaveLines(heights) {
+  return heights.map((h, i) => {
+    const x = (i + 0.5) * V2_WAVE_STEP, half = Math.max(0.01, h / 2);
+    return `<line x1="${x}" x2="${x}" y1="${(V2_WAVE_H / 2 - half).toFixed(1)}" y2="${(V2_WAVE_H / 2 + half).toFixed(1)}"/>`;
+  }).join("");
+}
+function v2ListenPanel() {
+  const linking = state.listenLink === "connecting";
+  const title = linking ? L("正在连接", "Connecting") : L("在听", "Listening");
+  const hint = linking ? L("可以直接说，说完松手", "Start talking, release when done") : L("说完松手就发出去", "Release to send");
+  const wave = `<svg class="v-wave" data-n="${V2_WAVE_N}" viewBox="0 0 ${V2_WAVE_N * V2_WAVE_STEP} ${V2_WAVE_H}" aria-hidden="true">${v2WaveLines(Array(V2_WAVE_N).fill(0))}</svg>`;
+  return `<div class="v-listen${linking ? " linking" : ""}">${wave}<b>${title}</b><span>${hint}</span></div>`;
+}
+// 已经有问答：不盖面板，新的一行「问」后面直接接一条小波形（用户 2026-12-09：擦得少）。
+// 松手后这一行原地换成「（正在识别…）」，再换成原话。连接中在波形后面写一个小「连接中」。
+// 气泡里的小波形只用中间 11 根（用户 2026-12-09：太长了难看）
+const V2_WAVE_IN = 11;
+function v2ListenInline() {
+  const linking = state.listenLink === "connecting";
+  const wave = `<svg class="v-wave v-wave-in" data-n="${V2_WAVE_IN}" viewBox="0 0 ${V2_WAVE_IN * V2_WAVE_STEP} ${V2_WAVE_H}" preserveAspectRatio="none" aria-hidden="true">${v2WaveLines(Array(V2_WAVE_IN).fill(0))}</svg>`;
+  return `<div class="v-qa v-next"><p class="q me">${linking ? `<em class="v-linking">${L("连接中", "Connecting")}</em>` : ""}${wave}<b>${L("：我", " :Me")}</b></p></div>`;
+}
+// 假的人声：一句话里有几个音节的起伏，句间停顿时回到一排圆点。每条波形按自己的根数算包络（中间高两边低）。
+const v2Wave = { t: 0, level: 0, last: new WeakMap() };
+function v2WaveHeights(n, prev) {
+  return Array.from({ length: n }, (_, i) => {
+    const d = n > 1 ? (i - (n - 1) / 2) / ((n - 1) / 2) : 0;
+    const envelope = Math.cos(d * Math.PI / 2) ** 1.6;
+    const target = v2Wave.level * envelope * (V2_WAVE_H - 6) * (0.55 + 0.45 * Math.random());
+    return Math.max(0, (prev?.[i] ?? 0) * 0.25 + target * 0.75);
+  });
+}
+function v2WaveTick() {
+  const svgs = document.querySelectorAll(".v-wave");
+  v2Wave.t += 1;
+  const phase = v2Wave.t % 14;
+  v2Wave.level = phase < 10 ? 0.35 + 0.65 * Math.abs(Math.sin(v2Wave.t * 1.7)) * (0.6 + 0.4 * Math.random()) : 0;
+  for (const svg of svgs) {
+    const heights = v2WaveHeights(Number(svg.dataset.n), v2Wave.last.get(svg));
+    v2Wave.last.set(svg, heights);
+    svg.innerHTML = v2WaveLines(heights);
+  }
+}
+setInterval(v2WaveTick, 220);
+// 聊天像飞书（用户 2026-12-09/10）：我的话靠右，「我」在最右边写成「：我」（像头像在右），不加框；助理的话靠左，
+// 开头写它的名字（「杜春庭：」，官方云写「百问：」，没有名字才写「AI：」）
+function v2AiName() {
+  const provider = hereProvider();
+  if (provider !== "agent") return PROVIDERS[provider] || "AI";
+  return state.assistants.find((item) => item.id === state.activeAssistant)?.name || "AI";
+}
+function v2Answer(s, next = false) {
   const n = Math.min(state.answerPage, s.a.length - 1);
-  return `<div class="v-qa"><p class="q"><i>${L("问", "Q")}</i>${glyphs(esc(s.q))}</p><p class="a">${glyphs(esc(s.a[n]))}</p></div>`;
+  return `<div class="v-qa${next ? " v-next" : ""}"><p class="q me"><span>${glyphs(esc(s.q))}</span><b>${L("：我", " :Me")}</b></p>${s.a[n] ? `<p class="a"><b>${esc(v2AiName())}${L("：", ": ")}</b>${glyphs(esc(s.a[n]))}</p>` : ""}</div>`;
 }
 function v2LiveBody() {
   const say = v2Lines();
@@ -872,7 +929,9 @@ function v2Ai() {
     body = `<div class="v-setup"><h2>${L("还没连上你的助手", "Assistant not connected")}</h2><p>${L("用手机或电脑添加一个助理，提问和通话都走你自己的 OpenClaw 或 Hermes。", "Add one from your phone or computer. Ask and Call then go to your own OpenClaw or Hermes.")}</p>
       <button class="v-solid" data-setting="talk">${L("去连接", "Connect")}${ic("go")}</button></div>`;
   } else if (state.live) body = v2LiveBody();
-  else if (state.listening) body = `<div class="v-listen">${ic("mic")}<b>${L("在听", "Listening")}</b><span>${L("松开就发出去", "Release to send")}</span></div>`;
+  else if (state.listening && !s.a.length) body = v2ListenPanel();
+  else if (state.listening) body = v2Answer(s) + v2ListenInline();
+  else if (state.prevQa) body = v2Answer(state.prevQa) + v2Answer(s, true);   // 新的一问接在旧问答下面，回答到了再翻过去
   else if (s.a.length) body = v2Answer(s);
   else body = v2Welcome(book);
 

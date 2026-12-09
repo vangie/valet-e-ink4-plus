@@ -154,11 +154,16 @@ function startListening() {
     state.speaking = false;
   }
   state.listening = true;
+  // 刚进提问页（或很久没问）要先联网：面板先写「正在连接」，三个点走完变「在听」；录音从按下就开始
+  const linked = state.linkUpAt && Date.now() - state.linkUpAt < 60000;
+  state.listenLink = linked ? "ready" : "connecting";
+  if (!linked) later("link", 1800, () => { state.listenLink = "ready"; state.linkUpAt = Date.now(); render(); });
   render();
 }
 
 function stopListeningAndSend() {
   if (!state.listening) return;
+  const before = isV2() ? { ...nowTalk(), a: [...nowTalk().a] } : null;
   if (isV2() && !v2Commit()) {
     state.listening = false;
     return render();
@@ -180,6 +185,8 @@ function stopListeningAndSend() {
   if (!isV2()) return speak();
   // 固件一样（用户 2026-12-09）：松手马上出「正在识别…」，识别回来换成原话、助理那行「正在想…」，回答到了再换
   const s = nowTalk(), real = { q: s.q, a: s.a };
+  // 原来有问答：旧的那一问留在上面，新的一问就在刚才波形那一行原地变（不整页重画）
+  state.prevQa = before.a.length ? { q: before.q, a: [before.a[Math.min(state.answerPage, before.a.length - 1)]] } : null;
   Object.assign(s, { q: L("（正在识别…）", "(transcribing…)"), a: [""] });
   render();
   later("pending", 900, () => {
@@ -187,6 +194,7 @@ function stopListeningAndSend() {
     render();
     later("pending", 1400, () => {
       s.a = real.a;
+      state.prevQa = null;   // 回答到了：翻到新的这一问
       speak();
     });
   });
