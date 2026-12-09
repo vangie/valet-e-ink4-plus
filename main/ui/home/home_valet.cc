@@ -297,7 +297,8 @@ void RefreshWeather() {
             lv_obj_set_size(s.wx_icon, natural, natural);
             lv_image_set_pivot(s.wx_icon, natural / 2, natural / 2);
             lv_image_set_scale(s.wx_icon, kWeatherH * LV_SCALE_NONE / natural);
-            lv_obj_set_pos(s.wx_icon, (kWeatherH - natural) / 2, (kWeatherH - natural) / 2);
+            // 上移 3 px：图标墨迹中线比旁边「阴 25°」低 2 px，云的平底又压得更显低（用户 2026-12-09）
+            lv_obj_set_pos(s.wx_icon, (kWeatherH - natural) / 2, (kWeatherH - natural) / 2 - 3);
             lv_obj_remove_flag(box, LV_OBJ_FLAG_HIDDEN);
         } else {
             lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
