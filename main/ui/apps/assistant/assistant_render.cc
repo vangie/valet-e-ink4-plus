@@ -62,7 +62,12 @@ bool BuildPageJson(const FlowList& page, ChatString& out_json) try {
     };
 
     for (const auto& item : page) {
-        if (item.kind == FlowKind::MsgGap) {
+        if (item.kind == FlowKind::MsgGap) {   // 两条消息之间多空一点（分页时已算进去）
+            const std::string gap_id = next_id();
+            cJSON* gap = MakeComp(gap_id.c_str(), "Spacer");
+            cJSON_AddNumberToObject(gap, "height", kMsgGapExtra);
+            cJSON_AddItemToArray(comps, gap);
+            add_child_to_parent(gap_id);
             continue;
         }
         if (item.kind == FlowKind::CardBegin) {
@@ -103,11 +108,12 @@ bool BuildPageJson(const FlowList& page, ChatString& out_json) try {
                 }
                 comp = MakeComp(id.c_str(), "RichText");
                 cJSON_AddStringToObject(comp, "variant", item.variant.c_str());
-                if (item.align_right) {   // 我的话：靠右，tag「：我」画在最右（分页时算过的同一个宽度）
-                    cJSON_AddStringToObject(comp, "align", "right");
+                if (item.align_right || item.hang) {   // 我的话靠右「…：我」/ 助理的话「杜春庭：…」：tag 单独一列（分页时算过的同一个宽度）
+                    cJSON_AddStringToObject(comp, "align", item.align_right ? "right" : "hang");
                     const lv_coord_t vw = Assistant_State().layout.viewport_w > 0 ? Assistant_State().layout.viewport_w : kDefaultImgW;
                     cJSON_AddNumberToObject(comp, "maxWidth", Assistant_AlignRightWrapWidth(item, vw));
                     if (!item.tag.empty()) cJSON_AddStringToObject(comp, "tag", item.tag.c_str());
+                    if (item.tag_hidden) cJSON_AddBoolToObject(comp, "tagHidden", true);
                 }
                 cJSON* spans = cJSON_AddArrayToObject(comp, "spans");
                 for (const auto& sp : item.spans) {

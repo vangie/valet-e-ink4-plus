@@ -50,6 +50,12 @@ bool ParseAlignCenter(const cJSON* comp) {
     return cJSON_IsString(align) && align->valuestring && std::strcmp(align->valuestring, "center") == 0;
 }
 
+template <typename S>
+bool EndsWith(const S& text, const char* tail) {
+    const size_t n = std::strlen(tail);
+    return text.size() >= n && std::memcmp(text.data() + text.size() - n, tail, n) == 0;
+}
+
 void WalkToFlow(cJSON* comps, cJSON* comp, FlowList& out, bool parent_center = false) {
     if (!cJSON_IsObject(comp)) {
         return;
@@ -143,6 +149,12 @@ void WalkToFlow(cJSON* comps, cJSON* comp, FlowList& out, bool parent_center = f
             item.spans.erase(item.spans.begin());
             item.tag = LangString_ASSISTANT_USER_TAG;
             item.align_right = true;
+        } else if (item.spans.size() >= 2 && item.spans[0].bold && item.spans[0].text.size() <= 48 &&
+                   (EndsWith(item.spans[0].text, "：") || EndsWith(item.spans[0].text, ": "))) {
+            // 助理的话：名字单独一列，正文第二行起和第一行的字对齐
+            item.tag = item.spans[0].text;
+            item.spans.erase(item.spans.begin());
+            item.hang = true;
         }
         out.push_back(std::move(item));
     } else if (std::strcmp(type, "Header") == 0) {

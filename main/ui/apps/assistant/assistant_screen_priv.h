@@ -149,10 +149,16 @@ struct FlowItem {
     int spacer_h = kDefaultSpacerH;
     int pct = 0;
     bool math_display = false;
-    // 我的话靠右（用户 2026-12-10，像飞书）：整段放在右边，tag「：我」加粗画在第一行最右（分页后只有第一段带 tag）
+    // 我的话靠右（用户 2026-12-10，像飞书）：整段放在右边，tag「：我」加粗画在第一行最右。
+    // 助理的话（hang）：tag「杜春庭：」加粗在左，正文在它右边折行，第二行起和第一行的字对齐（用户 2026-12-10）。
+    // 分页切开后，后面几段 tag_hidden：tag 不画但照样占位，字不会错开。
     bool align_right = false;
+    bool hang = false;
+    bool tag_hidden = false;
     SpirString tag;
 };
+/** @brief 两条消息之间在普通间距之外再空出的高度（用户 2026-12-10：一问一答要分得开） */
+constexpr lv_coord_t kMsgGapExtra = UiSy(14);
 
 /** @brief 我那一行按住说话时的小波形：这个字符独占 spans 时，渲染成 A2UI「VoiceWave」 */
 inline constexpr const char* kVoiceWaveMarker = "\xEE\x80\x80";
@@ -168,8 +174,10 @@ bool Assistant_RemoveLastFlowItem();
 
 /** @brief 靠右的那段话最多占正文宽的多少（%）；分页折行和 A2UI 画的时候用同一个数 */
 constexpr int kAlignRightPct = 86;
-/** @brief 靠右那段话折行用的宽度：最宽 kAlignRightPct%，再让出 tag 的宽度 */
+/** @brief 带 tag 的那段话正文折行用的宽度：靠右的最宽 kAlignRightPct%，再让出 tag 的宽度 */
 lv_coord_t Assistant_AlignRightWrapWidth(const FlowItem& item, lv_coord_t viewport_w);
+/** @brief tag 画出来的宽度（加粗字体） */
+lv_coord_t Assistant_TagWidth(const FlowItem& item);
 
 using FlowList = SpirVec<FlowItem>;
 using PageList = SpirVec<FlowList>;

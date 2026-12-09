@@ -193,9 +193,13 @@ static lv_obj_t* create_rich_text(lv_obj_t* parent, const cJSON* comp) {
 
     lv_spangroup_refresh(spans);
 
-    // align=right：整段放在右边，宽度按字实际要的（最宽 maxWidth），tag（「：我」）加粗画在第一行最右
+    // align=right：整段放在右边，宽度按字实际要的（最宽 maxWidth），tag（「：我」）加粗画在第一行最右。
+    // align=hang：tag（「杜春庭：」）加粗在左，正文在它右边，第二行起和第一行的字对齐。
+    // tagHidden：分页后的续段，tag 不画但照样占位。
     const cJSON* align = cJSON_GetObjectItemCaseSensitive(comp, "align");
-    if (!cJSON_IsString(align) || !align->valuestring || strcmp(align->valuestring, "right") != 0) {
+    const bool right = cJSON_IsString(align) && align->valuestring && strcmp(align->valuestring, "right") == 0;
+    const bool hang = cJSON_IsString(align) && align->valuestring && strcmp(align->valuestring, "hang") == 0;
+    if (!right && !hang) {
         return spans;
     }
     const cJSON* max_j = cJSON_GetObjectItemCaseSensitive(comp, "maxWidth");
@@ -208,19 +212,23 @@ static lv_obj_t* create_rich_text(lv_obj_t* parent, const cJSON* comp) {
     lv_obj_set_style_pad_column(row, 0, 0);
     lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_set_parent(spans, row);
-    uint32_t w = lv_spangroup_get_expand_width(spans, max_w);
-    if (w == 0 || w > max_w) w = max_w;
-    lv_obj_set_width(spans, (int32_t)w + 1);
-    lv_spangroup_refresh(spans);
+    lv_obj_set_flex_align(row, right ? LV_FLEX_ALIGN_END : LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
     const cJSON* tag = cJSON_GetObjectItemCaseSensitive(comp, "tag");
+    lv_obj_t* label = NULL;
     if (cJSON_IsString(tag) && tag->valuestring && tag->valuestring[0]) {
-        lv_obj_t* label = lv_label_create(row);
+        label = lv_label_create(row);
         lv_label_set_text(label, tag->valuestring);
         lv_obj_set_style_text_font(label, s_font_bold ? s_font_bold : s_font_regular, 0);
         lv_obj_set_style_text_letter_space(label, letter_space, 0);
+        if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(comp, "tagHidden"))) lv_obj_set_style_text_opa(label, LV_OPA_TRANSP, 0);
     }
+    lv_obj_set_parent(spans, row);
+    if (label && right) lv_obj_move_to_index(label, -1);   // 靠右：tag 在最右
+    // 行已经由 App 折好（含 \n）：宽度给足一点，LVGL 不会再折一次
+    uint32_t w = lv_spangroup_get_expand_width(spans, max_w + 8);
+    if (w == 0 || w > max_w + 8) w = max_w + 8;
+    lv_obj_set_width(spans, (int32_t)w + 1);
+    lv_spangroup_refresh(spans);
     return row;
 }
 

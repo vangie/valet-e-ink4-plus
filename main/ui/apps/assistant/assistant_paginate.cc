@@ -83,6 +83,27 @@ static ChatVector<std::pair<size_t, size_t>> LineRanges(const ChatString& full, 
 }
 
 // 按视口宽把 UTF-8 文本折成物理行（含 letter_space）。
+namespace {
+// 不放在行首的标点（避头）：折行时把上一行最后一个字一起带下来（用户 2026-12-10：「，降雨概率…」在行首）
+bool NoLineStart(uint32_t cp) {
+    switch (cp) {
+        case 0xFF0C: case 0x3002: case 0x3001: case 0xFF1B: case 0xFF1A: case 0xFF01: case 0xFF1F:   // ，。、；：！？
+        case 0xFF09: case 0x300D: case 0x300F: case 0x3011: case 0x300B: case 0x3009: case 0x201D:   // ）」』】》〉”
+        case 0x2019: case 0x2026: case 0xFF05: case '%': case ',': case '.': case ';': case ':':
+        case '!': case '?': case ')':
+            return true;
+        default:
+            return false;
+    }
+}
+// 最后一个 UTF-8 字符的起点
+size_t LastCharStart(const ChatString& s) {
+    size_t i = s.size();
+    while (i > 0 && (static_cast<uint8_t>(s[i - 1]) & 0xC0) == 0x80) --i;
+    return i > 0 ? i - 1 : 0;
+}
+}  // namespace
+
 void WrapTextToLines(std::string_view text, const lv_font_t* font, lv_coord_t letter_space, lv_coord_t viewport_w,
                      ChatVector<ChatString>& lines) {
     lines.clear();
@@ -105,9 +126,20 @@ void WrapTextToLines(std::string_view text, const lv_font_t* font, lv_coord_t le
         }
         const lv_coord_t cw = Assistant_GlyphWidth(font, cp) + (line.empty() ? 0 : letter_space);
         if (!line.empty() && line_w + cw > viewport_w) {
+            ChatString carry;
+            if (NoLineStart(cp) && line.size() > 3) {   // 标点不放行首：上一行最后一个字带下来
+                const size_t at = LastCharStart(line);
+                carry.assign(line.data() + at, line.size() - at);
+                line.resize(at);
+            }
             lines.push_back(std::move(line));
-            line.clear();
+            line = std::move(carry);
             line_w = 0;
+            if (!line.empty()) {
+                uint32_t carried = 0;
+                Utf8Next(reinterpret_cast<const uint8_t*>(line.data()), line.size(), &carried);
+                line_w = Assistant_GlyphWidth(font, carried);
+            }
         }
         if (line.empty()) {
             line_w = Assistant_GlyphWidth(font, cp);
@@ -137,16 +169,20 @@ ChatString JoinLines(const ChatVector<ChatString>& lines, size_t begin, size_t e
     return out;
 }
 
+lv_coord_t Assistant_TagWidth(const FlowItem& item) {
+    if (item.tag.empty()) return 0;
+    lv_point_t size{};
+    lv_text_get_size(&size, item.tag.c_str(), Assistant_UiFontBold(), Assistant_VariantLetterSpace(item.variant.c_str()), 0,
+                     LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    return size.x;
+}
+
 lv_coord_t Assistant_AlignRightWrapWidth(const FlowItem& item, lv_coord_t viewport_w) {
-    lv_coord_t w = viewport_w * kAlignRightPct / 100;
-    if (!item.tag.empty()) {
-        lv_point_t size{};
-        lv_text_get_size(&size, item.tag.c_str(), Assistant_UiFontBold(), Assistant_VariantLetterSpace(item.variant.c_str()), 0,
-                         LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        w -= size.x;
-    }
+    lv_coord_t w = (item.align_right ? viewport_w * kAlignRightPct / 100 : viewport_w) - Assistant_TagWidth(item);
     return w > 40 ? w : 40;
 }
+
+
 
 // 按字节范围切片 RichText spans（UTF-8 字节偏移）。
 SpirVec<SpanRun> SliceSpans(const SpirVec<SpanRun>& spans, size_t byte_begin, size_t byte_end) {
@@ -236,7 +272,7 @@ lv_coord_t EstimateItemHeight(const FlowItem& item, lv_coord_t viewport_w, lv_co
             // 折行宽度按 regular 估算（bold 略宽，偏保守多留一行）
             WrapTextToLines(SpansConcat(item.spans), Assistant_UiFont(),
                             Assistant_VariantLetterSpace(item.variant.c_str()),
-                            item.align_right ? Assistant_AlignRightWrapWidth(item, viewport_w) : viewport_w, lines);
+                            item.align_right || item.hang ? Assistant_AlignRightWrapWidth(item, viewport_w) : viewport_w, lines);
             return static_cast<lv_coord_t>(lines.size()) * line_h;
         }
         case FlowKind::Math: {
@@ -317,7 +353,7 @@ void PaginateTextLike(const FlowItem& item, FlowList& cur, lv_coord_t& y, lv_coo
     if (item.kind == FlowKind::RichText) {
         full = SpansConcat(item.spans);
         WrapTextToLines(full, Assistant_UiFont(), Assistant_VariantLetterSpace(item.variant.c_str()),
-                        item.align_right ? Assistant_AlignRightWrapWidth(item, viewport_w) : viewport_w, lines);
+                        item.align_right || item.hang ? Assistant_AlignRightWrapWidth(item, viewport_w) : viewport_w, lines);
     } else {
         full.assign(item.text.data(), item.text.size());
         WrapTextToLines(item.text, Assistant_FontFor(item.bold), Assistant_VariantLetterSpace(item.variant.c_str()),
@@ -377,7 +413,19 @@ void PaginateTextLike(const FlowItem& item, FlowList& cur, lv_coord_t& y, lv_coo
             const size_t b1 = ranges[i + take - 1].second;
             slice.spans = SliceSpans(item.spans, b0, b1);
             slice.text.clear();
-            if (i > 0) slice.tag.clear();   // 「：我」只跟着第一段
+            slice.tag_hidden = i > 0;   // tag 只画在第一段，后面几段照样让出位置
+            if (item.align_right || item.hang) {
+                // 照这里算好的行画（含避头），不让 LVGL 再按自己的规则折一次
+                slice.spans.clear();
+                for (size_t j = i; j < i + take; ++j) {
+                    if (j > i) {
+                        SpanRun br;
+                        br.text = "\n";
+                        slice.spans.push_back(std::move(br));
+                    }
+                    for (auto& run : SliceSpans(item.spans, ranges[j].first, ranges[j].second)) slice.spans.push_back(std::move(run));
+                }
+            }
         } else {
             const ChatString joined = JoinLines(lines, i, i + take);
             slice.text.assign(joined.data(), joined.size());
@@ -413,8 +461,9 @@ void AppendOneFlowItem(size_t fi, FlowList& cur, lv_coord_t& y, int& card_depth,
     Assistant_State().layout.building_flow_fi = fi;
     const auto& item = Assistant_State().layout.flow[fi];
     if (item.kind == FlowKind::MsgGap) {
-        if (!cur.empty()) {
-            y += kBlockGap;
+        if (!cur.empty()) {   // 两条消息之间：普通间距再加 kMsgGapExtra（画成一个空白块）
+            cur.push_back(item);
+            y += kBlockGap + kMsgGapExtra;
         }
         return;
     }
