@@ -46,7 +46,7 @@ function simCity() {
 function v2DateSub() {
   const [zh, en, icon] = SIM_WEATHER[state.weatherCode] || SIM_WEATHER["01"];
   // 定位图标 + 城市写在天气前面（用户 2026-12-09，设置里可关）
-  const city = state.cityShow && simCity() ? `<span class="v-wx-place"><svg class="v-pin" viewBox="0 0 22 28" aria-hidden="true"><path d="M11 1.3a9.7 9.7 0 0 1 9.7 9.7c0 3.6-2.7 7.2-9.7 15.3C4 18.2 1.3 14.6 1.3 11A9.7 9.7 0 0 1 11 1.3z"/><circle cx="11" cy="11" r="3.6"/></svg>${esc(simCity())}</span>` : "";
+  const city = state.cityShow && simCity() ? `<span class="v-wx-place"><svg class="v-pin" viewBox="0 0 22 28" aria-hidden="true"><path d="M11 1.3a9.7 9.7 0 0 1 9.7 9.7c0 3.6-2.7 7.2-9.7 15.3C4 18.2 1.3 14.6 1.3 11A9.7 9.7 0 0 1 11 1.3z"/><circle cx="11" cy="11" r="3.6"/></svg>${esc(simCity())}<i class="v-wx-dot">·</i></span>` : "";
   return `<div class="v-wxr">${city}<img class="v-wx" src="${icon}" alt=""><span>${L(zh, en)}</span><b>${t("temp")}</b></div>`;
 }
 // 能不能打电话：固件是「上次 4G 模块开着时用的是外置卡槽、卡也在」；模拟界面就看选的是不是外置卡

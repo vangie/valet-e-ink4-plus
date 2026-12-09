@@ -354,7 +354,6 @@ void BuildHero(lv_obj_t* root) {
     lv_obj_set_flex_flow(s.wx_place, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(s.wx_place, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(s.wx_place, 5, 0);
-    lv_obj_set_style_margin_right(s.wx_place, 8, 0);
     // 预先算好的水滴形（tools/icons/gen_pin.py）：设备上用圆 + 三角拼，接缝和斜边在黑白屏上毛糙（用户 2026-12-09）
     auto* pin = lv_image_create(s.wx_place);
     lv_obj_clear_flag(pin, LV_OBJ_FLAG_CLICKABLE);
@@ -363,6 +362,9 @@ void BuildHero(lv_obj_t* root) {
     lv_obj_set_style_translate_y(pin, -2, 0);   // 和天气图标一样往上提一点，对齐字的墨迹
     HomeIconSetFullSource(pin, "A:ic_v_pin.spng");
     s.wx_city = Label(s.wx_place, "", Strong());
+    // 城市和天气中间一个间隔点，跟上面日期行的「 · 」一样（用户 2026-12-09）
+    auto* dot = Label(s.wx_place, "·", Strong());
+    lv_obj_set_style_margin_left(dot, 3, 0);
     lv_obj_add_flag(s.wx_place, LV_OBJ_FLAG_HIDDEN);
     auto* icon_box = Box(s.wx_row, 0, 0, kWeatherH, kWeatherH);
     lv_obj_add_flag(icon_box, LV_OBJ_FLAG_HIDDEN);
