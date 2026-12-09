@@ -59,7 +59,8 @@ public:
 
 private:
     static constexpr size_t kPlayRing = size_t(kRate) * 30;   // 30 秒
-    static constexpr size_t kMicRing = size_t(kRate) * 2;     // 2 秒
+    // 12 秒：按下 AI 键时往往还没连上助理（唤醒 Wi-Fi、TLS、登录要几秒），这段时间说的话先攒在这里（用户 2026-12-09）
+    static constexpr size_t kMicRing = size_t(kRate) * 12;
     static constexpr int kPrebufferMs = 200, kPrebufferWaitMs = 300;
 
     void Run();

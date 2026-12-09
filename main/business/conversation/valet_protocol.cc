@@ -15,6 +15,8 @@
 #include "infra/tasks/task_create.h"
 #include "infra/audio/audio_service.h"
 #include "assets/lang_config.h"
+#include "business/weather/place.h"
+#include <ctime>
 #include <esp_random.h>
 #include <esp_log.h>
 #include "sdkconfig.h"
@@ -288,7 +290,31 @@ const char* ValetProtocol::Prepare() {
     if (!Send(subscribe) || !(xEventGroupWaitBits(events_, kSubscribed | kFailed, pdFALSE, pdFALSE, pdMS_TO_TICKS(10000)) & kSubscribed)) {
         return "会话订阅失败，问题未发送";
     }
+    SendDeviceFacts();
     return nullptr;
+}
+// 用户 2026-12-09：问助理「我在哪」它不知道。插件按登录时的 deviceFamily 知道是哪台设备，
+// 这里补上城市（设置里自动定位或手动设定的）和时区；插件每轮把它们写成一行「设备信息」给助理。不等回复。
+void ValetProtocol::SendDeviceFacts() {
+    if (!device_context_supported_) return;
+    auto* request = valet::wire::Request("valet-device", "valet.device.set");
+    auto* params = cJSON_GetObjectItem(request, "params");
+    const std::string city = PlaceCity();
+    if (!city.empty()) {
+        cJSON_AddStringToObject(params, "city", city.c_str());
+        cJSON_AddStringToObject(params, "citySource", PlaceManualCity().empty() ? "auto" : "manual");
+    }
+    const time_t now = time(nullptr);
+    struct tm local {}, utc {};
+    localtime_r(&now, &local);
+    gmtime_r(&now, &utc);
+    if (local.tm_year + 1900 >= 2025) {   // 还没对上时间就不报时区
+        int days = local.tm_yday - utc.tm_yday;
+        if (local.tm_year != utc.tm_year) days = local.tm_year > utc.tm_year ? 1 : -1;
+        const int offset = days * 1440 + (local.tm_hour - utc.tm_hour) * 60 + (local.tm_min - utc.tm_min);
+        cJSON_AddNumberToObject(params, "utcOffsetMinutes", offset);
+    }
+    if (!Send(request)) ESP_LOGW(TAG, "device facts: not sent");
 }
 void ValetProtocol::CloseAudioChannel() {
     const bool was_open = opened_.exchange(false);
@@ -463,7 +489,10 @@ void ValetProtocol::SendStartListening(ListeningMode) {
         recording_data_.clear(); recording_data_.reserve(16000 * 30 + 58);
     }
     if (input_decoder_) input_decoder_->ResetState();
-    if (auto* engine = Engine()) engine->DropMic();   // 只录按下之后的
+    // 只录按下之后的。按着 AI 键进来的：从按下那一刻算，连接期间说的话还在引擎的麦克风环里（12 秒），
+    // 用户不用等连上再开口（2026-12-09）。触屏按钮或按下太久以前的：从现在算。
+    const int64_t now = esp_timer_get_time(), pressed = ConversationPresentation::BootPressedAtUs();
+    record_from_us_ = ConversationPresentation::IsBootHeld() && pressed > 0 && now - pressed < 11000000 ? pressed : now;
     submit_pending_ = false;
     recording_ = true;
     ESP_LOGI(TAG, "ask: recording (engine %d, uplink %d)", Engine() ? 1 : 0, uplink_ ? 1 : 0);
@@ -645,6 +674,8 @@ void ValetProtocol::RunUplink() {
     while (!uplink_stop_) {
         VoiceEngine* engine = Engine();
         if (!engine) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
+        // 提问、还没开始录：麦克风帧留在引擎的环里不取，开始录的时候从按下那一刻接着取（连接期间说的话不丢）
+        if (!session_live_ && !recording_ && !submit_pending_) { vTaskDelay(pdMS_TO_TICKS(20)); continue; }
         int64_t at = 0;
         if (!engine->ReadMic(frame, 60, &at)) {
             if (submit_pending_) submit();
@@ -653,6 +684,7 @@ void ValetProtocol::RunUplink() {
         if (!session_live_) {   // 提问：按住期间录下来（μ-law），松开后把松开前录到的取完再上传
             if (submit_pending_ && at > submit_at_us_) { submit(); continue; }
             if (!recording_ && !submit_pending_) continue;
+            if (at < record_from_us_) continue;   // 按下之前的
             std::lock_guard<std::mutex> record(record_mutex_);
             if (recording_data_.size() + VoiceEngine::kFrame > 16000 * 30) {
                 if (recording_.exchange(false)) SetError("录音最多 30 秒，请松手后重新提问");
@@ -856,6 +888,8 @@ void ValetProtocol::Handle(cJSON* root) {
         speech_supported_ = cJSON_IsNumber(speech) && speech->valueint == 1;
         const auto* tools = cJSON_GetObjectItemCaseSensitive(payload, "valetBookTools");
         book_tools_supported_ = cJSON_IsNumber(tools) && tools->valueint == 1;
+        const auto* facts = cJSON_GetObjectItemCaseSensitive(payload, "valetDeviceContext");
+        device_context_supported_ = cJSON_IsNumber(facts) && facts->valueint == 1;
         xEventGroupSetBits(events_, kHello); return;
     }
     if (!authenticated_) return;

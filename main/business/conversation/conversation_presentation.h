@@ -77,6 +77,8 @@ public:
 
     /** @brief 查询用于对话按住说话的BOOT输入状态。 */
     static bool IsBootHeld();
+    /** @brief 最近一次按下 BOOT 的时刻（esp_timer 微秒，没按过为 0）。 */
+    static int64_t BootPressedAtUs();
 
     // ---- Valet：自己的助理通话 ----
 

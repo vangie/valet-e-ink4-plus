@@ -1915,3 +1915,7 @@ bool ConversationPresentation::Dispatch(void (*callback)(void*), bool urgent) {
 bool ConversationPresentation::IsBootHeld() {
     return BootKey_IsHeld();
 }
+
+int64_t ConversationPresentation::BootPressedAtUs() {
+    return BootKey_PressedAtUs();
+}

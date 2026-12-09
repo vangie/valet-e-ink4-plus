@@ -5,6 +5,7 @@
  */
 #include <atomic>
 #include <esp_log.h>
+#include <esp_timer.h>
 #include "ui/apps/cloud/cloud_screen.h"
 #include "sysmgmt/update/update_presentation.h"
 #include "sysmgmt/power/standby_presentation.h"
@@ -26,6 +27,7 @@ enum class BootKeyDispatchPhase {
 
 static std::atomic<bool> s_boot_held{false};
 static std::atomic<bool> s_long_press_fired{false};
+static std::atomic<int64_t> s_boot_down_us{0};   // 按下的时刻：提问从这一刻录起，连接还没好也不丢
 
 static bool DispatchBootAction(BootKeyAction action, const char* kind, const char* screen,
                                BootKeyDispatchPhase phase = BootKeyDispatchPhase::Action) {
@@ -63,6 +65,7 @@ void BootKey_OnPressDown() {
         return;
     }
     s_boot_held.store(true);
+    s_boot_down_us.store(esp_timer_get_time());
     s_long_press_fired.store(false);
     const char* screen = VkKey_ActiveScreen();
     DispatchBootAction(VkKey_GetBootPressDown(screen), "press-down", screen, BootKeyDispatchPhase::PressDown);
@@ -140,6 +143,10 @@ void PowerKey_OnClick() {
 
 bool BootKey_IsHeld() {
     return s_boot_held.load();
+}
+
+int64_t BootKey_PressedAtUs() {
+    return s_boot_down_us.load();
 }
 
 bool BootKey_DidLongPress() {

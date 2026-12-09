@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 
 /** @brief BOOT 键按下 */
 void BootKey_OnPressDown();
@@ -20,6 +21,9 @@ void PowerKey_OnClick();
 
 /** @brief 当前 BOOT 键是否仍按住 */
 bool BootKey_IsHeld();
+
+/** @brief 最近一次按下 BOOT（AI 键）的时刻（esp_timer 微秒，没按过为 0） */
+int64_t BootKey_PressedAtUs();
 
 /** @brief 本轮按下是否已触发过长按（用于抑制短按） */
 bool BootKey_DidLongPress();

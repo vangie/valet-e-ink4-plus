@@ -1,5 +1,6 @@
 #include "business/conversation/conversation_presentation.h"
 #include "business/conversation/conversation_controller.h"
+#include "business/conversation/chat_cloud.h"
 #include "sysmgmt/system_state.h"
 #include "assets/lang_config.h"
 #include "assets/lang_screen.h"
@@ -190,7 +191,8 @@ void AsyncSyncPttOverlay(void* /*arg*/) {
     const bool connecting = ConversationPresentation::IsActive() && Assistant_IsAnyPttHeld() &&
                             SystemState::GetInstance().Device() == kDeviceStateConnecting;
     if (connecting && !Assistant_State().ptt.ptt_connecting_hint_shown) {
-        ScreenShowToast(LangString_ASSISTANT_CONNECTING_HOLD);
+        // 自建助理：按下那一刻起就在录（连接期间的话先攒着），不用等连上再说
+        ScreenShowToast(ChatCloudIsCustom() ? LangString_ASSISTANT_CONNECTING_SPEAK : LangString_ASSISTANT_CONNECTING_HOLD);
     }
     Assistant_State().ptt.ptt_connecting_hint_shown = connecting;
     Assistant_ApplyPttWave(Assistant_IsPttWaveWanted());

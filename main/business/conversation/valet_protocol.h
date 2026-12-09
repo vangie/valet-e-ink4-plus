@@ -68,6 +68,7 @@ private:
     bool context_supported_ = false;
     bool context_selected_ = false;
     bool book_live_supported_ = false, speech_supported_ = false, speech_active_ = false, book_tools_supported_ = false;
+    bool device_context_supported_ = false;   // 插件认 valet.device.set（城市、时区）
     void HandleBookRequest(const cJSON* payload);
     void SendBookResult(const std::string& request_id, const std::string& key, cJSON* result);
     uint64_t speech_sequence_ = 0;
@@ -100,6 +101,7 @@ private:
     void RunReconnect();
     void JoinReconnect();
     const char* Prepare();   // 登录后：选阅读会话、订阅消息；失败返回给用户看的原因
+    void SendDeviceFacts();  // 告诉插件所在城市和时区，它每轮写进给助理的「设备信息」
     std::unique_ptr<OpusDecoderWrapper> input_decoder_;
     OpusResampler input_resampler_;
     std::vector<uint8_t> recording_data_;
@@ -126,6 +128,7 @@ private:
     bool barge_pending_ = false;
     int64_t barge_at_ = 0;
     int64_t submit_at_us_ = 0;   // 提问：松开按键的时刻，之后录到的不算
+    std::atomic<int64_t> record_from_us_{0};   // 提问：从这一刻录起（按下 AI 键的时刻），早于它的麦克风帧丢掉
     bool GateMic(const std::vector<int16_t>& pcm, int64_t now, bool muted, std::vector<std::vector<int16_t>>& out);
     bool SendLiveFrame(const std::vector<int16_t>& pcm, const std::string& call_id);
     // ---- 新语音引擎（docs/voice-engine.md）----
