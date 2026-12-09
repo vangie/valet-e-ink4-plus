@@ -130,6 +130,11 @@ void WalkToFlow(cJSON* comps, cJSON* comp, FlowList& out, bool parent_center = f
                 SpanRun run;
                 run.text = text->valuestring;
                 run.bold = ParseBold(sp);
+                // 以前存下的对话行写的是「用户：」「AI：」：显示时换成现在的「我：」「杜春庭：」（用户 2026-12-09）
+                if (item.spans.empty() && run.bold) {
+                    if (run.text == "用户：" || run.text == "User: ") run.text = LangString_ASSISTANT_USER_PREFIX;
+                    else if (run.text == "AI：" || run.text == "AI: ") run.text = Assistant_AiPrefix();
+                }
                 item.spans.push_back(std::move(run));
             }
         }
@@ -228,7 +233,7 @@ void ConversationPresentation::FlushYunxinSpeech() {
     FlowItem item;
     item.kind = FlowKind::RichText;
     SpanRun prefix;
-    prefix.text = "AI：";
+    prefix.text = Assistant_AiPrefix();
     prefix.bold = true;
     item.spans.push_back(std::move(prefix));
     SpanRun text;
@@ -254,7 +259,7 @@ static void Assistant_ShowLiveReplyNow(const char* text, bool done) {
         FlowItem item;
         item.kind = FlowKind::RichText;
         SpanRun prefix;
-        prefix.text = "AI：";  // 末页增量重排认这个前缀
+        prefix.text = Assistant_AiPrefix();  // 末页增量重排认这个前缀
         prefix.bold = true;
         item.spans.push_back(std::move(prefix));
         SpanRun body;
@@ -322,7 +327,7 @@ void ConversationPresentation::FinishYunxinSpeech() {
     auto* spans = cJSON_AddArrayToObject(comp, "spans");
     auto* prefix = cJSON_CreateObject();
     cJSON_AddItemToArray(spans, prefix);
-    cJSON_AddStringToObject(prefix, "text", "AI：");
+    cJSON_AddStringToObject(prefix, "text", Assistant_AiPrefix());
     cJSON_AddBoolToObject(prefix, "bold", true);
     auto* message = cJSON_CreateObject();
     cJSON_AddItemToArray(spans, message);
@@ -435,7 +440,7 @@ void ConversationPresentation::AddMessage(const char* role, const char* content)
         cJSON_AddItemToArray(spans, prefix);
         cJSON_AddStringToObject(
             prefix, "text",
-            std::strcmp(role, "user") == 0 ? LangString_ASSISTANT_USER_PREFIX : LangString_ASSISTANT_AI_PREFIX);
+            std::strcmp(role, "user") == 0 ? LangString_ASSISTANT_USER_PREFIX : Assistant_AiPrefix());
         cJSON_AddBoolToObject(prefix, "bold", true);
         auto* message = cJSON_CreateObject();
         cJSON_AddItemToArray(spans, message);

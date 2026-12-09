@@ -232,6 +232,12 @@ const lv_font_t* Assistant_UiFont();
 /** @brief 获取百问界面的大号强调字体。 */
 const lv_font_t* Assistant_UiFontBold();
 
+/**
+ * @brief 聊天里助理那行的前缀：「杜春庭：」（自建助理的名字；官方云用它的名字），没有名字时「AI：」。
+ * 打开提问页 / 换助理时算一次（用户 2026-12-09：已经给助理起了名字，不要写 AI）。
+ */
+const char* Assistant_AiPrefix();
+
 /** @brief 禁用对象滚动条与滚动 */
 void Assistant_DisableScroll(lv_obj_t* obj);
 

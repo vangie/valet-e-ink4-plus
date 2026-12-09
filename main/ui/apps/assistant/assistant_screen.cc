@@ -373,8 +373,15 @@ void AssistantScreen::RequestLive() {
 namespace {
 std::map<std::string, FlowList> context_histories;
 std::string displayed_context_key;
+std::string s_ai_prefix;
 void RestoreContextHistory() {
     const auto profiles = valet::LoadAssistantProfiles();
+    {
+        std::string name;
+        if (!ChatCloudIsCustom()) name = AssistantScreen::DisplayName();
+        else if (const auto* active = profiles.Active()) name = active->name;
+        s_ai_prefix = name.empty() ? std::string(LangString_ASSISTANT_AI_PREFIX) : name + (std::strcmp(LangCode, "zh-CN") == 0 ? "：" : ": ");
+    }
     const std::string key = ChatCloudIsCustom() ? valet::ContextStorageKey(profiles.active_id) :
         "official:" + std::to_string(static_cast<int>(ChatCloudActiveProvider()));
     if (key == displayed_context_key) return;
@@ -1125,6 +1132,10 @@ bool AssistantScreen::PanelBootLongPress() {
 bool AssistantScreen::PanelBootPressUp() {
     if (!s_panel.root) return false;
     return Assistant_OnBootPressUp();
+}
+
+const char* Assistant_AiPrefix() {
+    return s_ai_prefix.empty() ? LangString_ASSISTANT_AI_PREFIX : s_ai_prefix.c_str();
 }
 
 // host = nullptr：整屏助手页；否则画进 host（阅读页）上从 top 到底的一块悬窗。

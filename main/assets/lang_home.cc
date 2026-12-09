@@ -196,7 +196,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(ASSISTANT_PHOTO_UPLOAD_FAILED, "图片上传失败，照片已保留，请重试", "Upload failed. Photo kept. Retry.")                                                                              \
     X(ASSISTANT_RELEASE_SEND, "松开发送", "Release to send")                                                                                                                               \
     X(ASSISTANT_SEND, "发送", "Send")                                                                                                                                                      \
-    X(ASSISTANT_USER_PREFIX, "用户：", "User: ")                                                                                                                                           \
+    X(ASSISTANT_USER_PREFIX, "我：", "Me: ")                                                                                                                                           \
     X(ASSISTANT_CONNECTING_HOLD, "正在连接语音服务，请继续按住", "Connecting to voice service. Keep holding.")                                                                             \
     X(BOOK_IMPORT_TTF, "导入 TTF", "Import TTF")                                                                                                                                           \
     X(BOOK_ORIENT_AUTO, "自动", "Auto")                                                                                                                                                    \

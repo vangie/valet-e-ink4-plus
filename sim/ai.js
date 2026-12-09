@@ -31,12 +31,18 @@ function welcome() {
   </div>`;
 }
 
+// 助理那行写它的名字（「杜春庭：」），没有名字才写「AI：」；自己那行写「我：」（固件 Assistant_AiPrefix，用户 2026-12-09）
+function aiRole() {
+  const name = state.provider === "agent" ? state.assistants?.find((item) => item.id === state.activeAssistant)?.name : PROVIDERS[state.provider];
+  return name ? name + L("：", ": ") : t("aiRole");
+}
+
 function askBody() {
   if (state.listening) return `<div class="big">${state.lang === "en" ? "Listening..." : "聆听中..."}</div>`;
   if (state.answered) {
     const list = answerFor();
     const shot = state.photo ? `<p class="shot">▣</p>` : "";
-    return `<div class="qa">${shot}<p><b>${t("user")}</b>${esc(questionFor())}</p><p><b>${t("aiRole")}</b>${glyphs(esc(list[state.answerPage]))}</p></div>`;
+    return `<div class="qa">${shot}<p><b>${t("user")}</b>${esc(questionFor())}</p><p><b>${esc(aiRole())}</b>${glyphs(esc(list[state.answerPage]))}</p></div>`;
   }
   return welcome();
 }
