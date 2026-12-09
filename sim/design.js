@@ -741,6 +741,7 @@ function v2Home() {
       <div class="v-c-time">10<i>:</i>48</div>
       ${v2DateSub()}
       <div class="v-ai-hint">${sbWave()}</div>
+      <div class="v-ai-note">${L("按住提问", "Hold to ask")}</div>
     </section>
     <button class="v-who" data-setting="talk"><i class="${!agent || agentReady() ? "on" : ""}"></i><span>${v2Who()}</span>${ic("go")}</button>
     <section class="v-pair">

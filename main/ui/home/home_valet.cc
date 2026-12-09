@@ -351,6 +351,9 @@ void BuildHero(lv_obj_t* root) {
 
     auto* hint = Box(root, LV_HOR_RES - kHintW, kHintY, kHintW, kHintH);
     lv_obj_add_event_cb(hint, DrawHint, LV_EVENT_DRAW_MAIN, nullptr);
+    // 只有图标的话看不出这是入口（用户 2026-12-09）：底下一行小字，说旁边那颗键是干什么的
+    auto* key_note = Label(root, Text("按住提问", "Hold to ask"), Small());
+    lv_obj_align(key_note, LV_ALIGN_TOP_RIGHT, -kSide, kHintY + kHintH + 8);
 }
 
 // ── The two blocks (user 2026-12-09): 4G 通话 on the left when a card can call, else 提问

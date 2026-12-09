@@ -66,6 +66,8 @@ body { font-family: "PingFang SC", "Avenir Next", "Helvetica Neue", sans-serif; 
 /* AI 键提示：贴着屏幕右边缘的黑色斜切签，左边是首页统一的「/」斜边，只放声纹，中心正对机身右侧 AI 键 */
 .v-ai-hint { position: absolute; right: -12px; top: 61px; height: 22px; padding: 0 9px 0 15px; display: flex; align-items: center; background: var(--ink); color: var(--paper); clip-path: polygon(9px 0, 100% 0, 100% 100%, 0 100%); }
 .v-ai-hint svg { width: 17px; height: 11px; flex: none; }
+/* AI 键旁边那块黑底下的一行小字（固件 25 px，贴右边距） */
+.v-ai-note { position: absolute; right: 0; top: 86px; font-size: 9px; line-height: 1; white-space: nowrap; }
 
 .v-pair { position: relative; flex: none; height: 134px; }
 .v-pair > svg { position: absolute; inset: 0; display: block; }
