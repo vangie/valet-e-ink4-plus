@@ -913,11 +913,13 @@ function v2Ai() {
   const who = agent ? v2Who() : `${PROVIDERS[state.provider]} AI`;
   // 提问页右上角：一个斜切按钮组，左格「新对话」、右格喇叭（回答出声 / 只看字，和悬窗、设置同一个开关）。
   // 没有对话时新对话不藏（外框会缺一块），图标画成虚线、点不动；通话页整组不放（固件 assistant_screen.cc）
+  // 用户 2026-12-10 选的：斜切文字按钮组「新对话 / 朗读」；朗读开着那一格是黑的，关着是白的（字不变）。
+  // 没有对话时没有「新对话」，只剩「朗读」一格（以前画成虚线图标，看着像坏了）
   const canNew = s.a.length && !state.listening;
-  const tools = state.live ? "" : `<div class="v-head-tools">${v2Slant([
-    [`data-new aria-label="${L("新对话", "New chat")}"${canNew ? "" : " disabled"}`, ic("newchat")],
-    [`data-float-tts aria-label="${state.tts ? L("静音", "Mute") : L("开启朗读", "Unmute")}"`, ic(state.tts ? "speaker" : "mute")],
-  ])}</div>`;
+  const ttsCell = [`data-float-tts aria-pressed="${state.tts}" aria-label="${L("朗读", "Read aloud")}"`, L("朗读", "Read aloud")];
+  const tools = state.live ? "" : `<div class="v-head-tools${canNew ? "" : " single"}">${canNew
+    ? v2Slant([[`data-new aria-label="${L("新对话", "New chat")}"`, L("新对话", "New chat")], ttsCell], state.tts ? 1 : -1)
+    : v2Slant([ttsCell], state.tts ? 0 : -1)}</div>`;
   let top = "";
   if (agent) {
     top = `<div class="v-subject ${book ? "at-book" : "at-solo"}">
