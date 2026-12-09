@@ -24,6 +24,8 @@
 
 #define TAG "Nt26Board"
 
+static void SaveCallSimTask(void* arg);   // 能不能打电话：模组事件里记一次（定义在构造函数前面）
+
 static constexpr uint32_t kWaitNetworkConnected = (1 << 0);
 static constexpr uint32_t kWaitNetworkFailed = (1 << 1);
 static constexpr uint32_t kWaitNetworkAll = kWaitNetworkConnected | kWaitNetworkFailed;
@@ -116,6 +118,12 @@ void Nt26Board::OnNetworkEvent(NetworkEvent event, const std::string& data, uint
     }
     if (epoch_lock.owns_lock()) {
         epoch_lock.unlock();
+    }
+    if (event == NetworkEvent::Connected || event == NetworkEvent::ModemErrorNoSim) {
+        void* card = event == NetworkEvent::Connected ? reinterpret_cast<void*>(1) : nullptr;
+        if (FirmwareCreateTask(SaveCallSimTask, "call_sim", 3072, card, 2, nullptr, tskNO_AFFINITY, 0) != pdPASS) {
+            ESP_LOGW(TAG, "operation=call_sim stage=create_task result=failed");
+        }
     }
     if (network_event_callback_) {
         network_event_callback_(event, data);
@@ -355,10 +363,42 @@ void Nt26Board::CellularRecoverTask(void* arg) {
     vTaskDelete(nullptr);
 }
 
+// ── 能不能打电话（CallSimState）：模组联上或报「没卡」时记一次；写 NVS 放到内部内存栈的小任务里
+static std::atomic<int> s_call_sim{-2};   // -2：还没从 NVS 读过
+
+static void SaveCallSimTask(void* arg) {
+    const bool card = arg != nullptr;
+    Settings settings("network", true);
+    // 0 = 外置卡槽（1 是内置卡，打不了电话；同 phone_call.cc kSimSlotInternal）
+    const int slot = settings.GetInt("sim_slot", 0);
+    const int state = card && slot == 0 ? 1 : 0;
+    const int before = settings.GetInt("call_sim", -1);
+    s_call_sim.store(state);
+    if (before != state) {
+        settings.SetInt("call_sim", state);
+        settings.Commit();
+        ESP_LOGW(TAG, "operation=call_sim card=%d slot=%d state=%d before=%d", card ? 1 : 0, slot, state, before);
+    }
+    vTaskDelete(nullptr);
+}
+
+int Nt26Board::CallSimState() {
+    // 首页开机就画，可能早于板子对象建好；第一次用时自己读一次记下的结果（同 UiThemeIsDark）
+    int value = s_call_sim.load();
+    if (value == -2) {
+        Settings settings("network");
+        s_call_sim.compare_exchange_strong(value, settings.GetInt("call_sim", -1));
+        value = s_call_sim.load();
+    }
+    return value;
+}
+
 Nt26Board::Nt26Board(gpio_num_t tx_pin, gpio_num_t rx_pin, gpio_num_t dtr_pin, gpio_num_t ri_pin)
     : tx_pin_(tx_pin), rx_pin_(rx_pin), dtr_pin_(dtr_pin), ri_pin_(ri_pin) {
     Settings settings("network");
     user_enabled_.store(settings.GetInt("cell_enabled", 1) != 0);
+    int unread = -2;
+    s_call_sim.compare_exchange_strong(unread, settings.GetInt("call_sim", -1));
     ESP_ERROR_CHECK(esp_register_shutdown_handler(StopCellularBeforeRestart));
     // 勿用 ESP_INTR_FLAG_IRAM：OTA/NVS 写 Flash 时 Cache 关闭，若 GPIO ISR 仍跑
     // 会踩 Flash 映射区（Cache error）。无 IRAM 标志时驱动会在 Cache off 窗口屏蔽本 ISR。

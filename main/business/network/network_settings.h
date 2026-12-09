@@ -65,6 +65,11 @@ NetworkWifiSwitchState NetworkCellularGetSwitchState();
 /** @brief 异步切换并保存蜂窝开关，关闭射频时不切断共享电源。 */
 void NetworkCellularToggle();
 
+/** @brief 能不能打电话（有电话应用、外置卡槽、上次模组开着时卡在）；不访问NVS，可在UI线程调用。 */
+bool NetworkSettingsCallSimReady();
+/** @brief 已经知道打不了（用内置卡，或上次查到外置卡槽没卡）；还没见过时为 false。 */
+bool NetworkSettingsCallSimMissing();
+
 /** @brief 读取已加载或已从调制解调器确认的SIM槽位快照。 */
 int NetworkSettingsSimSlot();
 

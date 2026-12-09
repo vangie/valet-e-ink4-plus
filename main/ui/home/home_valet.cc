@@ -32,6 +32,7 @@
 #include "ui/common/widgets/screen_text.h"
 #include "ui/home/valet_page.h"
 #include "ui/application_ui.h"
+#include "business/network/network_settings.h"
 
 #include <algorithm>
 #include <atomic>
@@ -60,7 +61,7 @@ constexpr int kPairY = kWhoY + kWhoH + 6, kPairH = 372;
 constexpr int kBookY = kPairY + kPairH + 34, kBookH = 190;
 constexpr int kTodoY = kBookY + kBookH + 22, kTodoH = 84;
 constexpr int kFootH = 76;                // footer of the app pages
-constexpr int kHomeFootH = 89;            // footer of the home page (room for the slanted 打电话)
+constexpr int kHomeFootH = 89;            // footer of the home page
 // The two labels of a footer sit right above the two gray keys under the screen.
 constexpr int kKeyLeftX = 436, kKeyRightX = 611;
 
@@ -109,8 +110,9 @@ void Read(lv_event_t*) { ScreenNavigateTo(BookScreen::CreateLatest); }
 void Tasks(lv_event_t*) { ScreenNavigateTo(ChecklistScreen::Create); }
 void OpenAssistantSettings(lv_event_t*) { ScreenNavigateTo(SettingsScreen::CreateAssistant); }
 void Phone(lv_event_t*) { UiOpenApp(UiAppId::Phone); }
-// Plain phone calls: only the mainland 4G model has cellular voice.
-bool HasPhone() { return UiGetAppInfo(UiAppId::Phone).name != nullptr; }
+// Plain phone calls: only the mainland 4G model has cellular voice, and only with a card in the
+// external slot. Without one the home page offers no call entry; the Phone app says why.
+bool HasPhone() { return UiGetAppInfo(UiAppId::Phone).name != nullptr && NetworkSettingsCallSimReady(); }
 void GoPage(lv_event_t* e) {
     const int page = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
     Home_page = page;
@@ -351,14 +353,17 @@ void BuildHero(lv_obj_t* root) {
     lv_obj_add_event_cb(hint, DrawHint, LV_EVENT_DRAW_MAIN, nullptr);
 }
 
-// ── The two blocks: Ask on the left; on the right the assistant's AI Call, else a plain
-// phone call when the device has one, else the book you are reading.
-enum Choice : intptr_t { kChoiceCall, kChoiceAsk, kChoiceRead, kChoicePhone };
+// ── The two blocks (user 2026-12-09): 4G 通话 on the left when a card can call, else 提问
+// (the AI key asks anyway); on the right the assistant's AI 通话, else 提问 when the left
+// one is taken by the phone, else the book you are reading.
+enum Choice : intptr_t { kChoiceCall, kChoiceAsk, kChoiceRead, kChoicePhone, kChoiceRight = 0x100 };
 std::string BookTitle(const std::string& path);
 void RefreshBook();
 void DrawChoice(lv_event_t* e) {
     auto* obj = static_cast<lv_obj_t*>(lv_event_get_target(e));
-    const intptr_t kind = reinterpret_cast<intptr_t>(lv_event_get_user_data(e));
+    const intptr_t data = reinterpret_cast<intptr_t>(lv_event_get_user_data(e));
+    const intptr_t kind = data & 0xFF;
+    const bool right = (data & kChoiceRight) != 0;
     auto* layer = lv_event_get_layer(e);
     lv_area_t a;
     lv_obj_get_coords(obj, &a);
@@ -366,15 +371,23 @@ void DrawChoice(lv_event_t* e) {
     const int w = a.x2 - a.x1, h = a.y2 - a.y1;
     auto px = [&](int v) { return static_cast<lv_value_precise_t>(a.x1 + v * w / 222); };
     const lv_value_precise_t top = a.y1, bottom = a.y1 + h;
-    if (kind == kChoiceAsk) {
+    if (!right) {
         const lv_point_precise_t p[4] = {{px(0), top}, {px(127), top}, {px(96), bottom}, {px(0), bottom}};
         Quad(layer, p, true);
-        // Microphone: capsule, cradle, stem.
-        const int ix = a.x1 + 60, iy = a.y1 + 32;
+    } else {
+        const lv_point_precise_t p[4] = {{px(134), top}, {px(222), top}, {px(222), bottom}, {px(103), bottom}};
+        for (int i = 0; i < 4; ++i) Line(layer, p[i].x, p[i].y, p[(i + 1) % 4].x, p[(i + 1) % 4].y, 3);
+    }
+    if (kind == kChoicePhone) return;   // the phone icon is an image on top
+    // Icons sit in the outer top corner of their block, centred 62 px down.
+    if (kind == kChoiceAsk) {
+        // Microphone: capsule, cradle, stem. White on the black left block.
+        const bool white = !right;
+        const int ix = right ? a.x2 - 60 : a.x1 + 60, iy = a.y1 + 32;
         lv_draw_rect_dsc_t capsule;
         lv_draw_rect_dsc_init(&capsule);
         capsule.bg_opa = LV_OPA_TRANSP;
-        capsule.border_color = UiColorBackground();
+        capsule.border_color = white ? UiColorBackground() : UiColorForeground();
         capsule.border_width = 5;
         capsule.border_opa = LV_OPA_COVER;
         capsule.radius = LV_RADIUS_CIRCLE;
@@ -382,7 +395,7 @@ void DrawChoice(lv_event_t* e) {
         lv_draw_rect(layer, &capsule, &body);
         lv_draw_arc_dsc_t arc;
         lv_draw_arc_dsc_init(&arc);
-        arc.color = UiColorBackground();
+        arc.color = white ? UiColorBackground() : UiColorForeground();
         arc.width = 5;
         arc.opa = LV_OPA_COVER;
         arc.rounded = 1;
@@ -391,13 +404,10 @@ void DrawChoice(lv_event_t* e) {
         arc.start_angle = 0;
         arc.end_angle = 180;
         lv_draw_arc(layer, &arc);
-        Line(layer, ix, iy + 50, ix, iy + 60, 5, true, true);
+        Line(layer, ix, iy + 50, ix, iy + 60, 5, white, true);
         return;
     }
-    const lv_point_precise_t p[4] = {{px(134), top}, {px(222), top}, {px(222), bottom}, {px(103), bottom}};
-    for (int i = 0; i < 4; ++i) Line(layer, p[i].x, p[i].y, p[(i + 1) % 4].x, p[(i + 1) % 4].y, 3);
     const int ix = a.x2 - 60, iy = a.y1 + 62;
-    if (kind == kChoicePhone) return;   // the phone icon is an image on top
     if (kind == kChoiceCall) {
         // Sound wave: five bars.
         static const int kHalf[5] = {7, 18, 30, 18, 7};
@@ -416,43 +426,46 @@ void DrawChoice(lv_event_t* e) {
 }
 void BuildPair(lv_obj_t* root) {
     auto* pair = Box(root, kSide, kPairY, kWidth, kPairH);
-    // The page is always two slanted blocks. Without an assistant that can call,
-    // the second block is a plain phone call, or on devices without one the
+    // The page is always two slanted blocks. Left: a phone call when a card can call, else Ask.
+    // Right: the assistant's AI Call; without one, Ask if the phone took the left, else the
     // other thing the device is for: the book you are reading.
     const bool call = ChatCloudHasCallEntry();
-    const bool phone = !call && HasPhone();
-    const std::string path = call || phone ? std::string() : BookHomeSnapshotLoadLatestAbsPath();
+    const bool phone = HasPhone();
+    const Choice kinds[2] = {phone ? kChoicePhone : kChoiceAsk, call ? kChoiceCall : phone ? kChoiceAsk : kChoiceRead};
+    const std::string path = kinds[1] == kChoiceRead ? BookHomeSnapshotLoadLatestAbsPath() : std::string();
     for (int i = 0; i < 2; ++i) {
-        const bool ask = i == 0;
-        const Choice kind = ask ? kChoiceAsk : call ? kChoiceCall : phone ? kChoicePhone : kChoiceRead;
+        const bool left = i == 0;
+        const Choice kind = kinds[i];
         // Each half owns its side of the cut; the art is drawn over the whole pair.
         auto* art = Box(pair, 0, 0, kWidth, kPairH);
-        lv_obj_add_event_cb(art, DrawChoice, LV_EVENT_DRAW_MAIN, reinterpret_cast<void*>(static_cast<intptr_t>(kind)));
-        auto* hit = Box(pair, ask ? 0 : kWidth / 2 + 8, 0, kWidth / 2 - 8, kPairH,
-                        ask ? Ask : call ? Call : phone ? Phone : Read);
-        const char* name = ask ? Text("提问", "Ask") : call ? Text("AI 通话", "AI Call") : phone ? Text("打电话", "Phone") :
-            path.empty() ? Text("阅读", "Read") : Text("接着读", "Read");
-        auto* title = Label(hit, name, &kValetTitleFont, ask);
+        lv_obj_add_event_cb(art, DrawChoice, LV_EVENT_DRAW_MAIN,
+                            reinterpret_cast<void*>(static_cast<intptr_t>(kind | (left ? 0 : kChoiceRight))));
+        auto* hit = Box(pair, left ? 0 : kWidth / 2 + 8, 0, kWidth / 2 - 8, kPairH,
+                        kind == kChoiceAsk ? Ask : kind == kChoiceCall ? Call : kind == kChoicePhone ? Phone : Read);
+        const char* name = kind == kChoiceAsk ? Text("提问", "Ask") : kind == kChoiceCall ? Text("AI 通话", "AI Call") :
+            kind == kChoicePhone ? Text("4G 通话", "4G Call") : path.empty() ? Text("阅读", "Read") : Text("接着读", "Read");
+        auto* title = Label(hit, name, &kValetTitleFont, left);
         lv_obj_set_style_text_letter_space(title, 4, 0);
-        auto* note = Label(hit, ask ? Text("按住，说一句", "Hold and say it") : call ? Text("接通就聊", "Just talk") :
-            phone ? Text("拨号 · 通讯录", "Dial · Contacts") :
-            path.empty() ? Text("去书架挑一本", "Pick a book") : "", Small(), ask);
+        auto* note = Label(hit, kind == kChoiceAsk ? Text("按住，说一句", "Hold and say it") :
+            kind == kChoiceCall ? Text("接通就聊", "Just talk") : kind == kChoicePhone ? Text("拨号 · 通讯录", "Dial · Contacts") :
+            path.empty() ? Text("去书架挑一本", "Pick a book") : "", Small(), left);
         if (kind == kChoicePhone) {
-            // The phone app's own icon, where the other blocks draw theirs.
+            // The phone app's own icon, where the other blocks draw theirs; white on the black block.
             auto* icon = lv_image_create(hit);
             if (HomeIconSetFullSource(icon, UiGetAppInfo(UiAppId::Phone).icon_path)) {
-                constexpr int kEdge = 66;
+                constexpr int kEdge = 80;   // the icon art has a margin; 80 matches the mic and the waveform
                 const int natural = std::max(1, static_cast<int>(lv_image_get_src_width(icon)));
                 lv_obj_set_size(icon, natural, natural);
                 lv_image_set_pivot(icon, natural / 2, natural / 2);
                 lv_image_set_scale(icon, kEdge * LV_SCALE_NONE / natural);
-                lv_obj_set_style_image_recolor(icon, UiColorForeground(), 0);
+                lv_obj_set_style_image_recolor(icon, left ? UiColorBackground() : UiColorForeground(), 0);
                 lv_obj_set_style_image_recolor_opa(icon, LV_OPA_COVER, 0);
-                lv_obj_set_pos(icon, (kWidth / 2 - 8) - 60 - natural / 2, 62 - natural / 2);
+                const int cx = left ? 60 : (kWidth / 2 - 8) - 60;
+                lv_obj_set_pos(icon, cx - natural / 2, 62 - natural / 2);
             }
             lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);
         }
-        if (ask) {
+        if (left) {
             lv_obj_align(title, LV_ALIGN_BOTTOM_LEFT, 36, -70);
             lv_obj_align(note, LV_ALIGN_BOTTOM_LEFT, 36, -30);
             continue;
@@ -699,19 +712,8 @@ void BuildTodoList(lv_obj_t* root) {
 // ── Footer: two labels right above the two gray keys, which do the same thing.
 // Home → 全部应用 ›; first app page ‹ 首页 / 更多应用 ›; later pages ‹ 更多应用 / 更多应用 ›.
 // 「更多应用」 names a direction, not a page: there are more apps that way.
-// The home footer starts with a slanted 打电话 when the Call block belongs to the AI;
-// the app pages start with the page number.
-void DrawPhoneButton(lv_event_t* e) {
-    lv_area_t a;
-    lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
-    auto* layer = lv_event_get_layer(e);
-    constexpr int kCut = 22, kStroke = 3;
-    const int x1 = a.x1 + 1, y1 = a.y1 + 1, x2 = a.x2 - 1, y2 = a.y2 - 1;
-    Line(layer, x1, y1, x2, y1, kStroke);
-    Line(layer, x2, y1, x2 - kCut, y2, kStroke);
-    Line(layer, x2 - kCut, y2, x1, y2, kStroke);
-    Line(layer, x1, y2, x1, y1, kStroke);
-}
+// The app pages start with the page number; the home footer's left side is empty
+// (4G 通话 moved up into the blocks, user 2026-12-09).
 lv_obj_t* KeyLabel(lv_obj_t* foot, int centre, int height, const char* text, int page, bool back) {
     auto* box = Box(foot, 0, 0, 170, height);
     lv_obj_add_flag(box, LV_OBJ_FLAG_CLICKABLE);
@@ -735,28 +737,6 @@ void BuildFoot(lv_obj_t* root, int height) {
     // Full width: the right-hand label reaches past the margin, like the key under it.
     auto* foot = Box(root, 0, height - foot_h, LV_HOR_RES, foot_h);
     const int last = Home_PageCount() - 1;   // pages 1..last are app pages
-    if (home && ChatCloudHasCallEntry() && HasPhone()) {
-        auto* button = Box(foot, 0, 0, 181, 64, Phone);
-        lv_obj_align(button, LV_ALIGN_LEFT_MID, kSide, 0);
-        lv_obj_add_event_cb(button, DrawPhoneButton, LV_EVENT_DRAW_MAIN, nullptr);
-        auto* icon = lv_image_create(button);
-        // 42 px 的专门画过一张（竖条按整像素画），缩小 120 px 那张竖条只剩 1 px
-        if (HomeIconSetFullSource(icon, "A:ic_app_home_phone_small.spng")) {
-            constexpr int kEdge = 42;
-            const int natural = std::max(1, static_cast<int>(lv_image_get_src_width(icon)));
-            lv_obj_set_size(icon, natural, natural);
-            lv_image_set_pivot(icon, natural / 2, natural / 2);
-            lv_image_set_scale(icon, kEdge * LV_SCALE_NONE / natural);
-            lv_obj_set_style_image_recolor(icon, UiColorForeground(), 0);
-            lv_obj_set_style_image_recolor_opa(icon, LV_OPA_COVER, 0);
-            // 图标墨迹在图里居中；中线对着「打电话」三个字的墨迹中线（比按钮中线高 3 px）
-            lv_obj_set_pos(icon, 14 + kEdge / 2 - natural / 2, 29 - natural / 2);
-        }
-        lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);
-        const lv_font_t* bold = fontpack_lv_font_emphasis(30, 4, 1);
-        auto* label = Label(button, Text("打电话", "Make a call"), bold ? bold : Strong());
-        lv_obj_align(label, LV_ALIGN_LEFT_MID, 64, -1);
-    }
     if (!home && last > 1) {
         char page[16];
         std::snprintf(page, sizeof(page), "%d / %d", Home_page, last);

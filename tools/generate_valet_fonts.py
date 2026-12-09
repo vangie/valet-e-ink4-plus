@@ -32,7 +32,7 @@ TITLE_CHARS = ("提问通话接着读阅" "想什么？这一页" "打电"
                "全部应用我书架"     # 全部应用页、书架页的标题（My bookshelf / All apps）
                "设置手网络显示与库声音蓝牙备代理定添加来源"  # 设置各页的标题（统一页头 40 px）
                "每日清单壁纸传输商店"  # 每日清单、壁纸、传输、应用商店的页头
-               "AskCalRedWhtsonyurmi?bgp' NcMfwkdIP")  # AI 通话 / AI Call、Phone
+               "AskCalRedWhtsonyurmi?bgp' NcMfwkdIP4G")  # AI 通话 / AI Call、Phone、4G 通话
 
 LUNAR_CHARS = "正一二三四五六七八九十冬腊寒月初廿卅闰"
 # 英文日期只用到星期名、月份名里的字母

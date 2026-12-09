@@ -67,6 +67,9 @@ public:
     /** @brief 蜂窝网络关闭时返回开启提示，否则使用调用方提供的提示。 */
     const char* GetNetworkErrorText(const char* fallback) override;
     virtual void SetNetworkEventCallback(NetworkEventCallback callback) override;
+    /** @brief 能不能打电话：模组上次开着时选的是外置卡槽、卡也在（1）；没卡或用内置卡（0）；还没见过（-1）。
+     *  Wi-Fi 模式下模组关着查不了卡，用的是记下来的结果，首页据此决定放不放「4G 通话」。 */
+    static int CallSimState();
     virtual NetworkInterface* GetNetwork() override;
 
     /** @brief 返回当前联网状态与原始信号强度。 */

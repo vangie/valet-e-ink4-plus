@@ -350,6 +350,16 @@ bool NetworkSettingsSupportsSim() {
     return SimBoard() != nullptr;
 }
 
+// 不碰 Board::GetInstance()：首页在开机时就画，那时板子对象可能还在建，取实例会一直等（2026-12-09 卡死过）。
+// 没有 4G 模块的设备不建 Nt26Board，状态一直是 -1。
+bool NetworkSettingsCallSimReady() {
+    return Nt26Board::CallSimState() == 1;
+}
+
+bool NetworkSettingsCallSimMissing() {
+    return Nt26Board::CallSimState() == 0;
+}
+
 int NetworkSettingsSimSlot() {
     return s_sim_slot.load(std::memory_order_acquire);
 }

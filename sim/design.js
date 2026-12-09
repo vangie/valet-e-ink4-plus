@@ -43,8 +43,9 @@ function v2DateSub() {
   const [zh, en, icon] = SIM_WEATHER[state.weatherCode] || SIM_WEATHER["01"];
   return `<div class="v-wxr"><img class="v-wx" src="${icon}" alt=""><span>${L(zh, en)}</span><b>${t("temp")}</b></div>`;
 }
+// 能不能打电话：固件是「上次 4G 模块开着时用的是外置卡槽、卡也在」；模拟界面就看选的是不是外置卡
 function v2HasPhone() {
-  return true;
+  return state.sim === "ext";
 }
 function onBook() {
   return state.sessionType === "book" && (state.float || state.provider === "agent" || bookProvider() === "baiwen");
@@ -671,7 +672,7 @@ function v2HomeKeys() {
   const right = n === 0 ? L("全部应用", "All apps") : n < last ? more : "";
   return [left, right];
 }
-// 页脚的两个标签正对屏幕下面的两颗灰键，点字和按键一样。lead 放在左边（首页是「打电话」，应用屏是页码）。
+// 页脚的两个标签正对屏幕下面的两颗灰键，点字和按键一样。lead 放在左边（应用屏是页码，首页空着）。
 function v2KeyFoot(lead, extra = "") {
   const n = state.homePage;
   const [l, r] = v2HomeKeys();
@@ -704,17 +705,22 @@ function v2Home() {
   const liveOk = agent && agentReady() && assistantCaps().live;
   const open = state.todos.filter((x) => !x.done);
   const pct = Math.round(((state.page + 1) / pages.length) * 100);
-  // 首页永远是两块斜切，左边提问，右边是「说话」的位置：
-  // 助理能通话 → AI 通话，打电话放到左下角；助理不能通话但这台能打电话 → 打电话放进大块，左下角不再重复；
-  // 都没有 → 接着读，下面原来放书的位置让给待办，一次看到三条。
+  // 首页永远是两块斜切（用户 2026-12-09）：
+  // 左边：能打电话（外置卡）→ 4G 通话，否则提问（提问另有 AI 实体键，按住就问）；
+  // 右边：助理能通话 → AI 通话；不能而左边是电话 → 提问；都没有 → 接着读，下面原来放书的位置让给待办。
+  // 页脚左下角不再放「打电话」。
   const call = callEntry();
-  const phoneBlock = !call && v2HasPhone();
-  const pairArt = `<polygon class="dark" data-ask points="0.6,0.6 127,0.6 96,133.4 0.6,133.4" />
-        <polygon ${call ? `class="${liveOk ? "" : "off"}" data-live` : phoneBlock ? `data-go="phone"` : `data-go="reader"`} points="134,0.6 221.4,0.6 221.4,133.4 103,133.4" />`;
+  const phone = v2HasPhone();
+  const askRight = !call && phone;
+  const pairArt = `<polygon class="dark" ${phone ? `data-go="phone"` : "data-ask"} points="0.6,0.6 127,0.6 96,133.4 0.6,133.4" />
+        <polygon ${call ? `class="${liveOk ? "" : "off"}" data-live` : askRight ? "data-ask" : `data-go="reader"`} points="134,0.6 221.4,0.6 221.4,133.4 103,133.4" />`;
+  const leftBlock = phone
+    ? `<div class="v-ask">${ic("phone")}<b>${L("4G 通话", "4G Call")}</b><span>${L("拨号 · 通讯录", "Dial · Contacts")}</span></div>`
+    : `<div class="v-ask">${ic("mic")}<b>${L("提问", "Ask")}</b><span>${L("按住，说一句", "Hold and say it")}</span></div>`;
   const callBlock = call
     ? `<div class="v-call${liveOk ? "" : " off"}">${ic("wave")}<b>${L("AI 通话", "AI Call")}</b><span>${liveOk ? L("接通就聊", "Just talk") : L("还没配置通话", "Call not set up")}</span></div>`
-    : phoneBlock
-    ? `<div class="v-call">${ic("phone")}<b>${L("打电话", "Phone")}</b><span>${L("拨号 · 通讯录", "Dial · Contacts")}</span></div>`
+    : askRight
+    ? `<div class="v-call">${ic("mic")}<b>${L("提问", "Ask")}</b><span>${L("按住，说一句", "Hold and say it")}</span></div>`
     : `<div class="v-call v-read-block">${ic("book")}<i class="v-track"><i style="width:${pct}%"></i></i><b>${L("接着读", "Read")}</b><span>${L("三国演义 · 第", "Three Kingdoms · p.")} ${state.page + 1} ${L("页", "")}</span></div>`;
   const bookCard = `<button class="v-book" data-go="reader">
       <span class="v-cover">三国<br>演义</span>
@@ -742,11 +748,11 @@ function v2Home() {
         <pattern id="v-dither" width="3" height="3" patternUnits="userSpaceOnUse"><rect width="1" height="1" fill="#111"/></pattern>
         ${pairArt}
       </svg>
-      <div class="v-ask">${ic("mic")}<b>${L("提问", "Ask")}</b><span>${L("按住，说一句", "Hold and say it")}</span></div>
+      ${leftBlock}
       ${callBlock}
     </section>
-    ${call || phoneBlock ? bookCard : todoList}
-    ${v2KeyFoot(call && v2HasPhone() ? `<button class="v-home-phone" data-go="phone">${ic("phone")}<span>${L("打电话", "Make a call")}</span></button>` : "", " v-home-foot")}
+    ${call || phone ? bookCard : todoList}
+    ${v2KeyFoot("", " v-home-foot")}
   </main>`;
 }
 

@@ -5,6 +5,7 @@
 #include <esp_timer.h>
 #include "assets/lang_cellular.h"
 #include "business/telephony/phone_call.h"
+#include "business/network/network_settings.h"
 #include "ui/apps/telephony/phone_views.h"
 #include "ui/common/drawing/font/font_awesome.h"
 #include "ui/common/drawing/font/ui_fonts.h"
@@ -239,7 +240,11 @@ static void ApplySnapshot(const PhoneCallSnapshot& snap, int elapsed_s) {
             status = LangString_PHONE_ENDING;
             break;
     }
-    if (snap.phase == PhoneCallPhase::Idle && status[0] == '\0' &&
+    if (snap.phase == PhoneCallPhase::Idle && status[0] == '\0' && NetworkSettingsCallSimMissing()) {
+        // 首页没有「4G 通话」时就是这个原因：先告诉他为什么打不了
+        status = NetworkSettingsSimSlot() == 1 ? LangString_PHONE_INTERNAL_SIM
+                                               : ZhEn("没有检测到外置 SIM 卡，插卡后才能打电话", "No SIM card in the external slot. Insert one to make calls.");
+    } else if (snap.phase == PhoneCallPhase::Idle && status[0] == '\0' &&
         Board::GetInstance().GetNetworkStatus().kind == NetworkKind::Wifi) {
         status = ZhEn("拨号时自动切到 4G", "Calls switch to 4G automatically");
     }
