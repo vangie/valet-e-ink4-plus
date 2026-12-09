@@ -636,7 +636,7 @@ struct HeadTools {
     lv_coord_t title_w = 0;
     bool has_new = false;
 } s_head_tools;
-constexpr lv_coord_t kHeadToolCellW = 124, kHeadToolH = 62;
+constexpr lv_coord_t kHeadToolCellW = 108, kHeadToolH = 62;
 
 void OnHeadTool(lv_event_t* e) {
     if (s_head_tools.has_new && ValetSlantIndex(e) == 0) {
@@ -666,9 +666,14 @@ void BuildHeadTools(bool has) {
     t.tools = ValetSlantCreate(t.head, w, kHeadToolH, shown, count, ChatCloudLocalTtsEnabled() ? 1u << read : 0, false,
                                OnHeadTool, nullptr, nullptr);
     lv_obj_align(t.tools, LV_ALIGN_RIGHT_MID, -kValetSide, 0);
+    for (int i = 0; i < count; ++i) {   // 字的墨迹对准格子正中（实测比正中低 1 px，用户 2026-12-10 觉得不居中）
+        if (auto* label = lv_obj_get_child(ValetSlantCell(t.tools, i), 0)) lv_obj_set_style_translate_y(label, -1, 0);
+    }
     Assistant_State().chrome.valet_new = has ? ValetSlantCell(t.tools, 0) : nullptr;
     if (t.sub && lv_obj_is_valid(t.sub)) {
+        // 助理名只占一行，放不下用省略号（换成两行页头就上下不齐了）
         lv_obj_set_width(t.sub, LV_HOR_RES - 96 - t.title_w - 18 - kValetSide - w - 16);
+        lv_obj_set_height(t.sub, lv_font_get_line_height(lv_obj_get_style_text_font(t.sub, LV_PART_MAIN)));
         lv_label_set_long_mode(t.sub, LV_LABEL_LONG_DOT);
         lv_obj_align(t.sub, LV_ALIGN_LEFT_MID, 96 + t.title_w + 18, 3);
     }
