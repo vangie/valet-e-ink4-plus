@@ -16,6 +16,8 @@
 #include "infra/network/endpoints/api_endpoints.h"
 #include "infra/network/http/api_http.h"
 #include "infra/storage/settings.h"
+#include "net_proxy.h"
+#include "place.h"
 
 static const char* TAG = "Weather";
 static constexpr int kHttpTimeoutMs = 15000;
@@ -26,6 +28,7 @@ static std::mutex s_cache_mutex;
 static std::mutex s_fetch_mutex;
 static std::atomic<bool> s_refresh_requested{false};
 static void (*s_refresh_completed)() = nullptr;
+static std::atomic<bool> s_fresh_here{false};   // 这次开机已确认今天的天气是在本地直连查的
 
 
 
@@ -75,6 +78,8 @@ static void WeatherSaveNvs(const WeatherSnap& snap, const char* day) {
     settings.SetInt("temp", snap.temp);
     settings.SetBool("ht", snap.has_temp);
     settings.SetBool("lunar_ok", true);
+    settings.SetInt("direct", 1);
+    settings.SetString("city", PlaceAutoCity());
     if (!settings.Commit()) {
         ESP_LOGW(TAG, "operation=save_weather_cache result=storage_error; RAM retained");
     }
@@ -162,6 +167,8 @@ static bool WeatherHttpGet(std::string& body_out, std::string& err_out) {
         ESP_LOGI(TAG, "skip weather: cloud endpoints blank");
         return false;
     }
+    // 官方天气按请求的 IP 定位城市：走代理会查成代理出口那里的天气（香港节点 → 12 月 25°），所以直连
+    net_proxy::ScopedConfig direct{net_proxy::Config{}};
     http->SetTimeout(kHttpTimeoutMs);
     ApiApplyCommonHeaders(http);
     if (!http->Open("GET", url)) {
@@ -192,9 +199,18 @@ WeatherSnap WeatherCacheSnapshot() {
     return s_cache;
 }
 
+// 今天的缓存是在这个城市直连查的吗：旧固件走代理查的、或者人换了城市，都重新查
+static bool WeatherCachedHere() {
+    Settings settings(kWeatherNs, false);
+    return settings.GetInt("direct", 0) == 1 && settings.GetString("city") == PlaceAutoCity();
+}
+
 void WeatherEnsureCached() {
     std::lock_guard<std::mutex> request(s_fetch_mutex);
-    if (WeatherCacheIsToday()) {
+    // 所在城市（自动定位）：最多 6 小时查一次，和天气用同一次联网
+    if (PlaceRefreshDue()) PlaceRefreshAuto(false);   // 自己会叫醒网络；失败后 10 分钟内不再试
+    if (WeatherCacheIsToday() && WeatherCachedHere()) {
+        s_fresh_here.store(true);
         return;
     }
     char today[9];
@@ -203,7 +219,8 @@ void WeatherEnsureCached() {
     }
     WeatherSnap snapshot;
     char saved_day[9] = {};
-    if (WeatherLoadNvs(snapshot, saved_day, sizeof(saved_day)) && !std::strcmp(saved_day, today)) {
+    if (WeatherLoadNvs(snapshot, saved_day, sizeof(saved_day)) && !std::strcmp(saved_day, today) &&
+        (WeatherCachedHere() || !Board::GetInstance().IsNetworkReady())) {
         WeatherStoreCache(snapshot, today);
         return;
     }
@@ -221,6 +238,7 @@ void WeatherEnsureCached() {
     }
     WeatherSaveNvs(snapshot, today);
     WeatherStoreCache(snapshot, today);
+    s_fresh_here.store(true);
 }
 
 void WeatherFormatCode(char* out, size_t out_len, int n) {
@@ -267,7 +285,7 @@ static void WeatherRefreshTask(void*) {
 }
 
 bool WeatherRequestEnsure(void (*completed)()) {
-    if (WeatherCacheIsToday() || s_refresh_requested.exchange(true, std::memory_order_acq_rel)) {
+    if ((WeatherCacheIsToday() && s_fresh_here.load() && !PlaceRefreshDue()) || s_refresh_requested.exchange(true, std::memory_order_acq_rel)) {
         return true;
     }
     s_refresh_completed = completed;

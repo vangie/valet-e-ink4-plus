@@ -39,9 +39,15 @@ function callEntry() {
 //   一行日期 周几 · 干支年农历（英文只有日期）→ 居中大字时间 → 一行天气（图标 天气 气温）；
 //   AI 键提示是贴在屏幕右边缘的小黑签，只有声纹，正对机身右侧 AI 键。
 // 天气用固件同一套现象码和官方图标（sim/weather.js 由 tools/assets/build_sim_weather.py 生成）。
+// 所在城市：手动设定的，否则自动定位到的（固件 business/weather/place.cc）
+function simCity() {
+  return state.cityManual || state.cityAuto;
+}
 function v2DateSub() {
   const [zh, en, icon] = SIM_WEATHER[state.weatherCode] || SIM_WEATHER["01"];
-  return `<div class="v-wxr"><img class="v-wx" src="${icon}" alt=""><span>${L(zh, en)}</span><b>${t("temp")}</b></div>`;
+  // 定位图标 + 城市写在天气前面（用户 2026-12-09，设置里可关）
+  const city = state.cityShow && simCity() ? `<span class="v-wx-place"><svg class="v-pin" viewBox="0 0 22 28" aria-hidden="true"><path d="M11 0a11 11 0 0 1 11 11c0 4-3 8-11 17C3 19 0 15 0 11A11 11 0 0 1 11 0z"/><circle cx="11" cy="11" r="4.4"/></svg>${esc(simCity())}</span>` : "";
+  return `<div class="v-wxr">${city}<img class="v-wx" src="${icon}" alt=""><span>${L(zh, en)}</span><b>${t("temp")}</b></div>`;
 }
 // 能不能打电话：固件是「上次 4G 模块开着时用的是外置卡槽、卡也在」；模拟界面就看选的是不是外置卡
 function v2HasPhone() {
@@ -1272,7 +1278,7 @@ function v2SettingsPane(id) {
         ${v2Row("keys", "", L("按键与手势", "Keys & gestures"), state.gestures ? L("手势开", "Gestures on") : L("手势关", "Gestures off"))}
         ${v2Row("power", "", L("电池与省电", "Battery & power"), L(`${speed} · 5 分钟待机 · 充电 ${state.chargeMa / 1000} A`, `${speed} · standby after 5 min · charging ${state.chargeMa / 1000} A`))}
         ${v2Row("storage", "", L("存储与 U 盘", "Storage & USB"), state.usb ? L("电脑正在当 U 盘用", "In use by a computer as a USB disk") : L("SD 卡已插入", "SD card inserted"))}
-        ${v2Row("lang", "", L("语言", "Language"), state.lang === "zh" ? "简体中文" : "English")}
+        ${v2Row("lang", "", L("语言与城市", "Language & city"), `${state.lang === "zh" ? "简体中文" : "English"} · ${simCity() || L("城市还没定位", "city not set")}`)}
         ${v2Row("diag", "", L("诊断", "Diagnostics"), L("日志、测试、关机和重启", "Logs, tests, power off and restart"))}
         ${v2Row("about", "", L("关于", "About"), `Valet · ${UPSTREAM.sourceVersion}`)}
       </nav>`;
@@ -1332,7 +1338,13 @@ function v2SettingsPane(id) {
       <nav class="v-rows"><button class="v-row" data-go="transfer"><span><b>${L("当 U 盘用", "Use as a USB disk")}</b><em>${L("打开「传输」的 U 盘一栏，接上电脑拷文件", "Opens the USB disk tab of Transfer; copy files from a computer")}</em></span>${ic("go", "chev")}</button></nav>`;
   }
   if (id === "lang") {
-    return v2Fld(L("界面语言", "Language"), v2Seg([["zh", "简体中文"], ["en", "English"]], state.lang, "data-lang"), L("切换后立即生效", "Takes effect immediately"));
+    // 所在城市（固件 settings_language_tab.cc）：自动定位（不走代理查网络位置）或手动设定；首页天气前显示不显示
+    const manual = state.cityManual;
+    const note = manual ? L(`手动设定：${manual}（自动定位是${state.cityAuto}）`, `Set by hand: ${manual} (located: ${state.cityAuto})`)
+      : L(`自动定位：${state.cityAuto}`, `Located: ${state.cityAuto}`);
+    return v2Fld(L("界面语言", "Language"), v2Seg([["zh", "简体中文"], ["en", "English"]], state.lang, "data-lang"), L("切换后立即生效", "Takes effect immediately"))
+      + v2Fld(L("所在城市", "City"), v2Seg([["auto", L("自动定位", "Locate")], ["manual", L("手动设定", "Set by hand")]], manual ? "manual" : "auto", "data-city-mode"), note)
+      + v2Fld(L("首页天气前显示城市", "City before the weather on Home"), v2Seg([["on", L("显示", "Show")], ["off", L("不显示", "Hide")]], state.cityShow ? "on" : "off", "data-city-show"));
   }
   if (id === "diag") {
     const fake = (names) => names.map((name) => ["data-fake", name]);
@@ -1411,7 +1423,7 @@ function v2Settings() {
     read: L("阅读与字库", "Reading & fonts"), sysfont: L("系统字体", "System font"),
     sound: L("声音与蓝牙", "Sound & Bluetooth"), device: L("设备", "Device"),
     keys: L("按键与手势", "Keys & gestures"), keyedit: L("编辑按键", "Edit key"),
-    power: L("电池与省电", "Battery & power"), storage: L("存储与 U 盘", "Storage & USB"), lang: L("语言", "Language"),
+    power: L("电池与省电", "Battery & power"), storage: L("存储与 U 盘", "Storage & USB"), lang: L("语言与城市", "Language & city"),
     diag: L("诊断", "Diagnostics"), about: L("关于", "About"), proxy: L("代理", "Proxy"),
     bt: L("蓝牙", "Bluetooth"), pager: L("翻页器", "Page turner"),
     library: state.libAddOpen ? L("添加书架来源", "Add Shelf Source") : L("书架设定", "Shelf & sources"),

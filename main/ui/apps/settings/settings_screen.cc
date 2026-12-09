@@ -39,6 +39,7 @@
 #include "ui/apps/settings/settings_shelf_page.h"
 #include "ui/apps/settings/settings_storage_page.h"
 #include "ui/apps/settings/settings_tabs.h"
+#include "business/weather/place.h"
 #include "ui/apps/settings/settings_test/settings_test_tab.h"
 #include "ui/common/drawing/font/fontpack_lvgl.h"
 #include "ui/common/drawing/font/ui_fonts.h"
@@ -705,7 +706,13 @@ static void ShowGroup(int group) {
                           BOARD_IDLE_TO_STANDBY_SECONDS / 60, amps);
             AddTab(SettingsTab::kPower, line);
             AddTab(SettingsTab::kStorage, SettingsStoragePage_Summary());
-            AddTab(SettingsTab::kLanguage, std::strcmp(LangCurrent(), "zh-CN") == 0 ? "简体中文" : "English");
+            {
+                // 语言页里还有「所在城市」：这一行把两样都写上
+                const std::string city = PlaceCity();
+                std::string lang = std::strcmp(LangCurrent(), "zh-CN") == 0 ? "简体中文" : "English";
+                lang += " · " + (city.empty() ? std::string(Text("城市还没定位", "city not set")) : city);
+                AddTab(SettingsTab::kLanguage, lang.c_str());
+            }
             // Key customisation and the gesture switch (upstream 2.0.85).
             AddTab(SettingsTab::kKeys, Text("改按键的功能，开关手势", "Remap keys, gestures on or off"));
             AddTab(SettingsTab::kLog, Text("日志、测试、关机和重启", "Logs, tests, power off and restart"));
@@ -804,6 +811,7 @@ static bool OnSettingsKey(const char* key) {
     if (!key) return false;
     // Any bezel key first leaves the proxy page's text editor.
     if (s_ui.proxy && SettingsProxyPage_CloseEditor()) return true;
+    if (SettingsLanguageTab_CloseEditor()) return true;   // 所在城市的输入浮层
     if (std::strcmp(key, "vk_home") == 0) return NavigateUp();
     if (std::strcmp(key, "vk_prev") == 0 || std::strcmp(key, "vk_next") == 0) {
         auto* page = s_ui.content_page;

@@ -108,7 +108,10 @@ const state = {
   proxyTest: "",     // 上一次测试的结果
   refresh: "balanced",
   refreshCount: 15,
-  night: "day",          // 显示模式：day 白天 / night 黑夜（黑底白字）
+  night: "day",
+  cityAuto: "上海",      // 自动定位到的城市
+  cityManual: "",        // 手动设定的城市；空 = 自动定位
+  cityShow: true,        // 首页天气前显示城市          // 显示模式：day 白天 / night 黑夜（黑底白字）
   screenEffect: "direct",
   cpuMode: "normal",
   shakeTurn: false,

@@ -33,6 +33,7 @@
 #include "ui/home/valet_page.h"
 #include "ui/application_ui.h"
 #include "business/network/network_settings.h"
+#include "business/weather/place.h"
 
 #include <algorithm>
 #include <atomic>
@@ -73,6 +74,8 @@ struct Ui {
     lv_obj_t* date = nullptr;
     lv_obj_t* wx_row = nullptr;           // weather: icon, text, temperature
     lv_obj_t* wx_icon = nullptr;
+    lv_obj_t* wx_place = nullptr;         // 定位图标 + 所在城市，天气前面（设置里可关）
+    lv_obj_t* wx_city = nullptr;
     lv_obj_t* wx_text = nullptr;
     lv_obj_t* wx_temp = nullptr;
     char wx_code[8] = {};
@@ -277,6 +280,7 @@ void RefreshClock(bool force) {
     }
 }
 constexpr int kWeatherY = 229, kWeatherH = 42;   // the weather line, centred on y 250
+// 定位图标：实心水滴形大头针，中间一个白点（地图应用的样子）
 void RefreshWeather() {
     if (!s.root) return;
     RefreshDate();
@@ -304,6 +308,11 @@ void RefreshWeather() {
             lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
         }
     }
+    // 所在城市写在天气前面（用户 2026-12-09）；设置里关掉、或者还没定位到时不写
+    const std::string city = PlaceShowOnHome() ? PlaceCity() : std::string();
+    SetText(s.wx_city, city.c_str());
+    if (city.empty()) lv_obj_add_flag(s.wx_place, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_remove_flag(s.wx_place, LV_OBJ_FLAG_HIDDEN);
     SetText(s.wx_text, view.text);
     char temp[16] = {};
     if (view.has_temp) std::snprintf(temp, sizeof(temp), "%d°", view.temp);
@@ -340,6 +349,21 @@ void BuildHero(lv_obj_t* root) {
     lv_obj_set_flex_align(s.wx_row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(s.wx_row, 8, 0);
     lv_obj_align(s.wx_row, LV_ALIGN_TOP_MID, 0, kWeatherY);
+    // 定位图标 + 城市（用户 2026-12-09）；城市用常规字重，和后面粗体的天气分开
+    s.wx_place = Box(s.wx_row, 0, 0, LV_SIZE_CONTENT, kWeatherH);
+    lv_obj_set_flex_flow(s.wx_place, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(s.wx_place, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(s.wx_place, 5, 0);
+    lv_obj_set_style_margin_right(s.wx_place, 8, 0);
+    // 预先算好的水滴形（tools/icons/gen_pin.py）：设备上用圆 + 三角拼，接缝和斜边在黑白屏上毛糙（用户 2026-12-09）
+    auto* pin = lv_image_create(s.wx_place);
+    lv_obj_clear_flag(pin, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_image_recolor(pin, UiColorForeground(), 0);
+    lv_obj_set_style_image_recolor_opa(pin, LV_OPA_COVER, 0);
+    lv_obj_set_style_translate_y(pin, -2, 0);   // 和天气图标一样往上提一点，对齐字的墨迹
+    HomeIconSetFullSource(pin, "A:ic_v_pin.spng");
+    s.wx_city = Label(s.wx_place, "", Body());
+    lv_obj_add_flag(s.wx_place, LV_OBJ_FLAG_HIDDEN);
     auto* icon_box = Box(s.wx_row, 0, 0, kWeatherH, kWeatherH);
     lv_obj_add_flag(icon_box, LV_OBJ_FLAG_HIDDEN);
     s.wx_icon = lv_image_create(icon_box);

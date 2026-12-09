@@ -710,7 +710,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(COMMON_UNKNOWN, "未知", "Unknown")                                                                                                                                                   \
     X(POWERED_OFF, "已关机", "Powered off")                                                                                                                                                \
     X(SETTINGS_TAB_THEME, "主题", "Theme")                                                                                                                                                 \
-    X(SETTINGS_TAB_LANGUAGE, "语言", "Language")                                                                                                                                           \
+    X(SETTINGS_TAB_LANGUAGE, "语言与城市", "Language & city")                                                                                                                                           \
     X(SETTINGS_TAB_HAPTIC, "震动", "Haptic")                                                                                                                                               \
     X(SETTINGS_CHARGING_CURRENT, "充电电流", "Charge current")                                                                                                                             \
     X(SETTINGS_CHARGING_FAILED, "设置失败，请重试", "Could not apply setting. Try again.")                                                                                                 \

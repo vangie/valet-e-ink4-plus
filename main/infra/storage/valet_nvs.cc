@@ -15,8 +15,10 @@ unsigned s_routed = 0;  // bit i: kValetNamespaces[i] lives in the Valet partiti
 // Namespaces only Valet writes. valet_assist holds the assistant list that used to
 // sit in the official chat_cloud namespace.
 constexpr const char* kValetNamespaces[] = {
-    "passport_muse", "proxy", "valet_lib", "valet_identity", "weread", "valet_assist",
+    "passport_muse", "proxy", "valet_lib", "valet_identity", "weread", "valet_assist", "valet_place",
 };
+// New namespaces that never lived in the shared partition: nothing to move, always in the Valet one.
+constexpr const char* kValetOnly[] = {"valet_place"};
 
 // Valet keys inside an official namespace; the rest of that namespace stays put.
 constexpr const char* kAssistantKeys[] = {"assistants_v1", "agent_url", "agent_code", "agent_backend", nullptr};
@@ -181,6 +183,7 @@ void ValetNvsInit() {
         // A namespace whose move failed keeps being read from the shared partition; the next start retries.
         if (MoveNamespace(move)) s_routed |= 1u << ValetNamespaceIndex(move.to);
     }
+    for (const char* ns : kValetOnly) s_routed |= 1u << ValetNamespaceIndex(ns);
     LogUsage(NVS_DEFAULT_PART_NAME);
     LogUsage(kValetNvsPartition);
 }

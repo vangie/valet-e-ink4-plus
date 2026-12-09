@@ -211,6 +211,9 @@ panel.addEventListener("click", (e) => {
   };
   if (setPick("[data-margin]", "margin")) return;
   if (setPick("[data-refresh-count]", "refreshCount")) return;
+  if ((el => el && (el.dataset.cityMode === "auto" ? (state.cityManual = "", render(), true)
+      : (state.cityManual = (prompt(L("所在城市", "City"), state.cityManual || state.cityAuto) || "").trim() || state.cityManual, render(), true)))(t.closest("[data-city-mode]"))) return;
+  if ((el => el && (state.cityShow = el.dataset.cityShow === "on", render(), true))(t.closest("[data-city-show]"))) return;
   if (setPick("[data-night]", "night")) { if (state.night === "night") toast(L("黑夜模式建议搭配清晰模式使用，且可能加重残影", "Night mode works best with Clear refresh; more ghosting.")); return; }
   if (setPick("[data-screen-effect]", "screenEffect")) return;
   if (setPick("[data-cpu-mode]", "cpuMode")) return;

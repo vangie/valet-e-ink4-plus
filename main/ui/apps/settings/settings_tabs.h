@@ -21,6 +21,8 @@ void SettingsLanguageTab_Build(lv_obj_t* page);
 
 /** @brief 重置语言页 UI 指针 */
 void SettingsLanguageTab_Reset();
+/** @brief 关掉「所在城市」的输入浮层；没开着返回 false */
+bool SettingsLanguageTab_CloseEditor();
 
 /** @brief 构建设置→日志页（开关 + 上传入口） */
 void SettingsLogTab_Build(lv_obj_t* page);
