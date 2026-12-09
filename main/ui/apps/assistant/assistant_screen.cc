@@ -627,19 +627,60 @@ void DrawSubject(lv_event_t* e) {
 }
 
 lv_coord_t Assistant_ValetBodyTop() { return Assistant_State().chrome.valet_body_top; }
-void Assistant_ValetSyncChrome() {
-    auto& chrome = Assistant_State().chrome;
-    if (!chrome.valet_new || !lv_obj_is_valid(chrome.valet_new)) return;
-    // 新对话是页头按钮组的左格：没有对话时不藏（藏了外框就缺一块），图标变淡、点了不响应
-    const bool has = Assistant_State().layout.has_a2ui_content;
-    if (has == lv_obj_has_flag(chrome.valet_new, LV_OBJ_FLAG_CLICKABLE)) return;
-    if (has) lv_obj_add_flag(chrome.valet_new, LV_OBJ_FLAG_CLICKABLE);
-    else lv_obj_remove_flag(chrome.valet_new, LV_OBJ_FLAG_CLICKABLE);
-    if (auto* icon = lv_obj_get_child(chrome.valet_new, 1)) {
-        lv_obj_remove_event_cb(icon, DrawValetIcon);
-        lv_obj_add_event_cb(icon, DrawValetIcon, LV_EVENT_DRAW_MAIN, reinterpret_cast<void*>(has ? kIconNewChat : kIconNewChat | kIconDim));
-        lv_obj_invalidate(icon);
+namespace {
+// 页头右上角的「新对话 / 朗读」（见 BuildAssistant）
+struct HeadTools {
+    lv_obj_t* head = nullptr;
+    lv_obj_t* tools = nullptr;
+    lv_obj_t* sub = nullptr;
+    lv_coord_t title_w = 0;
+    bool has_new = false;
+} s_head_tools;
+constexpr lv_coord_t kHeadToolCellW = 124, kHeadToolH = 62;
+
+void OnHeadTool(lv_event_t* e) {
+    if (s_head_tools.has_new && ValetSlantIndex(e) == 0) {
+        ValetNewChat(e);
+        return;
     }
+    // 朗读（回答出声 / 只看字）：和悬窗、设置里是同一个开关，点一下立刻生效并记住；开着那一格是黑的
+    const bool next = !ChatCloudLocalTtsEnabled();
+    ChatCloudSetLocalTtsImmediate(next);
+    if (s_head_tools.tools && lv_obj_is_valid(s_head_tools.tools))
+        ValetSlantSetFill(s_head_tools.tools, next ? 1u << (s_head_tools.has_new ? 1 : 0) : 0);
+    ScreenShowToast(next ? ValetText("回答出声", "Spoken replies") : ValetText("回答只看字", "Text only"));
+    ConversationController::GetInstance().SetLocalTtsEnabled(next);
+}
+
+void BuildHeadTools(bool has) {
+    auto& t = s_head_tools;
+    if (t.tools && lv_obj_is_valid(t.tools)) lv_obj_delete(t.tools);
+    t.has_new = has;
+    static const char* labels[2];
+    labels[0] = ValetText("新对话", "New chat");
+    labels[1] = ValetText("朗读", "Read aloud");
+    const char* const* shown = has ? labels : labels + 1;
+    const int count = has ? 2 : 1;
+    const int read = has ? 1 : 0;
+    const lv_coord_t w = kHeadToolCellW * count;
+    t.tools = ValetSlantCreate(t.head, w, kHeadToolH, shown, count, ChatCloudLocalTtsEnabled() ? 1u << read : 0, false,
+                               OnHeadTool, nullptr, nullptr);
+    lv_obj_align(t.tools, LV_ALIGN_RIGHT_MID, -kValetSide, 0);
+    Assistant_State().chrome.valet_new = has ? ValetSlantCell(t.tools, 0) : nullptr;
+    if (t.sub && lv_obj_is_valid(t.sub)) {
+        lv_obj_set_width(t.sub, LV_HOR_RES - 96 - t.title_w - 18 - kValetSide - w - 16);
+        lv_label_set_long_mode(t.sub, LV_LABEL_LONG_DOT);
+        lv_obj_align(t.sub, LV_ALIGN_LEFT_MID, 96 + t.title_w + 18, 3);
+    }
+}
+}  // namespace
+
+void Assistant_ValetSyncChrome() {
+    // 有没有对话变了：页头按钮组在「朗读」一格和「新对话 / 朗读」两格之间换
+    if (!s_head_tools.head || !lv_obj_is_valid(s_head_tools.head)) return;
+    const bool has = Assistant_State().layout.has_a2ui_content;
+    if (s_head_tools.tools && lv_obj_is_valid(s_head_tools.tools) && has == s_head_tools.has_new) return;
+    BuildHeadTools(has);
 }
 
 // ── 通话状态条（设计稿「通话」页最上面那一条）：一排竖条 + 在听／在说／静音 + 一句提示。
@@ -1200,46 +1241,20 @@ lv_obj_t* BuildAssistant(lv_obj_t* host, lv_coord_t top) {
         auto* sub = lv_label_create(head);
         lv_label_set_text(sub, who.c_str());
         lv_obj_set_style_text_font(sub, ValetSmall(), 0);
-        // 提问页右上角：一个斜切按钮组，左格「新对话」，右格喇叭（回答出声 / 只看字），和助理列表的「使用 / 配置」同一种框；
+        // 提问页右上角（用户 2026-12-10）：斜切文字按钮组「新对话 / 朗读」，朗读开着那一格黑、关着白（字不变）；
+        // 没有对话时只有「朗读」一格（以前的虚线图标看着像坏了）。有没有对话变了就重建（Assistant_ValetSyncChrome）。
         // 通话页不放（通话本来就出声，也没有「新对话」）
-        constexpr int kToolCellW = 84, kToolH = 62, kToolIcon = 44;
-        const int tools_w = live_now ? 0 : 2 * kToolCellW;
-        lv_obj_set_width(sub, LV_HOR_RES - 96 - lv_obj_get_width(title) - 18 - kValetSide - (tools_w ? tools_w + 16 : 0));
-        lv_label_set_long_mode(sub, LV_LABEL_LONG_DOT);
-        lv_obj_align(sub, LV_ALIGN_LEFT_MID, 96 + lv_obj_get_width(title) + 18, 3);
         Assistant_State().chrome.valet_new = nullptr;
+        s_head_tools = {};
         if (!live_now) {
-            static const char* const kBlank[] = {"", ""};
-            static const intptr_t kTool[] = {0, 1};
-            auto* tools = ValetSlantCreate(head, tools_w, kToolH, kBlank, 2, 0, false, [](lv_event_t* e) {
-                if (ValetSlantIndex(e) == 0) {
-                    ValetNewChat(e);
-                    return;
-                }
-                // 回答出声 / 只看字：和悬窗、设置里是同一个开关，点一下立刻生效并记住
-                const bool next = !ChatCloudLocalTtsEnabled();
-                ChatCloudSetLocalTtsImmediate(next);
-                if (auto* icon = lv_obj_get_child(static_cast<lv_obj_t*>(lv_event_get_current_target(e)), 1)) {
-                    lv_obj_remove_event_cb(icon, DrawValetIcon);
-                    lv_obj_add_event_cb(icon, DrawValetIcon, LV_EVENT_DRAW_MAIN,
-                                        reinterpret_cast<void*>(next ? kIconSpeaker : kIconSpeakerMute));
-                    lv_obj_invalidate(icon);
-                }
-                ScreenShowToast(next ? ValetText("回答出声", "Spoken replies") : ValetText("回答只看字", "Text only"));
-                ConversationController::GetInstance().SetLocalTtsEnabled(next);
-            }, nullptr, kTool);
-            lv_obj_align(tools, LV_ALIGN_RIGHT_MID, -kValetSide, 0);
-            const intptr_t icons[] = {kIconNewChat | kIconDim, ChatCloudLocalTtsEnabled() ? kIconSpeaker : kIconSpeakerMute};
-            for (int i = 0; i < 2; ++i) {
-                auto* cell = ValetSlantCell(tools, i);
-                auto* icon = ValetIconBox(cell, icons[i], kToolIcon);
-                // 斜线占掉格子一角：图标往远离斜线的那边挪一点，看着在格子正中
-                lv_obj_align(icon, LV_ALIGN_CENTER, i == 0 ? -4 : 4, 0);
-                lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);
-            }
-            auto* fresh = ValetSlantCell(tools, 0);
-            lv_obj_remove_flag(fresh, LV_OBJ_FLAG_CLICKABLE);   // 有对话了再打开（Assistant_ValetSyncChrome）
-            Assistant_State().chrome.valet_new = fresh;
+            s_head_tools.head = head;
+            s_head_tools.title_w = lv_obj_get_width(title);
+            s_head_tools.sub = sub;
+            BuildHeadTools(Assistant_State().layout.has_a2ui_content);
+        } else {
+            lv_obj_set_width(sub, LV_HOR_RES - 96 - lv_obj_get_width(title) - 18 - kValetSide);
+            lv_label_set_long_mode(sub, LV_LABEL_LONG_DOT);
+            lv_obj_align(sub, LV_ALIGN_LEFT_MID, 96 + lv_obj_get_width(title) + 18, 3);
         }
         context_header = head;
         header_h += kValetHeadH;
