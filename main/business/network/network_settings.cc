@@ -318,7 +318,7 @@ static NetworkSettingsRequest SubmitNetworkSettings(NetworkSettingsOperation ope
                         auto* board = dynamic_cast<DualNetworkBoard*>(&Board::GetInstance());
                         result->ok = board && board->SwitchToNetworkType(result->target_type);
                         if (!result->ok) {
-                            std::snprintf(result->error, sizeof(result->error), "%s", LangString_SETTINGS_SCREEN_MARGIN_SAVE_FAILED);
+                            std::snprintf(result->error, sizeof(result->error), "%s", LangString_COMMON_SAVE_FAILED);
                         }
                     }
                 }

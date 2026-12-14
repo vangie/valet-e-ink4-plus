@@ -40,6 +40,7 @@ add_custom_command(OUTPUT "${_quick_icon_pixels}"
     DEPENDS "${PROJECT_DIR}/tools/assets/generate_quick_control_icons.py"
         "${PROJECT_DIR}/tools/assets/generate_home_icon_pixels.py"
         "${_quick_icon_dir}/cat_paw.png" "${_quick_icon_dir}/light.png" "${_quick_icon_dir}/color_temp.png"
+        "${_quick_icon_dir}/theme_day.png" "${_quick_icon_dir}/theme_night.png"
     VERBATIM)
 target_sources(${COMPONENT_LIB} PRIVATE "${_quick_icon_pixels}")
 
@@ -51,7 +52,8 @@ spiffs_create_partition_assets(
     IMPORT_INC_PATH "${_resource_include_dir}"
     FLASH_IN_PROJECT
     # .vfnt：Valet 字库的字形图（tools/generate_valet_fonts.py），程序里只留字形表
-    MMAP_FILE_SUPPORT_FORMAT ".jpg,.png,.eaf,.a2i1,.vfnt"
+    # .vbmp：官方几套字库的字形图（tools/assets/split_font_bitmaps.py）
+    MMAP_FILE_SUPPORT_FORMAT ".jpg,.png,.eaf,.a2i1,.vfnt,.vbmp"
     MMAP_SUPPORT_SJPG
     MMAP_SUPPORT_SPNG
     MMAP_SPLIT_HEIGHT 16

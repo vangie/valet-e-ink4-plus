@@ -17,13 +17,6 @@ typedef struct {
     uint32_t context; // 与该次按压对应的早震状态
 } touch_input_point_t;
 
-typedef struct {
-    bool ok;
-    uint32_t samples, read_errors, irqs;
-    int last_error, raw_x, raw_y, irq_level, pause_depth;
-} touch_input_stats_t;
-touch_input_stats_t touch_input_stats(void);
-
 typedef enum {
     TouchInputSampleReleased,  // 正常抬起
     TouchInputSamplePressed,   // 按下或移动，坐标有效

@@ -1,5 +1,5 @@
 {
- "release": "2.0.89",
+ "release": "2.0.90",
  "sourceAvailable": true,
  "defaultDecision": "accept-all-when-source-available",
  "items": [
@@ -331,6 +331,174 @@
    "firmware": "screen_frontlight.cc 最下面一排三块，点一下换下一档",
    "classic": "官方快捷面板",
    "valet": "device-seen; sim-v2-done"
+  },
+  {
+   "id": "datetime-2090",
+   "change": "日期与时间设置：自动校准、手动改日期时间、时区（2.0.90）",
+   "firmware": "merged-2.0.90：settings_datetime_tab.cc、time_service；Valet 入口在 设置 → 设备",
+   "classic": "source-verified：系统组第一项，主页 / 改时间 / 选时区三个视图",
+   "valet": "device-seen（2026-12-14：主页、时区列表、逐级返回）; sim-v2-done；页面内容是官方圆角分组和开关，还没改成 Valet 斜切控件"
+  },
+  {
+   "id": "incoming-call-2090",
+   "change": "来电响应：整屏通话页，接听 / 拒接，通话中拨号键盘（2.0.90）",
+   "firmware": "merged-2.0.90：RunIncoming、AnswerAndMonitor、PhoneRinger、incoming_view.cc；Valet 只有来电用整屏页，去电保留自己的拨号页",
+   "classic": "source-verified：来电、去电、通话中都是整屏通话页",
+   "valet": "sim-v2-done；真机未验证：没有打进来的电话可测，外呼接通后无声（CloudZao#7）也还没解决"
+  },
+  {
+   "id": "incoming-settings-2090",
+   "change": "来电设置：拒接后保持唤醒、来电震动、自定义铃声（2.0.90）",
+   "firmware": "merged-2.0.90：settings_incoming_tab.cc、ringtone_preferences；Valet 入口在 设置 → 声音与蓝牙，行内写当前铃声和振动",
+   "classic": "source-verified：使用偏好组「来电」，首页右侧写当前铃声",
+   "valet": "device-seen（2026-12-14：主页、铃声列表）; sim-v2-done；铃声试听和真实响铃未验证"
+  },
+  {
+   "id": "reject-key-2090",
+   "change": "按键新增局部功能「拒接来电」，默认绑在电源键短按（2.0.90）",
+   "firmware": "merged-2.0.90：key_bindings、binding_dispatch",
+   "classic": "source-verified：按键编辑页局部功能多一项，振铃时按键拒接",
+   "valet": "沿用同一份绑定；模拟器两个设计都能按键拒接；真机未验证"
+  },
+  {
+   "id": "reading-sync-2090",
+   "change": "阅读首页上传阅读进度：手动按钮 + 开机自动上传（2.0.90）",
+   "firmware": "merged-2.0.90：book_reading_sync、book_shelf_sync.cc，开机自动上传已接上；Valet 阅读首页没有放手动按钮",
+   "classic": "source-verified：「最近阅读」一行的「上传进度」，上传中可取消",
+   "valet": "deferred：Valet 阅读首页结构不同，手动入口还没定放哪里；开机自动上传未在真机确认"
+  },
+  {
+   "id": "store-update-feedback-2090",
+   "change": "应用商店：更新已装应用、问题反馈（2.0.90）",
+   "firmware": "merged-2.0.90：app_store_screen.cc；反馈输入框接 Valet 键盘",
+   "classic": "source-verified（详情和反馈在模拟器里画成弹层，真机是整页）",
+   "valet": "sim-v2-done；真机未验证"
+  },
+  {
+   "id": "font-missing-hint-2090",
+   "change": "系统字体缺字提示，以及补全官方字体的说明入口（2.0.90）",
+   "firmware": "merged-2.0.90：book_reader_body.cc 缺字提示条、settings_font_tab.cc 说明页",
+   "classic": "source-verified：系统字体页「补全官方字体说明」；正文里的缺字提示条没有模拟",
+   "valet": "sim-v2-done：系统字体页同一份说明；真机未看"
+  },
+  {
+   "id": "keyboard-return-2090",
+   "change": "官方键盘加回车键；ELF 应用可用中英文键盘（2.0.90）",
+   "firmware": "merged-2.0.90：ELF 键盘接口合入；Valet 键盘只收下 kReturn 枚举值，键面不加回车",
+   "classic": "source-verified：勾左边多一个回车键，单行输入框不收换行",
+   "valet": "不适用：Valet 键盘保留自己的布局；ELF 应用里的输入未在真机验证"
+  },
+  {
+   "id": "shelf-back-2090",
+   "change": "书架标题左侧加返回按钮（2.0.90）",
+   "firmware": "merged-2.0.90；Valet 书架去掉官方这个箭头（页脚已有返回，避免两个）",
+   "classic": "source-verified：箭头等同 Home 键，子目录里回上一级",
+   "valet": "不适用：保留 Valet 页脚返回"
+  },
+  {
+   "id": "night-quick-toggle-2090",
+   "change": "快捷面板的白天 / 黑夜切换（2.0.90）",
+   "firmware": "merged-2.0.90：官方图标资源合入；下拉栏保留 Valet 版，2.0.89 同步时已有白天 / 黑夜一格",
+   "classic": "官方快捷面板",
+   "valet": "device-seen（2.0.89 起）; sim-v2-done"
+  },
+  {
+   "id": "cloud-provider-2090",
+   "change": "云服务去掉小智，只剩百问 / 网易（2.0.90）",
+   "firmware": "merged-2.0.90：ChatCloudProvider 为 百问 / 网易 / 自建（Valet 附加）",
+   "classic": "source-verified：对话页只显示当前官方那一家",
+   "valet": "不变：谁来回答 = 官方 + 自建"
+  },
+  {
+   "id": "phone-layout-2090",
+   "change": "电话：返回行为与联系人布局优化（2.0.90）",
+   "firmware": "merged-2.0.90：call_log_view、contacts_view；Valet 电话外壳保留",
+   "classic": "现有通话记录 / 通讯录交互覆盖，未逐像素复核",
+   "valet": "device-seen（2026-12-11 电话页）"
+  },
+  {
+   "id": "platform-2090",
+   "change": "交互响应、插图加载、ELF 大小限制与音频、USB 传输状态与卡容量、状态栏图标高度、4G 检测等待；修复本周阅读时长、国际版 APP 推送、USB 端口识别（2.0.90）",
+   "firmware": "merged-2.0.90；例外：状态栏图标高度自适应（ScreenStatusFitIcon）没有挂上，它在绘制中改样式，和 Valet 状态栏一起会让开机卡在 LVGL 断言，Valet 用固定比例图标",
+   "classic": "firmware-only",
+   "valet": "hardware-validation-required；外呼通话 2026-12-11 实测仍失败（CloudZao#7）"
+  }
+ ],
+ "awaitingSource": [
+  {
+   "release": "2.0.91",
+   "published": "2026-12-11",
+   "items": [
+    {
+     "id": "sms-2091",
+     "change": "短信应用：收发短信；设置「来电」改为「来电与通知」，可自定义来信震动",
+     "firmware": "awaiting-source",
+     "classic": "未画：只有更新说明，没有界面依据",
+     "valet": "未画：只有更新说明，没有界面依据"
+    },
+    {
+     "id": "keyboard-input-2091",
+     "change": "键盘增加输入框部件（ELF 应用同步）；统一可输入区域的光标与占位提示；键盘显示时返回先收起键盘",
+     "firmware": "awaiting-source",
+     "classic": "未画：只有更新说明，没有界面依据",
+     "valet": "未画：只有更新说明，没有界面依据；Valet 键盘是自己的，源码出来后要对一遍返回行为"
+    },
+    {
+     "id": "bt-chip-sd-upgrade-2091",
+     "change": "蓝牙芯片固件可放入 SD 卡升级",
+     "firmware": "awaiting-source",
+     "classic": "未画：只有更新说明，没有界面依据",
+     "valet": "未画：只有更新说明，没有界面依据"
+    },
+    {
+     "id": "platform-2091",
+     "change": "Plus 开机自适应屏幕电源芯片和电量计芯片；自动测试固定连测试 Wi-Fi 并支持手动重连；字库下载说明加二维码；优化固件体积；修复 E-Ink4 设置无法滚动 / 首次进入不显示滚动条、退出待机后再次进入待机",
+     "firmware": "awaiting-source",
+     "classic": "未画：只有更新说明，没有界面依据",
+     "valet": "未画：只有更新说明，没有界面依据；固件体积优化对 Valet 有用：devtest 应用分区现在只剩约 3.9 KB"
+    }
+   ]
+  },
+  {
+   "release": "2.0.92",
+   "published": "2026-12-14",
+   "items": [
+    {
+     "id": "audiobook-2092",
+     "change": "阅读应用听书：77 种音色、语速调节、定时播放",
+     "firmware": "awaiting-source",
+     "classic": "未画：只有更新说明，没有界面依据",
+     "valet": "未画：只有更新说明，没有界面依据；Valet 正文已有「朗读」开关，源码出来后再定两者怎么并"
+    },
+    {
+     "id": "file-manager-2092",
+     "change": "文件管理应用：搜索、排序、移动、删除、新建目录、重命名",
+     "firmware": "awaiting-source",
+     "classic": "未画：只有更新说明，没有界面依据",
+     "valet": "未画：只有更新说明，没有界面依据"
+    },
+    {
+     "id": "eink4-lite-2092",
+     "change": "适配 E-Ink4 Lite",
+     "firmware": "awaiting-source",
+     "classic": "未画：只有更新说明，没有界面依据",
+     "valet": "未画：只有更新说明，没有界面依据"
+    },
+    {
+     "id": "shelf-path-nav-2092",
+     "change": "我的书架路径导航可点击逐级返回；电量显示优化",
+     "firmware": "awaiting-source",
+     "classic": "未画：只有更新说明，没有界面依据",
+     "valet": "未画：只有更新说明，没有界面依据"
+    },
+    {
+     "id": "fixes-2092",
+     "change": "修复自动翻页不翻页；修复自定义按键退出待机时无法退出",
+     "firmware": "awaiting-source",
+     "classic": "未画：只有更新说明，没有界面依据",
+     "valet": "未画：只有更新说明，没有界面依据"
+    }
+   ]
   }
  ]
 }

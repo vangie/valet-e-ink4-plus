@@ -27,7 +27,6 @@ set(BOARD_COMMON_SRCS
     "boards/common/board/uart_eth_modem.cc"
     "boards/common/board/wifi_board.cc"
     "boards/common/bus/flash_access.cc"
-    "boards/common/bus/i2c/i2c_device.cc"
     "boards/common/bus/i2c/power_i2c.c"
     "boards/common/display/backlight.cc"
     "boards/common/display/frontlight.cc"
@@ -458,13 +457,12 @@ idf_component_register(
         "ui/common/drawing/font/font_loader.c"
         "ui/common/drawing/font/fontpack_lvgl.cc"
         "ui/common/drawing/font/valet_fonts.cc"
+        "ui/common/drawing/font/split_fonts.cc"
         "ui/common/drawing/font/ui_fonts.cc"
         "ui/common/drawing/font/epdfont.cc"
         "ui/common/drawing/font/ttf_convert.cc"
         "ui/common/drawing/font/ttf_face.cc"
         "ui/common/drawing/font/ttf_runtime.cc"
-        "ui/common/drawing/font/font_misans_regular_160_2.c"
-        "ui/common/drawing/font/font_awesome_30_1.c"
         "infra/image/image_decode.cc"
         "infra/image/image_process.cc"
         "infra/image/image_stream.cc"
@@ -477,7 +475,7 @@ idf_component_register(
         "ui/common/widgets/storage_error_text.cc"
         "infra/tasks/task_create.cc"
         "infra/image/image_geometry.cc"
-        "infra/image/image_tone.cc"
+        "infra/image/image_tone.cc"   # Valet：封面提亮（2.0.90 官方删了这个文件）
         "infra/image/jpeg/jpeg_to_image.c"
         "infra/image/jpeg/jpeg_memory.cc"
 
@@ -775,6 +773,43 @@ if(VALET_TEST_CELL_REGISTRATION AND BOARD_TYPE STREQUAL "metalio-e-ink4-plus")
         COMPILE_DEFINITIONS VALET_TEST_CELL_REGISTRATION=1)
 endif()
 
+# 官方的图标字库、首页大时钟和像素时钟：E-Ink4 Plus 的 app 分区放不下字形图，编译去掉字形图的副本，
+# 字形图在资源分区的 split_fonts.vbmp（tools/assets/split_font_bitmaps.py；官方文件变了要重新 pack）。
+# 另一块板（SSD1677）的资源分区没有这个文件，照旧编译官方原文件。
+set(_split_font_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/common/drawing/font/font_misans_regular_160_2.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/common/drawing/font/font_awesome_30_1.c")
+if(_board_ssd1677)
+    target_sources(${COMPONENT_LIB} PRIVATE ${_split_font_sources})
+else()
+    set(_split_font_tool "${PROJECT_DIR}/tools/assets/split_font_bitmaps.py")
+    set(_split_font_pack "${PROJECT_DIR}/main/assets/device/split_fonts.vbmp")
+    set(_split_font_dir "${CMAKE_CURRENT_BINARY_DIR}/split_fonts")
+    foreach(_split_source IN LISTS _split_font_sources
+            ITEMS "${CMAKE_CURRENT_SOURCE_DIR}/ui/home/pixel/home_pixel_font.h")
+        get_filename_component(_split_name "${_split_source}" NAME)
+        if(_split_name MATCHES "\\.h$")
+            set(_split_output "${_split_font_dir}/ui/home/pixel/${_split_name}")
+        else()
+            set(_split_output "${_split_font_dir}/${_split_name}")
+        endif()
+        add_custom_command(OUTPUT "${_split_output}"
+            COMMAND ${PYTHON} "${_split_font_tool}" strip --source "${_split_source}" --output "${_split_output}"
+            DEPENDS "${_split_font_tool}" "${_split_source}" "${_split_font_pack}"
+            VERBATIM)
+        if(_split_name MATCHES "\\.c$")
+            target_sources(${COMPONENT_LIB} PRIVATE "${_split_output}")
+        else()
+            set(_split_pixel_header "${_split_output}")
+        endif()
+    endforeach()
+    # home_pixel.cc 用 #include "ui/home/pixel/home_pixel_font.h"：-iquote 比 -I 先找，拿到去掉字形图的副本
+    set_property(SOURCE ui/home/pixel/home_pixel.cc APPEND PROPERTY COMPILE_OPTIONS "-iquote" "${_split_font_dir}")
+    set_property(SOURCE ui/home/pixel/home_pixel.cc APPEND PROPERTY OBJECT_DEPENDS "${_split_pixel_header}")
+    add_custom_target(split_font_header DEPENDS "${_split_pixel_header}")
+    add_dependencies(${COMPONENT_LIB} split_font_header)
+endif()
+
 if(CONFIG_FATFS_CODEPAGE_936)
     idf_component_get_property(_fatfs_dir fatfs COMPONENT_DIR)
     set(_cp936_generator "${PROJECT_DIR}/tools/firmware/generate_fatfs_cp936.py")
@@ -808,6 +843,17 @@ foreach(_lvgl_comp lvgl__lvgl lvgl)
                     --input "${_font_original}" --output "${_font_generated}"
                 DEPENDS "${_font_original}" "${_font_encoder}"
                 VERBATIM)
+            if(NOT _board_ssd1677)
+                # E-Ink4 Plus：压缩后再去掉字形图，字形图在资源分区（见上面 split_fonts 一段）
+                set(_font_compressed "${_font_generated}")
+                set(_font_generated "${CMAKE_CURRENT_BINARY_DIR}/split_fonts/lv_font_montserrat_14.c")
+                add_custom_command(OUTPUT "${_font_generated}"
+                    COMMAND ${PYTHON} "${PROJECT_DIR}/tools/assets/split_font_bitmaps.py" strip --slot montserrat14
+                        --source "${_font_compressed}" --output "${_font_generated}"
+                    DEPENDS "${_font_compressed}" "${PROJECT_DIR}/tools/assets/split_font_bitmaps.py"
+                        "${PROJECT_DIR}/main/assets/device/split_fonts.vbmp"
+                    VERBATIM)
+            endif()
             add_custom_target(compact_builtin_font DEPENDS "${_font_generated}")
             add_dependencies(${_lvgl_lib} compact_builtin_font)
             get_target_property(_font_sources ${_lvgl_lib} SOURCES)

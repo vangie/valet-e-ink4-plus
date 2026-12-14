@@ -1473,3 +1473,6 @@ div.v-row { box-sizing: border-box; }
 .v-fld .v-slant > button { font-size: 10.3px; }
 .v-set .v-pane > .v-slant, .v-set .v-pane > .v-slant-stack { flex: none; }
 .v-sheet .v-slant { height: 32px; }
+
+/* 设备页七行：真机每行 112 px（1/3 = 37 px），一屏放得下 */
+.v-rows.is-seven .v-row { min-height: 37px; }

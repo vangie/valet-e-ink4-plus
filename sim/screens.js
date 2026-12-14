@@ -1,5 +1,5 @@
 // 每个界面一个函数，返回面板里的 HTML。真屏 684×1216，这里缩到 246×438。
-// 文案和结构对齐官方固件 2.0.89（4b607a1），视觉按官方设计的风格画。
+// 文案和结构对齐官方固件 2.0.90（6ef40d7c），视觉按官方设计的风格画。
 function names() {
   return {
     home: t("home"), phone: L("电话", "Phone"), detail: t("detail"), reader: t("reader"), ai: t("ai"),
@@ -146,13 +146,14 @@ function detail() {
       <div><b>3.5h</b><span>${t("totalDur")}</span></div>
       <div><b>0${t("count")}</b><span>${t("finished")}</span></div>
     </div>
-    <p class="recent-h">${t("recent")}</p>
+    <div class="recent-h"><span>${t("recent")}</span><button class="recent-btn${state.recentProgress ? " on" : ""}" data-recent-progress>${L("进度", "Progress")}</button>
+      <button class="recent-btn recent-sync" data-read-sync><svg viewBox="0 0 16 12" aria-hidden="true"><path d="M4.5 11h7a3 3 0 0 0 .4-6A4.2 4.2 0 0 0 3.8 6a2.6 2.6 0 0 0 .7 5z"/></svg>${L("上传进度", "Sync progress")}</button></div>
     <div class="recent">
-      <button class="cover" data-book="0">三国<br>演义</button>
+      <button class="cover" data-book="0">三国<br>演义${state.recentProgress ? `<em class="recent-pct">${pct}%</em>` : ""}</button>
       <div class="cover empty">${t("noRecent")}</div>
     </div>
     <button class="shelf-btn" data-go="shelf">${t("shelf")} &gt;</button>
-  </div>`;
+  </div>${state.readSync ? `<div class="mask"><div class="dialog"><p>${L("本地进度上传云端中", "Syncing progress…")}</p><button data-read-sync-cancel>${L("取消", "Cancel")}</button></div></div>` : ""}`;
 }
 
 const BOOKS = [
@@ -200,7 +201,7 @@ function shelf() {
       ? `<div class="shelf-grid">${items.map((b) => b.dir ? `<button class="mini dir" ${open(b)}><i>▭</i><span>${esc(b.dir)}</span></button>` : `<button class="mini" ${open(b)}><i>${esc(b.title.slice(0, 2))}</i><span>${esc(b.title)}</span></button>`).join("")}</div>`
       : items.map((b) => b.dir ? `<button class="shelf-row" ${open(b)}><i class="dir"></i><span><b>${esc(b.dir)}</b><em>${L("文件夹", "Folder")} · ${SHELF_DIRS[b.dir].length}</em></span></button>` : `<button class="shelf-row" ${open(b)}><i></i><span><b>${esc(b.title)}</b><em>${b.format} · ${b.size}</em></span></button>`).join("");
   const ime = searching ? `<div class="u-dismiss" data-shelf-dismiss></div>${imeUpstreamHtml(classicIme, "shelf")}` : "";
-  return `${bar()}<div class="shelf"><div class="shelf-head"><b>${title}</b>${toggle}</div>${field}${body}<p class="pager">1 / 1</p></div>${ime}`;
+  return `${bar()}<div class="shelf"><div class="shelf-head"><button class="shelf-back" data-shelf-back aria-label="${L("返回", "Back")}"><i></i></button><b>${title}</b>${toggle}</div>${field}${body}<p class="pager">1 / 1</p></div>${ime}`;
 }
 
 function openShelfSearch() {
@@ -241,6 +242,8 @@ panel.addEventListener("click", (e) => {
     return render();
   }
   if (t.closest("[data-shelf-dismiss]")) { e.stopImmediatePropagation(); return closeShelfSearch(false); }
+  // 2.0.90 标题左边的返回箭头 = Home 键：子目录里回上一级，否则离开书架
+  if (t.closest("[data-shelf-back]")) { e.stopImmediatePropagation(); return void (classicShelfBack(true) || back()); }
   if (t.closest("[data-shelf-search-open]")) { e.stopImmediatePropagation(); return openShelfSearch(); }
   if ((el = t.closest("[data-shelf-dir]"))) { e.stopImmediatePropagation(); state.shelfDir = el.dataset.shelfDir; flash(); return render(); }
 });
@@ -603,13 +606,15 @@ function buddy() {
 
 function store() {
   const apps = [["阅读计时", "1.0.2", false, "tool"], ["词典", "0.4.0", false, "reading"], ["天气", "1.2.1", true, "tool"]]
-    .map(([name, ver, on, cat]) => `<button class="app-row" data-app="${name}"><i></i><span><b>${name}</b><em>${t(cat)} · ${ver}</em></span><em class="st">${on ? t("installed") : t("notInstalled")}</em></button>`).join("");
+    .map(([name, ver, on, cat]) => `<button class="app-row" data-app="${name}"><i></i><span><b>${name}</b><em>${t(cat)} · ${state.storeUpdated[name] || ver}</em></span><em class="st">${on ? (state.storeUpdates[name] ? L("可更新", "Update") : t("installed")) : t("notInstalled")}</em></button>`).join("");
+  // 2.0.90 详情页：装了的应用是「反馈」+「打开 / 更新」，没装的只有「安装」
+  const installed = state.appName === "天气";
   const detail = state.appName ? `<div class="mask"><div class="dialog">
       <b>${state.appName}</b><p class="note">当前版本见列表。假壳子不会下载。</p>
-      <button>${t("install")}</button><button data-app-close>${t("close")}</button></div></div>` : "";
+      ${installed ? storeInstalledButtons(state.appName) : `<button>${t("install")}</button>`}<button data-app-close>${t("close")}</button></div></div>` : "";
   return `${bar(t("store"))}<div class="store">
     <div class="thead"><b>${t("allApps")}</b><span>${t("filter")}</span></div>
-    <div class="frame">${apps}</div>${detail}</div>`;
+    <div class="frame">${apps}</div>${detail}${storeFeedbackHtml()}</div>`;
 }
 
 const WIFI = [{ ssid: "Metalio-Home", saved: true }, { ssid: "Cafe", saved: false }, { ssid: "Guest", saved: false }];
@@ -654,7 +659,8 @@ function standbyScreen() {
 }
 
 // The official and Valet views share demo contacts and outgoing calls. No call leaves the browser.
-const phoneDemo = {tab: "dial", number: "", calling: false, connected: false, switching: false, restoreWifi: false, ended: false, history: [], contacts: [], missed: false, edit: null};
+const phoneDemo = {tab: "dial", number: "", calling: false, connected: false, switching: false, restoreWifi: false, ended: false, history: [], contacts: [], missed: false, edit: null,
+  incoming: false, ringing: false, answering: false, keypad: false, dtmf: "", elapsed: 0};
 const PHONE_GLYPHS = {
   call: '<path fill="currentColor" d="M6.55 2.3A1.8 1.8 0 0 1 8.5 3.5l1.3 3.6a1.8 1.8 0 0 1-.53 2l-1.5 1.25a13 13 0 0 0 5.92 5.92l1.25-1.5a1.8 1.8 0 0 1 2-.53l3.6 1.3a1.8 1.8 0 0 1 1.18 1.95l-.4 2.82a1.8 1.8 0 0 1-1.77 1.55A17.4 17.4 0 0 1 2.15 4.45c0-.89.66-1.65 1.55-1.77z"/>',
   user: '<circle cx="12" cy="6.4" r="4.9" fill="currentColor"/><path d="M2.5 21v-1.2A7.4 7.4 0 0 1 9.9 12.4h4.2a7.4 7.4 0 0 1 7.4 7.4V21c0 .8-.7 1.5-1.5 1.5H4c-.8 0-1.5-.7-1.5-1.5" fill="currentColor"/>',
@@ -693,6 +699,7 @@ function valetPhoneInCall() {
     <button class="v-phone-end" data-phone-action="call">${phoneGlyph("call")}${phoneDemo.switching ? L("取消", "Cancel") : L("挂断", "End call")}</button>`;
 }
 function phone({valet = false} = {}) {
+  if (phoneFullscreenCall()) return phoneCallPage();   // 2.0.90 整屏通话页（upstream.js）
   const tabs = [["history", L("通话", "Calls"), "clock"], ["contacts", L("通讯录", "Contacts"), "user"], ["dial", L("拨号键盘", "Keypad"), "grid"]];
   const block = valet ? valetPhoneBlock() : "";
   const inCall = valet && phoneDemo.calling;
@@ -712,9 +719,9 @@ function phone({valet = false} = {}) {
     </div>`;
   } else if (phoneDemo.tab === "history") {
     content = `<div class="sim-phone-filters">${[["all", L("全部", "All")], ["missed", L("未接", "Missed")]].map(([id, label]) => `<button data-phone-filter="${id}" aria-pressed="${(id === "missed") === phoneDemo.missed}">${label}</button>`).join("")}</div>
-      <div class="sim-phone-list">${(!phoneDemo.missed && phoneDemo.history.map(({number, date}) => phoneListRow(number,
-        phoneDemo.contacts.find(contact => contact.number === number)?.name, `${phoneGlyph("up")}${L("已拨", "Outgoing")}`, undefined,
-        date.toLocaleDateString(L("zh-CN", "en"), {weekday: "short"}))).join("")) || phoneEmpty(L("暂无通话记录", "No calls yet"))}</div>`;
+      <div class="sim-phone-list">${phoneDemo.history.filter(({kind}) => !phoneDemo.missed || kind === "missed").map(({number, date, kind}) => phoneListRow(number,
+        phoneDemo.contacts.find(contact => contact.number === number)?.name, kind === "missed" ? L("未接", "Missed") : kind === "in" ? L("已接", "Incoming") : `${phoneGlyph("up")}${L("已拨", "Outgoing")}`, undefined,
+        date.toLocaleDateString(L("zh-CN", "en"), {weekday: "short"}))).join("") || phoneEmpty(L("暂无通话记录", "No calls yet"))}</div>`;
   } else if (phoneDemo.tab === "contacts") {
     const search = L("搜索姓名或号码", "Search name or number");
     content = `<div class="sim-phone-search"><label>${ic("search")}<input type="search" data-phone-search aria-label="${search}" placeholder="${search}"></label><button data-phone-action="add"><span aria-hidden="true">+</span>${L("新增联系人", "New contact")}</button></div>
@@ -760,10 +767,10 @@ function phoneToggleCall() {
   phoneDemo.connected = false;
   phoneDemo.ended = false;
   const placeCall = () => {
-    phoneDemo.history.unshift({number: phoneDemo.number, date: new Date()});
-    if (isV2()) later("phone-connect", 1300, () => {
-      phoneDemo.connected = true;
-      if (isV2() && state.screen === "phone") render();
+    phoneDemo.history.unshift({number: phoneDemo.number, date: new Date(), kind: "out"});
+    later("phone-connect", 1300, () => {
+      phoneConnected();
+      if (state.screen === "phone") render();
     });
   };
   if (isV2() && state.link === "wifi") {
@@ -780,8 +787,12 @@ function phoneToggleCall() {
 function phoneEndCall() {
   cancel("phone-switch");
   cancel("phone-connect");
+  cancel("phone-tick");
+  cancel("phone-ring");
   phoneDemo.ended = !phoneDemo.switching;
   phoneDemo.calling = phoneDemo.connected = phoneDemo.switching = false;
+  phoneDemo.incoming = phoneDemo.ringing = phoneDemo.answering = phoneDemo.keypad = false;
+  phoneDemo.dtmf = "";
   if (phoneDemo.restoreWifi) state.link = "wifi";
   phoneDemo.restoreWifi = false;
   if (state.linkPending) settleLink(L("通话结束", "Call ended"));
@@ -793,6 +804,7 @@ function phoneBack() {
   return true;
 }
 function phonePage(dir) {
+  if (phoneFullscreenCall()) return true;   // 通话页上翻页键不做事（OnPageKey）
   if (phoneDemo.tab === "form") return dir > 0;
   const list = panel.querySelector(".sim-phone-list");
   if (!list) return false;

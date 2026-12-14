@@ -13,11 +13,17 @@
 #include "assistant_profiles.h"
 
 // Valet：第四个云服务「自建」接自己的助理（OpenClaw / Hermes）。换云服务不重启，所以正在用的云服务是原子变量。
-enum class ChatCloudProvider { Baiwen = 0, Xiaozhi = 1, Yunxin = 2, Custom = 3 };
-inline constexpr int kChatCloudProviderCount = 4;
+// 2.0.90 起官方去掉了小智（1）；存着 1 的设备按默认云服务处理。
+enum class ChatCloudProvider { Baiwen = 0, Yunxin = 2, Custom = 3 };
 inline constexpr ChatCloudProvider kChatCloudDefaultProvider =
     static_cast<ChatCloudProvider>(BOARD_CHAT_PROVIDER_DEFAULT);
-static_assert(BOARD_CHAT_PROVIDER_DEFAULT >= 0 && BOARD_CHAT_PROVIDER_DEFAULT < 3);
+static_assert(BOARD_CHAT_PROVIDER_DEFAULT == 0 || BOARD_CHAT_PROVIDER_DEFAULT == 2);
+
+/** @brief 存储值是不是一个还支持的云服务 */
+inline bool ChatCloudProviderSupported(int value) {
+    return value == static_cast<int>(ChatCloudProvider::Baiwen) || value == static_cast<int>(ChatCloudProvider::Yunxin) ||
+           value == static_cast<int>(ChatCloudProvider::Custom);
+}
 
 // 书里提问（正文选字、问这一页、书页下方的悬窗）找谁：跟「谁来回答」走，或单独选官方云 / 自己的助理。
 enum class ChatCloudBookAsk { Follow = 0, Official = 1, Custom = 2 };
@@ -30,8 +36,7 @@ inline std::atomic<ChatCloudBookAsk> chat_cloud_detail_book_ask{ChatCloudBookAsk
 // 每个云服务各存一份「回答出声」开关；Valet 的静音按钮一次写全部（见 ChatCloudSaveLocalTtsEnabled）。
 inline const char* ChatCloudTtsKey(ChatCloudProvider provider) {
     return provider == ChatCloudProvider::Custom ? "agent_tts"
-         : provider == ChatCloudProvider::Yunxin ? "yx_tts"
-         : provider == ChatCloudProvider::Xiaozhi ? "xz_tts" : "bw_tts";
+         : provider == ChatCloudProvider::Yunxin ? "yx_tts" : "bw_tts";
 }
 
 /** @brief 在内部 RAM 启动任务中加载云服务配置，须先于界面和网络任务执行 */
@@ -39,8 +44,8 @@ inline void ChatCloudInitializeFromNvs() {
     valet::InitializeAssistantProfiles();
     Settings settings("chat_cloud");
     const int stored = settings.GetInt("provider", static_cast<int>(kChatCloudDefaultProvider));
-    const auto provider = stored >= 0 && stored < kChatCloudProviderCount ? static_cast<ChatCloudProvider>(stored)
-                                                                          : kChatCloudDefaultProvider;
+    const auto provider = ChatCloudProviderSupported(stored) ? static_cast<ChatCloudProvider>(stored)
+                                                             : kChatCloudDefaultProvider;
     ChatCloudDetailactive.store(provider, std::memory_order_release);
     ChatCloudDetailsaved.store(provider, std::memory_order_release);
     chat_cloud_detail_local_tts.store(settings.GetBool(ChatCloudTtsKey(provider), true), std::memory_order_release);
@@ -94,11 +99,6 @@ inline ChatCloudProvider ChatCloudBookProvider() {
 /** @brief 保存书里提问的选择；内部 RAM 任务调用（写 NVS） */
 bool ChatCloudSaveBookAsk(ChatCloudBookAsk choice);
 
-/** @brief 查询当前服务是否为小智 */
-inline bool ChatCloudIsXiaozhi() {
-    return ChatCloudActiveProvider() == ChatCloudProvider::Xiaozhi;
-}
-
 /** @brief 查询当前服务是否为网易云信 */
 inline bool ChatCloudIsYunxin() {
     return ChatCloudActiveProvider() == ChatCloudProvider::Yunxin;
@@ -107,11 +107,6 @@ inline bool ChatCloudIsYunxin() {
 /** @brief 查询当前服务是否为「自建」（自己的助理） */
 inline bool ChatCloudIsCustom() {
     return ChatCloudActiveProvider() == ChatCloudProvider::Custom;
-}
-
-/** @brief 查询当前服务是否使用小智兼容协议 */
-inline bool ChatCloudUsesXiaozhiProtocol() {
-    return ChatCloudIsXiaozhi() || ChatCloudIsYunxin();
 }
 
 /** @brief 正在用的助理的连接信息；没有助理时为空 */
@@ -171,7 +166,7 @@ bool ChatCloudSaveLocalTtsEnabled(bool enabled);
 
 /** @brief 查询当前服务是否具备建立会话所需的配置 */
 inline bool ChatCloudAvailable() {
-    return ChatCloudIsCustom() ? ChatCloudCustomConfigured() : ChatCloudUsesXiaozhiProtocol() || ApiHasHost();
+    return ChatCloudIsCustom() ? ChatCloudCustomConfigured() : ChatCloudIsYunxin() || ApiHasHost();
 }
 
 /** @brief 书里提问用的那一个能不能用（自建要有一个配好的助理；百问要有服务地址） */
@@ -183,12 +178,12 @@ inline bool ChatCloudBookProviderReady() {
 
 /** @brief 获取当前服务的 WebSocket 配置域 */
 inline const char* ChatCloudWebsocketNamespace() {
-    return ChatCloudIsYunxin() ? "yx_websocket" : ChatCloudIsXiaozhi() ? "xz_websocket" : "websocket";
+    return ChatCloudIsYunxin() ? "yx_websocket" : "websocket";
 }
 
 /** @brief 获取当前服务的 MQTT 配置域 */
 inline const char* ChatCloudMqttNamespace() {
-    return ChatCloudIsYunxin() ? "yx_mqtt" : ChatCloudIsXiaozhi() ? "xz_mqtt" : "mqtt";
+    return ChatCloudIsYunxin() ? "yx_mqtt" : "mqtt";
 }
 
 /** @brief 根据当前设备标识生成云信实时服务入口，仅用于网络请求 */
@@ -196,27 +191,17 @@ inline std::string ChatCloudYunxinWebsocketUrl(const std::string& mac) {
     return std::string(yunxin_websocket_url) + "?device_id=" + mac + "&app_key=" + yunxin_app_key;
 }
 
-/** @brief 获取云信请求所需凭证，调用方不得记录其内容 */
-inline const char* ChatCloudYunxinToken() {
-    return yunxin_token;
-}
-
-/** @brief 获取当前兼容协议的配置更新入口 */
-inline const char* ChatCloudChatOtaUrl() {
-    return ChatCloudIsYunxin() ? yunxin_ota_url : xiaozhi_ota_url;
-}
-
 /** @brief 为基础设施提供本次会话的产品配置快照，不记录凭据。 */
 inline CloudConfiguration ChatCloudConfiguration(const std::string& device_id) {
     CloudConfiguration config;
     config.available = ChatCloudAvailable();
-    config.separate_chat_configuration = ChatCloudUsesXiaozhiProtocol();
+    config.separate_chat_configuration = ChatCloudIsYunxin();
     config.websocket_namespace = ChatCloudWebsocketNamespace();
     config.mqtt_namespace = ChatCloudMqttNamespace();
-    config.chat_configuration_url = ChatCloudChatOtaUrl();
     if (ChatCloudIsYunxin()) {
+        config.chat_configuration_url = yunxin_ota_url;
         config.websocket_url = ChatCloudYunxinWebsocketUrl(device_id);
-        config.websocket_token = ChatCloudYunxinToken();
+        config.websocket_token = yunxin_token;
         config.websocket_version = 1;
     }
     return config;

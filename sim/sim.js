@@ -207,19 +207,19 @@ const ABOUT = {
     "设置按要做的事分六项，每一项直接写着现在的值。前光和音量在最上面。",
     "第 2 页的「蟠」当作机内字库没有的字（假数据），画成方框，页脚会提示。设置 → 阅读与字库里装上扩展字库就能显示。",
   ]],
-  classic: [`官方设计 · ${UPSTREAM.prototypeVersion} 原型`, "参照官方 2.0.89 的公开源码。电话应用演示外置 SIM 拨号，Valet 的助理语音通话在新设计里。", [
-    "首页右侧灰键翻到第二屏，点「电话」可体验 4G 拨号、联系人和通话记录。",
+  classic: [`官方设计 · ${UPSTREAM.prototypeVersion} 原型`, "参照官方 2.0.90 的公开源码。电话应用演示外置 SIM 拨号和来电，Valet 的助理语音通话在新设计里。", [
+    "首页右侧灰键翻到第二屏，点「电话」可体验 4G 拨号、联系人和通话记录。右边「直接跳到 → 来电」模拟一个打进来的电话：整屏通话页，接听 / 拒接，电源键也能拒接。",
     "百问按住说话，回答分页。设置 → 对话里云服务只显示当前那一家，不能换。",
     "正文里短按 AI 唤醒键出阅读卡片，长按才进百问。卡片底部四个页签：目录、字体、书签、设置；设置里文字排版有对齐方式和页内插图，底栏信息可以上下分栏。",
-    "设置首页分四组：连接、显示、使用偏好、系统。按键与手势里可以给七个键的短按、长按换功能；改过的键在这里真的按新功能走。",
+    "设置首页分四组：连接、显示、使用偏好、系统。2.0.90 多了「来电」（铃声、震动）和「日期与时间」（自动校准、手动改、时区）。按键与手势里可以给七个键的短按、长按换功能；改过的键在这里真的按新功能走。",
     "书架顶上的搜索框搜全部书，弹出官方的拼音键盘。页头「输入法」可以单独看键盘的每个状态。",
   ]],
 };
-const JUMPS = [["home", "首页"], ["home-call", "有通话首页"], ["home-nocall", "无通话首页"], ["shelf", "书架"], ["reader", "正文"], ["ask", "提问"], ["call", "助理通话"], ["phone", "电话"], ["settings", "设置"], ["standby", "待机"], ["setup", "配置页"]];
+const JUMPS = [["home", "首页"], ["home-call", "有通话首页"], ["home-nocall", "无通话首页"], ["shelf", "书架"], ["reader", "正文"], ["ask", "提问"], ["call", "助理通话"], ["phone", "电话"], ["incoming", "来电"], ["settings", "设置"], ["standby", "待机"], ["setup", "配置页"]];
 
 function renderAbout() {
   if (IS_INLINE) return;
-  document.querySelector("#upstream-status").textContent = `公开源码 ${UPSTREAM.sourceVersion} · 官方固件 ${UPSTREAM.releaseVersion} · 原型 ${UPSTREAM.prototypeVersion}（界面已按源码复核，底层硬件行为仍需实机验证）`;
+  document.querySelector("#upstream-status").textContent = `公开源码 ${UPSTREAM.sourceVersion} · 官方固件 ${UPSTREAM.releaseVersion} · 原型 ${UPSTREAM.prototypeVersion}（界面已按源码复核，底层硬件行为仍需实机验证）${UPSTREAM.awaitingSource.length ? `；${UPSTREAM.awaitingSource.join("、")} 只有固件包，等官方公开源码后再合入，这里没有画` : ""}`;
   const [title, lede, points] = ABOUT[state.design];
   aboutEl.innerHTML = `<h2>${title}</h2><p class="lede">${lede}</p><ul class="points">${points.map((p) => `<li>${p}</li>`).join("")}</ul>`;
   jumpEl.innerHTML = JUMPS.filter(([id]) => (id !== "setup" && id !== "call" && id !== "home-call" && id !== "home-nocall") || isV2()).map(([id, name]) => `<button data-jump="${id}">${id === "ask" && !isV2() ? "百问" : name}</button>`).join("");
@@ -296,6 +296,7 @@ function jumpTo(id) {
     if (isV2()) state.homePage = 1;
     return go("phone");
   }
+  if (id === "incoming") return phoneIncomingDemo();
   if (id.startsWith("settings/") && isV2()) return openSetting(id.slice("settings/".length));
   if (id === "ask") return go("ai");
   if (id === "call") {
@@ -402,7 +403,7 @@ render();
 
 // 物理键：按下开始计时，到点算长按；没到点松手算短按。
 // 官方设计里改过绑定的键走 upstream.js 的 bindingDispatch（按键自定义），没改的照旧。
-const bound = (name, long, fallback) => () => (bindingCustom(name, long) ? bindingDispatch(name, long) : fallback());
+const bound = (name, long, fallback) => () => (rejectCallKey(name, long) || (bindingCustom(name, long) ? bindingDispatch(name, long) : fallback()));
 const boundUp = (name, fallback) => () => {
   if (bindingCustom(name, true) && state.listening) aiUp();
   fallback?.();

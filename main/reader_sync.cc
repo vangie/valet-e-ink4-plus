@@ -7,7 +7,7 @@
 #include "http.h"
 #include "library_sources.h"
 #include "sysmgmt/power/policy/power_policy.h"
-#include "business/reader/book_storage_paths.h"
+#include "infra/storage/sd_data_layout.h"
 #include "infra/storage/file_write.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "weread_client.h"
@@ -47,7 +47,7 @@ std::map<std::string, Book> s_books;
 std::map<std::string, std::string> s_hints;   // 书库页给的地址，打开时用一次
 
 std::string SyncPath(const std::string& book_path) {
-    return BookStoragePath(book_path.c_str(), ".sync");
+    return SdDataBookPath(book_path.c_str(), ".sync");
 }
 
 // 在工作任务里调用（碰 SD）

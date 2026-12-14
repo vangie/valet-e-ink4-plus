@@ -48,7 +48,7 @@ function leave(from, deeper = false) {
     // 离开正文（不是展开悬窗）：悬窗收起，通话挂断
     if (state.float) { state.float = false; stopSession(); }
   }
-  if (from === "settings") { state.wifiTest = false; state.diagnostic = ""; state.uDialog = ""; state.uKeyHelp = false; }
+  if (from === "settings") { state.wifiTest = false; state.diagnostic = ""; state.uDialog = ""; state.uKeyHelp = false; state.uFontGuide = false; }
   if (from === "settings" && !(deeper && isV2())) {
     state.settingsScreen = "list";
     v2.direct = null;
@@ -62,6 +62,8 @@ function leave(from, deeper = false) {
     phoneDemo.number = "";
   }
   if (from === "shelf" && typeof closeShelfSearch === "function") closeShelfSearch(false, true);
+  if (from === "store") { state.storeFeedback = ""; state.appName = ""; }
+  if (from === "detail") { cancel("read-sync"); state.readSync = false; }
 }
 
 function go(screen) {
@@ -102,6 +104,8 @@ function back() {
   if (state.wifiPasswordSsid) return void closeWifiPassword();
   if (closeDiagnosticOverlay()) return;
   if (state.screen === "phone" && phoneBack()) return;
+  if (state.storeFeedback) { state.storeFeedback = ""; return render(); }   // 应用反馈页：返回回到应用商店
+  if (state.readSync) { cancel("read-sync"); state.readSync = false; return render(); }
   if (isV2() && v2Back()) return;
   if (!isV2() && state.screen === "settings" && classicSettingsBack()) return;
   if (!isV2() && state.screen === "shelf" && typeof classicShelfBack === "function" && classicShelfBack()) return;

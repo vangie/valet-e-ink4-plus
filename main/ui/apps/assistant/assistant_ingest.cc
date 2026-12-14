@@ -528,9 +528,9 @@ void ConversationPresentation::AddMessage(const char* role, const char* content)
         Assistant_ShowLiveReplyNow(nullptr, true);  // 新消息之后，通话回答不能再原地替换
     }
     if (!is_a2ui &&
-        (ChatCloudUsesXiaozhiProtocol() || ChatCloudIsCustom() || (role != nullptr && std::strcmp(role, "user") == 0)) &&
+        (ChatCloudIsYunxin() || ChatCloudIsCustom() || (role != nullptr && std::strcmp(role, "user") == 0)) &&
         role != nullptr && (std::strcmp(role, "user") == 0 || std::strcmp(role, "assistant") == 0)) {
-        // Standard Xiaozhi STT/TTS text must enter the same pagination/history path.
+        // 网易、自建的语音识别与回答文本，以及所有云服务的用户原话，共用分页和历史保存。
         // Build JSON structurally so quotes, newlines and JSON-looking speech stay text.
         root = cJSON_CreateObject();
         auto* body = cJSON_AddObjectToObject(root, "updateComponents");

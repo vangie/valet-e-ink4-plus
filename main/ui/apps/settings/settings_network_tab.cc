@@ -266,7 +266,7 @@ static void RefreshNetworkOptions() {
     s_request = NetworkSettingsSwitchType(target);
     RefreshNetworkOptions();
     if (!s_request) {
-        ScreenShowToast(LangString_SETTINGS_SCREEN_MARGIN_SAVE_FAILED);
+        ScreenShowToast(LangString_COMMON_SAVE_FAILED);
     }
 }
 

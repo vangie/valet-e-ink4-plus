@@ -10,6 +10,7 @@
 #include "business/network/network_settings.h"
 #include "business/telephony/phone_call.h"
 #include "business/telephony/phone_contacts.h"
+#include "ui/apps/settings/settings_common.h"
 #include "ui/apps/telephony/phone_screen.h"
 #include "ui/apps/telephony/phone_views.h"
 #include "ui/common/drawing/font/font_awesome.h"
@@ -38,13 +39,15 @@ static constexpr lv_coord_t kTabsH = kPhoneTabsH;   // 斜切分栏高（同模�
 static constexpr lv_coord_t kRadius = 0;
 static constexpr uint32_t kPollMs = 200;
 
-// 前三项是分栏（枚举值不是分栏顺序，见 kTabOrder）；AddContact / EditContact 为通讯录的子页，隐藏分栏
+// 前三项是分栏（枚举值不是分栏顺序，见 kTabOrder）；AddContact / EditContact 为通讯录的子页，隐藏分栏；
+// Incoming 为来电整屏通话页（2.0.90）
 enum class PhoneTab : uint8_t {
     CallLog,      // 通话记录
     Contacts,     // 通讯录
     Dialpad,      // 拨号键盘
     AddContact,   // 新增联系人
     EditContact,  // 修改联系人
+    Incoming,     // 整屏通话页（来电振铃、去电与通话中）
 };
 
 // 分栏从左到右：通话记录、通讯录、拨号键盘（同官方）
@@ -70,6 +73,9 @@ static PhoneTab s_pending_tab = PhoneTab::Dialpad;
 static std::string s_pending_dial;
 static PhoneContact s_editing_contact;
 static uint32_t s_seen_call_sequence = 0;  // 所有电话分栏共用错误通知，避免重复提示
+static PhoneTab s_tab_before_call = PhoneTab::Dialpad;  // 进入通话页前所在分栏，通话结束后恢复
+static bool s_opened_for_call = false;                  // 电话页因来电打开，通话结束后返回上一页面
+static bool s_returning = false;                        // 已请求返回上一页面，等待导航执行
 
 static bool ScrollPhoneList(void* context, int delta) {
     auto* list = static_cast<lv_obj_t*>(context);
@@ -83,6 +89,11 @@ static bool IsContactForm(PhoneTab tab) {
 
 static const char* ZhEn(const char* zh, const char* en) {
     return std::strcmp(LangCurrent(), "zh-CN") == 0 ? zh : en;
+}
+
+// 来电（振铃、接听后通话中）用 2.0.90 的整屏通话页；拨出仍是 Valet 拨号页里的通话视图
+static bool IsFullscreenCall(const PhoneCallSnapshot& snap) {
+    return snap.incoming && snap.phase != PhoneCallPhase::Idle;
 }
 
 static const char* TabTitle(PhoneTab tab) {
@@ -123,6 +134,9 @@ static void DestroyActiveView(bool clean) {
         case PhoneTab::EditContact:
             AddContactViewDestroy();
             break;
+        case PhoneTab::Incoming:
+            IncomingViewDestroy();
+            break;
     }
     if (clean && s_ui.content != nullptr) {
         lv_obj_clean(s_ui.content);
@@ -134,7 +148,7 @@ static void RefreshTabBar();
 // 页头、分栏、页脚和内容区的位置随当前子页和通话状态走
 static void PlaceContent() {
     const bool form = IsContactForm(s_tab);
-    const bool tabs = !form && !(s_ui.call_mode && s_tab == PhoneTab::Dialpad);
+    const bool tabs = !form && s_tab != PhoneTab::Incoming && !(s_ui.call_mode && s_tab == PhoneTab::Dialpad);
     if (form) {
         ValetPageHeadSet(s_ui.head, TabTitle(s_tab), "");
     } else {
@@ -187,6 +201,9 @@ static void ShowTab(PhoneTab tab) try {
         case PhoneTab::AddContact:
         case PhoneTab::EditContact:
             AddContactViewCreate(area, tab == PhoneTab::EditContact ? &s_editing_contact : nullptr);
+            break;
+        case PhoneTab::Incoming:
+            IncomingViewCreate(area);
             break;
     }
 } catch (const std::bad_alloc&) {
@@ -325,13 +342,13 @@ static void CreateTabBar(lv_obj_t* scr) {
 
 // 页面生命周期与按键
 static void PollViews() try {
-    if (s_ui.screen == nullptr) {
+    if (s_ui.screen == nullptr || s_returning) {
         return;
     }
     const PhoneCallSnapshot snap = PhoneCallGetSnapshot();
     if (snap.sequence != s_seen_call_sequence) {
         s_seen_call_sequence = snap.sequence;
-        if (snap.phase == PhoneCallPhase::Idle && snap.last_end == PhoneCallEnd::AudioRouteFailed) {
+        if (snap.phase == PhoneCallPhase::Idle && snap.last_end == PhoneCallEnd::AudioRouteFailed && !snap.incoming) {
             const char* reason = LangString_PHONE_AUDIO_IO;
             switch (snap.audio_route_error) {
                 case ESP_ERR_INVALID_STATE:
@@ -355,6 +372,23 @@ static void PollViews() try {
             ScreenShowToast(message);
         }
     }
+    // 通话期间整屏显示通话页；结束后回到通话前的页面或分栏
+    const bool in_call = IsFullscreenCall(snap);
+    if (in_call && s_tab != PhoneTab::Incoming) {
+        s_tab_before_call = s_tab;
+        ShowTab(PhoneTab::Incoming);
+        return;
+    }
+    if (!in_call && s_tab == PhoneTab::Incoming) {
+        if (s_opened_for_call) {
+            // 返回在下一轮导航中执行，期间不再重建分栏
+            s_returning = true;
+            ScreenNavigateBack();
+        } else {
+            ShowTab(s_tab_before_call);
+        }
+        return;
+    }
     switch (s_tab) {
         case PhoneTab::CallLog:
             CallLogViewPoll();
@@ -364,6 +398,9 @@ static void PollViews() try {
             break;
         case PhoneTab::Dialpad:
             DialpadViewPoll();
+            break;
+        case PhoneTab::Incoming:
+            IncomingViewPoll();
             break;
         case PhoneTab::AddContact:
         case PhoneTab::EditContact:
@@ -393,6 +430,10 @@ static void OnFootBack(lv_event_t* e) {
 }
 
 static bool OnVkKey(const char* key) {
+    if (std::strcmp(key, "vk_home") == 0 && IsContactForm(s_tab)) {
+        OnBackClicked(nullptr);
+        return true;
+    }
     const bool prev = std::strcmp(key, "vk_prev") == 0;
     const bool next = std::strcmp(key, "vk_next") == 0;
     if (!prev && !next) {
@@ -410,6 +451,8 @@ static bool OnVkKey(const char* key) {
                 PhoneShellShowContacts();
             }
             return true;
+        case PhoneTab::Incoming:
+            return !prev; // 返回由默认导航处理，纯翻页仍由 OnPageKey 接管
         case PhoneTab::Dialpad:
         default:
             return false;  // 拨号键盘页保持默认：PREV 返回上一页
@@ -429,24 +472,179 @@ static bool OnPageKey(const char* key, bool long_press) {
                 ContactsViewPage(delta);
             }
             return true;
+        case PhoneTab::Incoming:
+            return true;
         default:
             return false;
     }
 }
 
-lv_obj_t* PhoneCreateOutlinedButton(lv_obj_t* parent, lv_coord_t width, lv_coord_t height, lv_coord_t radius) {
+static lv_obj_t* CreatePhoneButton(lv_obj_t* parent, lv_coord_t width, lv_coord_t height, lv_coord_t radius,
+                                  bool filled) {
     lv_obj_t* btn = lv_obj_create(parent);
     lv_obj_remove_style_all(btn);
     lv_obj_set_size(btn, width, height);
-    lv_obj_set_style_bg_color(btn, UiColorBackground(), 0);
+    lv_obj_set_style_bg_color(btn, filled ? UiColorForeground() : UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_color(btn, UiColorForeground(), 0);
-    lv_obj_set_style_border_width(btn, 2, 0);
+    if (!filled) {
+        lv_obj_set_style_border_color(btn, UiColorForeground(), 0);
+        lv_obj_set_style_border_width(btn, 2, 0);
+    }
     lv_obj_set_style_radius(btn, radius, 0);
     lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
     HapticAttachClick(btn);
     return btn;
+}
+
+lv_obj_t* PhoneCreateOutlinedButton(lv_obj_t* parent, lv_coord_t width, lv_coord_t height, lv_coord_t radius) {
+    return CreatePhoneButton(parent, width, height, radius, false);
+}
+
+lv_obj_t* PhoneCreateFilledButton(lv_obj_t* parent, lv_coord_t width, lv_coord_t height, lv_coord_t radius) {
+    return CreatePhoneButton(parent, width, height, radius, true);
+}
+
+void PhoneCreateGridGlyph(lv_obj_t* parent, lv_color_t color) {
+    // 九宫格图标：图标字体中没有，用 3×3 圆点绘制
+    const lv_coord_t dot = UiSx(5);
+    const lv_coord_t gap = UiSx(3);
+    lv_obj_t* grid = lv_obj_create(parent);
+    lv_obj_remove_style_all(grid);
+    lv_obj_set_size(grid, dot * 3 + gap * 2, dot * 3 + gap * 2);
+    lv_obj_clear_flag(grid, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(grid, LV_OBJ_FLAG_CLICKABLE);
+    for (int i = 0; i < 9; ++i) {
+        lv_obj_t* d = lv_obj_create(grid);
+        lv_obj_remove_style_all(d);
+        lv_obj_set_size(d, dot, dot);
+        lv_obj_set_pos(d, (i % 3) * (dot + gap), (i / 3) * (dot + gap));
+        lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(d, color, 0);
+        lv_obj_set_style_bg_opa(d, LV_OPA_COVER, 0);
+        lv_obj_clear_flag(d, LV_OBJ_FLAG_CLICKABLE);
+    }
+}
+
+PhoneDialGridLayout PhoneComputeDialGrid(lv_coord_t area_w, lv_coord_t area_h, int rows) {
+    PhoneDialGridLayout layout{};
+    if (area_w <= 0 || area_h <= 0 || rows <= 0) {
+        return layout;
+    }
+    // 横纵同一 pitch，避免键横向贴满、纵向却空出一大截
+    const lv_coord_t pitch = std::min(area_w / 3, area_h / rows);
+    if (pitch <= 0) {
+        return layout;
+    }
+    lv_coord_t gap = pitch / 5;
+    if (gap < UiSx(10)) {
+        gap = std::min<lv_coord_t>(UiSx(10), pitch / 4);
+    }
+    lv_coord_t key = pitch - gap;
+    if (key < 1) {
+        key = pitch;
+        gap = 0;
+    }
+    layout.key_size = key;
+    layout.gap = gap;
+    layout.grid_w = 3 * key + 2 * gap;
+    layout.grid_h = rows * key + (rows - 1) * gap;
+    layout.origin_x = std::max<lv_coord_t>(0, (area_w - layout.grid_w) / 2);
+    layout.origin_y = std::max<lv_coord_t>(0, (area_h - layout.grid_h) / 2);
+    return layout;
+}
+
+static void PhoneMeasureGlyphSpan(const lv_font_t* font, const char* text, lv_coord_t* top, lv_coord_t* bottom) {
+    lv_coord_t ink_top = LV_COORD_MAX;
+    lv_coord_t ink_bottom = LV_COORD_MIN;
+    for (const char* p = text; p != nullptr && *p != '\0'; ++p) {
+        lv_font_glyph_dsc_t g{};
+        if (!lv_font_get_glyph_dsc(font, &g, static_cast<uint8_t>(*p), 0) || g.box_h == 0) {
+            continue;
+        }
+        const lv_coord_t glyph_top = font->line_height - font->base_line - g.box_h - g.ofs_y;
+        ink_top = std::min(ink_top, glyph_top);
+        ink_bottom = std::max<lv_coord_t>(ink_bottom, glyph_top + g.box_h);
+    }
+    if (ink_top > ink_bottom) {
+        *top = 0;
+        *bottom = static_cast<lv_coord_t>(font->line_height);
+        return;
+    }
+    *top = ink_top;
+    *bottom = ink_bottom;
+}
+
+lv_obj_t* PhoneCreateDialKey(lv_obj_t* parent, const char* digit, const char* letters, lv_coord_t size,
+                             lv_event_cb_t callback, void* user_data) {
+    lv_obj_t* btn = PhoneCreateOutlinedButton(parent, size, size, LV_RADIUS_CIRCLE);
+    lv_obj_add_flag(btn, kTouchUiOwnsHorizontalDrag);
+    if (callback != nullptr) {
+        lv_obj_add_event_cb(btn, callback, LV_EVENT_CLICKED, user_data);
+    }
+    const lv_font_t* digit_font = UiFont(UiFontRole::LargeEmphasis);
+    lv_obj_t* digit_lbl = lv_label_create(btn);
+    lv_label_set_text(digit_lbl, digit != nullptr ? digit : "");
+    lv_obj_set_style_text_font(digit_lbl, digit_font, 0);
+    lv_obj_clear_flag(digit_lbl, LV_OBJ_FLAG_CLICKABLE);
+
+    lv_coord_t digit_top = 0;
+    lv_coord_t digit_bottom = 0;
+    PhoneMeasureGlyphSpan(digit_font, digit != nullptr ? digit : "", &digit_top, &digit_bottom);
+    const lv_coord_t digit_ink = digit_bottom - digit_top;
+    const bool has_letters = letters != nullptr && letters[0] != '\0';
+    if (!has_letters) {
+        lv_obj_align(digit_lbl, LV_ALIGN_TOP_MID, 0, (size - digit_ink) / 2 - digit_top);
+        return btn;
+    }
+
+    static constexpr lv_coord_t kTextGap = UiSy(4);
+    const lv_font_t* letters_font = UiFont(UiFontRole::Caption);
+    lv_coord_t letters_top = 0;
+    lv_coord_t letters_bottom = 0;
+    PhoneMeasureGlyphSpan(letters_font, letters, &letters_top, &letters_bottom);
+    const lv_coord_t letters_ink = letters_bottom - letters_top;
+    const lv_coord_t group_top = (size - digit_ink - kTextGap - letters_ink) / 2;
+    lv_obj_align(digit_lbl, LV_ALIGN_TOP_MID, 0, group_top - digit_top);
+    lv_obj_t* letters_lbl = lv_label_create(btn);
+    lv_label_set_text(letters_lbl, letters);
+    lv_obj_set_style_text_font(letters_lbl, letters_font, 0);
+    lv_obj_clear_flag(letters_lbl, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_align(letters_lbl, LV_ALIGN_TOP_MID, 0, group_top + digit_ink + kTextGap - letters_top);
+    return btn;
+}
+
+// 忽略非数字字符，只比较末 11 位；不构造临时字符串。
+bool PhoneNumbersMatch(std::string_view left, std::string_view right) {
+    size_t l = left.size();
+    size_t r = right.size();
+    for (unsigned digits = 0; digits < 11; ++digits) {
+        while (l && (left[l - 1] < '0' || left[l - 1] > '9')) {
+            --l;
+        }
+        while (r && (right[r - 1] < '0' || right[r - 1] > '9')) {
+            --r;
+        }
+        if (!l || !r) {
+            return l == r;
+        }
+        if (left[--l] != right[--r]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+const PhoneContact* PhoneFindContact(const PhoneContactList& contacts, std::string_view number) {
+    if (!contacts || number.empty()) {
+        return nullptr;
+    }
+    for (const auto& contact : *contacts) {
+        if (!contact.name.empty() && PhoneNumbersMatch(contact.number, number)) {
+            return &contact;
+        }
+    }
+    return nullptr;
 }
 
 lv_obj_t* PhoneCreateIconButton(lv_obj_t* parent, const char* glyph, lv_coord_t size) {
@@ -795,6 +993,7 @@ void PhoneShellDial(const std::string& number) try {
             }
             const std::string number = std::move(s_pending_dial);
             s_pending_dial.clear();
+            // Valet：拨出走拨号页里的通话视图（显示切 4G、等 VoLTE 等阶段）；2.0.90 的整屏通话页只给来电
             if (s_tab != PhoneTab::Dialpad) {
                 ShowTab(PhoneTab::Dialpad);
             }
@@ -806,6 +1005,10 @@ void PhoneShellDial(const std::string& number) try {
 } catch (const std::bad_alloc&) {
     ESP_LOGE("PhoneUi", "operation=update_ui result=no_memory");
     ScreenShowToast(LangString_COMMON_MEMORY_RETRY);
+}
+
+bool PhoneScreen::IsActive() {
+    return s_ui.screen != nullptr;
 }
 
 lv_obj_t* PhoneScreen::Create() {
@@ -840,11 +1043,26 @@ lv_obj_t* PhoneScreen::Create() {
     s_ui.foot = ValetPageFootCreate(scr, "", ValetBackName(), OnFootBack);
     CreateTabBar(scr);
     DialpadViewClearNumber();
-    ShowTab(PhoneTab::Dialpad);
+    s_tab_before_call = PhoneTab::Dialpad;
+    s_returning = false;
+    const PhoneCallSnapshot snap = PhoneCallGetSnapshot();
+    s_opened_for_call = snap.incoming && IsFullscreenCall(snap);
+    ShowTab(IsFullscreenCall(snap) ? PhoneTab::Incoming : PhoneTab::Dialpad);
 
     VkKeyScreenDesc keys{PhoneScreen::Create, OnVkKey};
     keys.on_page_key = OnPageKey;
     VkKey_AttachScreen(scr, kScreenId, keys);
     s_page.Bind(scr, {PollViews, nullptr, OnLeave, kPollMs});
     return scr;
+}
+
+// 2.0.90 来电整屏页用的底部分隔线
+void PhoneCreateFooterRule(lv_obj_t* parent, lv_coord_t width, lv_coord_t y) {
+    lv_obj_t* rule = lv_obj_create(parent);
+    lv_obj_remove_style_all(rule);
+    lv_obj_set_size(rule, width - 2 * kPad, 2);
+    lv_obj_set_pos(rule, kPad, y);
+    lv_obj_set_style_bg_color(rule, UiColorForeground(), 0);
+    lv_obj_set_style_bg_opa(rule, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(rule, LV_OBJ_FLAG_CLICKABLE);
 }

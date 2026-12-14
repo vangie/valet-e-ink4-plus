@@ -93,6 +93,8 @@ const U_ICON = {
   lang: '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c-2.4 2.6-2.4 9.4 0 12M8 2c2.4 2.6 2.4 9.4 0 12"/>',
   test: '<rect x="4" y="4" width="8" height="8" rx="1"/><path d="M6 1.8V4M10 1.8V4M6 12v2.2M10 12v2.2M1.8 6H4M1.8 10H4M12 6h2.2M12 10h2.2"/>',
   log: '<path d="M10.5 2.5l3 3-7 7H3.5v-3z"/><path d="M2.5 14h11"/>',
+  incoming: '<path d="M4.6 2.3l1.9-.4 1.2 3-1.5 1.1a7 7 0 0 0 3.8 3.8l1.1-1.5 3 1.2-.4 1.9c-.2.9-1 1.5-1.9 1.4A10.6 10.6 0 0 1 3.2 4.2c-.1-.9.5-1.7 1.4-1.9z"/>',
+  datetime: '<circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.3 1.4"/>',
   about: '<circle cx="8" cy="8" r="6"/><path d="M8 7v4.2"/><circle cx="8" cy="4.9" r=".6"/>',
 };
 function uIcon(id) {
@@ -141,10 +143,12 @@ function uTabs() {
     light: [L("前光", "Frontlight"), "light", state.light === "off" ? L("关闭", "Off") : `${state.brightness}%`],
     screen: [L("屏幕", "Screen"), "screen", refresh[state.refresh] || ""],
     haptic: [L("震动", "Haptic"), "haptic", onOff(state.haptic === "on")],
+    incoming: [L("来电", "Incoming call"), "incoming", ringName(state.ringtone)],
     keys: [L("按键与手势", "Keys & gestures"), "keys", ""],
     talk: [L("对话", "Chat"), "talk", ""],
     power: [L("电源", "Power"), "power", ""],
     lang: [L("语言", "Language"), "lang", state.lang === "zh" ? "简体中文" : "English"],
+    datetime: [L("日期与时间", "Date & Time"), "datetime", ""],
     test: [L("测试", "Test"), "test", ""],
     log: [L("日志", "Logs"), "log", onOff(state.logOn)],
     about: [L("关于", "About"), "about", ""],
@@ -152,7 +156,8 @@ function uTabs() {
   };
 }
 const U_GROUPS = [["连接", "Connections", ["wifi", "bt", "cell", "pager"]], ["显示", "Display", ["theme", "font", "light", "screen"]],
-  ["使用偏好", "Preferences", ["haptic", "keys", "talk", "power", "lang"]], ["系统", "System", ["test", "log", "about"]]];
+  ["使用偏好", "Preferences", ["haptic", "incoming", "keys", "talk", "power", "lang"]], ["系统", "System", ["datetime", "test", "log", "about"]]];
+// 2.0.90：使用偏好里加「来电」（国内 4G 通话版才有），系统里加「日期与时间」。两页的内容在 upstream.js。
 // 测试与 v2 共用 settingsTab；首页用 "home"。
 function settingsTabs() { return Object.keys(uTabs()).filter((id) => id !== "net"); }
 
@@ -209,7 +214,9 @@ function settingsPane() {
       return `<div class="u-pv"><div class="u-preview"><p style='font-family:${fam}'>${L("山川湖海，万物有声。<br>阅读，让每一刻更从容。<br>0123456789&nbsp;&nbsp;ABCDEFG<br>设置 · 首页 · 返回", "The world is full of stories.<br>Make time for a little reading.<br>0123456789&nbsp;&nbsp;ABCDEFG<br>Settings · Home · Back")}</p></div>
         <button class="u-btn on" data-u-font-apply>${L("应用", "Apply")}</button></div>`;
     }
-    return uSec(L("可用字体", "Available fonts"), uGroup(SYSTEM_FONTS.map(([file]) => `<button class="u-row u-radio${state.systemFont === file ? " on" : ""}" data-u-font="${file}"><span class="u-t">${esc(systemFontName(file))}</span><i class="u-dot"></i><i class="u-chev"></i></button>`).join("")));
+    return uSec(L("可用字体", "Available fonts"), uGroup(SYSTEM_FONTS.map(([file]) => `<button class="u-row u-radio${state.systemFont === file ? " on" : ""}" data-u-font="${file}"><span class="u-t">${esc(systemFontName(file))}</span><i class="u-dot"></i><i class="u-chev"></i></button>`).join("")))
+      // 2.0.90：缺字时怎么补字库的说明入口
+      + uSec(L("补全官方字体说明", "Official font guide"), uGroup(uRow(L("操作说明", "Instructions"), "", "data-u-fontguide")));
   }
   if (id === "light") {
     return uSec(L("前光", "Frontlight"), uRadios([["cool", L("冷光", "Cool")], ["warm", L("暖光", "Warm")], ["both", L("双色", "Dual")], ["off", L("关闭", "Off")]], state.light, "data-light"))
@@ -237,9 +244,9 @@ function settingsPane() {
       + uSec(L("恢复默认设置", "Restore defaults"), uGroup(uRow(L("重置按键功能", "Reset key functions"), "", "data-u-keyreset")));
   }
   if (id === "talk") {
-    // settings_conversation_tab.cc：语音设置（语音播报开关）+ 云服务（只显示当前那一家，不能选）。
+    // settings_conversation_tab.cc：语音设置（语音播报开关）+ 云服务（只显示当前那一家，不能选）。2.0.90 起没有小智。
     // 自建、网关、配对码、问答 / 通话只在新设计里。
-    const cloud = { baiwen: L("百问AI", "Baiwen AI"), xiaozhi: L("小智AI", "Xiaozhi AI"), yunxin: L("网易AI", "NetEase AI") }[officialProvider()];
+    const cloud = { baiwen: L("百问AI", "Baiwen AI"), yunxin: L("网易AI", "NetEase AI") }[officialProvider()];
     return uSec(L("语音设置", "Speech settings"), uGroup(uToggle(L("语音播报", "Voice playback"), state.tts, "data-u-tts")))
       + uSec(L("云服务", "Cloud service"), uGroup(uRow(cloud)));
   }
@@ -252,6 +259,8 @@ function settingsPane() {
       + uSec(L("浅睡待机", "Light sleep"), uGroup(uRow(L("5 分钟", "5 min"))), L("无操作 5 分钟 后进入浅睡待机", "Enters light sleep after 5 min of inactivity"));
   }
   if (id === "lang") return uSec(L("系统语言", "System language"), uRadios([["zh", "简体中文"], ["en", "English"]], state.lang, "data-lang"));
+  if (id === "incoming") return incomingPane();
+  if (id === "datetime") return dateTimePane();
   if (id === "test") return diagnosticPane();
   if (id === "log") {
     return uSec(L("日志设置", "Log settings"), uGroup(uToggle(L("采集运行日志", "Collect logs"), state.logOn, "data-u-log") + uRow(L("本地日志", "Local logs"), state.logOn ? "1" : "—") + uRow(L("最近更新时间", "Last updated"), state.logOn ? "10:48" : "—")))
@@ -273,8 +282,9 @@ function settings() {
   let title = home ? L("设置", "Settings") : tabs[state.settingsTab][0];
   if (state.settingsTab === "font" && state.fontPreview !== undefined && state.fontPreview !== null) title = esc(systemFontName(state.fontPreview));
   if (state.settingsTab === "test" && state.diagnostic) title = tabs.test[0];
+  if (officialLeafTitle()) title = officialLeafTitle();
   const dialog = state.uDialog === "keyreset" ? uDialog(L("恢复默认设置", "Restore default settings"), `<button data-u-dialog="cancel">${L("取消", "Cancel")}</button><button data-u-dialog="keyreset">${L("恢复默认", "Restore defaults")}</button>`) : state.uDialog === "net-switch" ? uDialog(L("切换联网方式需要重启设备。", "Changing the connection mode restarts the device."), `<button data-u-dialog="cancel">${L("取消", "Cancel")}</button><button data-u-dialog="net-switch">${L("确定", "Confirm")}</button>`) : "";
-  const help = state.uKeyHelp ? keyHelpOverlay() : "";
+  const help = state.uKeyHelp ? keyHelpOverlay() : state.uFontGuide ? fontGuideOverlay() : "";
   return `${bar()}<div class="u-set" style='font-family:${systemFontFamily()}'><header class="u-head">${home ? "" : '<button class="u-back" data-u-back aria-label="返回"><i></i></button>'}<b>${title}</b></header>
     <div class="u-pane" data-u-pane>${settingsPane()}</div><i class="u-sbar" hidden></i>${dialog}${help}</div>`;
 }
@@ -308,14 +318,16 @@ function keyedit() {
 function classicSettingsBack() {
   if (state.uDialog) { state.uDialog = ""; render(); return true; }
   if (state.uKeyHelp) { state.uKeyHelp = false; render(); return true; }
+  if (state.uFontGuide) { state.uFontGuide = false; render(); return true; }
   if (state.settingsTab === "font" && state.fontPreview !== undefined && state.fontPreview !== null) { state.fontPreview = null; render(); return true; }
   if (state.settingsTab === "net") { state.settingsTab = "wifi"; state.uScroll = 0; flash(); render(); return true; }
+  if (officialLeafBack()) return true;
   if (state.settingsTab !== "home") { state.settingsTab = "home"; state.uScroll = state.uHomeScroll || 0; flash(); render(); return true; }
   return false;
 }
 // 底部上页 / 下页：先整屏翻；已经在顶再按上页才返回（OnSettingsKey）。
 function classicSettingsChin(dir) {
-  if (state.uKeyHelp) return void uHelpPage(dir);
+  if (state.uKeyHelp || state.uFontGuide) return void uHelpPage(dir);
   if (uPage(dir)) return;
   if (dir < 0) { if (!classicSettingsBack()) back(); return; }
   log("已经到这一页的底。");
@@ -366,6 +378,7 @@ function openUTab(id) {
   state.uScroll = 0;
   state.diagnostic = "";
   state.fontPreview = null;
+  officialLeafReset();
   flash();
   render();
 }

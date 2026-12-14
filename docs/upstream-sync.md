@@ -40,7 +40,7 @@ idf.py -B build-valet build
 | 文件 | 职责 |
 | --- | --- |
 | [baseline.json](../tools/upstream/baseline.json) | 已合入源码 commit/version、官方来源及已审阅发布版本 |
-| [coverage.json](../tools/upstream/coverage.json) | 每项官方变化在固件、原版 Tab、新版 Tab 的状态与依据 |
+| [coverage.json](../tools/upstream/coverage.json) | 每项官方变化在固件、原版 Tab、新版 Tab 的状态与依据；只有固件包、还没有源码的版本记在 `awaitingSource` |
 | [sim/upstream.js](../sim/upstream.js) | 原型源码身份、公开版本及还原依据 |
 | [upstream-watch.yml](../.github/workflows/upstream-watch.yml) | 每 12 小时检查、手动检查、两个 Tab 浏览器回归 |
 

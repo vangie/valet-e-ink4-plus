@@ -146,8 +146,6 @@ const char* AssistantScreen::DisplayName(bool compact) {
     switch (ChatCloudActiveProvider()) {
         case ChatCloudProvider::Custom:
             return std::strcmp(LangCode, "en-US") == 0 ? "Custom assistant" : "自建助理";
-        case ChatCloudProvider::Xiaozhi:
-            return compact ? LangString_ASSISTANT_XZ_AI : LangString_SETTINGS_CONVERSATION_XIAOZHI_AI;
         case ChatCloudProvider::Yunxin:
             return compact ? LangString_ASSISTANT_NE_AI : LangString_SETTINGS_CONVERSATION_NETEASE_AI;
         default:

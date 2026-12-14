@@ -51,6 +51,7 @@ enum class ScreenKeyboardKbAction : uint8_t {
     kToggleLang,  // 切换中/英文
     kConfirm,     // 确认当前输入
     kSpace,       // 输入空格
+    kReturn,      // 输入回车（2.0.90；Valet 键盘底排放中/英键，暂不摆回车）
     kEmpty,       // 不创建按键
 };
 
@@ -1007,6 +1008,9 @@ void ScreenKeyboardKeyboard::Pressed(lv_event_t* e) {
                 callback(ScreenKeyboardEvent::kInsert, " ", context);
             }
             break;
+        case ScreenKeyboardKbAction::kReturn:
+            callback(ScreenKeyboardEvent::kInsert, "\n", context);
+            break;
         case ScreenKeyboardKbAction::kChar:
             if (label != nullptr) {
                 if (allow_zh && zh_mode && mode == ScreenKeyboardKbMode::kEn && label[0] >= 'a' && label[0] <= 'z') {
@@ -1114,6 +1118,9 @@ void ScreenKeyboardKeyboard::Apply(ScreenKeyboardKbAction action) {
 
 void ScreenKeyboardKeyboard::AddIcon(lv_obj_t* btn, ScreenKeyboardKbAction action) {
     static const lv_point_precise_t check[] = {{0, UiSx(11)}, {UiSx(8), UiSx(19)}, {UiSx(25), 0}};
+    static const lv_point_precise_t ret[] = {{UiSx(8), UiSx(1)}, {UiSx(22), UiSx(1)}, {UiSx(22), UiSx(13)},
+                                             {UiSx(3), UiSx(13)}, {UiSx(10), UiSx(20)}};
+    static const lv_point_precise_t ret_head[] = {{UiSx(3), UiSx(13)}, {UiSx(10), UiSx(6)}};
     static const lv_point_precise_t shift[] = {{0, UiSx(12)},        {UiSx(12), 0},        {UiSx(24), UiSx(12)},
                                                {UiSx(17), UiSx(12)}, {UiSx(17), UiSx(24)}, {UiSx(7), UiSx(24)},
                                                {UiSx(7), UiSx(12)},  {0, UiSx(12)}};
@@ -1132,6 +1139,10 @@ void ScreenKeyboardKeyboard::AddIcon(lv_obj_t* btn, ScreenKeyboardKbAction actio
     lv_obj_t* icon = nullptr;
     if (action == ScreenKeyboardKbAction::kConfirm) {
         icon = line(btn, check, 3);
+    } else if (action == ScreenKeyboardKbAction::kReturn) {
+        icon = line(btn, ret, 5);
+        lv_obj_t* head = line(icon, ret_head, 2);
+        lv_obj_set_pos(head, 0, 0);
     } else if (action == ScreenKeyboardKbAction::kShift) {
         icon = line(btn, shift, 8);
     } else if (action == ScreenKeyboardKbAction::kBackspace) {
@@ -1416,7 +1427,7 @@ void ScreenKeyboardKeyboard::Rebuild() {
         lv_obj_set_user_data(btn, reinterpret_cast<void*>(static_cast<uintptr_t>(d.action)));
         // 输入键按下即上屏；切 英/符/大小写/中英 仍 CLICKED，防止重建时销毁按中的键
         if (d.action == ScreenKeyboardKbAction::kChar || d.action == ScreenKeyboardKbAction::kSpace ||
-            d.action == ScreenKeyboardKbAction::kBackspace) {
+            d.action == ScreenKeyboardKbAction::kBackspace || d.action == ScreenKeyboardKbAction::kReturn) {
             lv_obj_add_event_cb(
                 btn, [](lv_event_t* e) { static_cast<ScreenKeyboardKeyboard*>(lv_event_get_user_data(e))->Pressed(e); },
                 LV_EVENT_PRESSED, this);

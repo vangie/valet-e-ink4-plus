@@ -134,11 +134,11 @@ static const ConfigField kFields[] = {
     CFG_TEXT("wallpaper", "reading", "", SD_FILE_NAME_MAX_BYTES),
     CFG_BOOL("wallpaper", "off_overlay", false),
     CFG_BOOL("wallpaper", "stb_overlay", false),
-    CFG_INT("clock", "offset", 1000000, -50400, 1000000),
+    CFG_INT("clock", "offset", 28800, -50400, 1000000),
     CFG_TEXT("clock", "timezone", "", 96),
-    // Valet: 3 = 自建 (ChatCloudProvider::Custom); 2.0.89 allowed 0–2 and reset it on import.
+    CFG_BOOL("clock", "auto_time", true),
+    // Valet: 3 = 自建 (ChatCloudProvider::Custom); upstream allows 0 and 2 only and reset it on import.
     CFG_INT("chat_cloud", "provider", BOARD_CHAT_PROVIDER_DEFAULT, 0, 3),
-    CFG_BOOL("chat_cloud", "xz_tts", true),
     CFG_BOOL("chat_cloud", "yx_tts", true),
     CFG_TEXT("ota", "skip_ver", "", 0),
     CFG_TEXT("app_store", "server", "", 0),
@@ -390,6 +390,9 @@ static bool ValidValue(const ConfigField& field, const cJSON* value) {
         return false;
     }
     const int number = value->valueint;
+    if (HasKey(field, "provider") && !std::strcmp(field.ns, "chat_cloud")) {
+        return number == 0 || number == 2 || number == 3;   // 百问、网易、Valet 自建
+    }
     if (HasKey(field, "offset") && !std::strcmp(field.ns, "clock")) {
         return number == 1000000 || number <= 50400;
     }

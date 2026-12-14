@@ -33,6 +33,12 @@ std::string ReadingHome_ShortAuthor(const std::string& author);
 void RenderReadingHome();
 
 /**
+ * @brief 从内存进度缓存更新首页进度（2.0.90 接口）
+ * @note Valet 的阅读首页没有官方那种可原地更新的进度条和徽标，返回 false，由下次进入首页时重画。
+ */
+bool RefreshReadingHomeProgress();
+
+/**
  * @brief 汇总首页统计（继续阅读/时长/已看完/最近）
  * @note 时长和已看完数量从单书内存缓存汇总；最近/继续走 book_home_snapshot MRU
  */
@@ -46,6 +52,9 @@ void OnContinueReadingClicked(lv_event_t* e);
 
 /** @brief 「我的书架」点击 */
 void OnOpenShelfClicked(lv_event_t* e);
+
+/** @brief 在阅读首页启动可取消的进度同步（2.0.90，实现在 book_shelf_sync.cc；Valet 首页暂未放入口） */
+void OnReadingSyncClicked(lv_event_t* event);
 
 /** @brief 异步回到阅读首页 */
 void BackToReadingHomeAsync(void* user_data);

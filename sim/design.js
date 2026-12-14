@@ -565,6 +565,7 @@ function v2GoLive() {
 }
 function openSetting(id) {
   state.proxyPicker = false; // 弹出列表不跨页留着，和设备一样
+  officialLeafReset();
   if (state.screen === "settings") {
     state.settingsScreen = id;
     return render();
@@ -574,7 +575,7 @@ function openSetting(id) {
   v2.direct = id;
   render();
 }
-const V2_PARENT = { keys: "device", keyedit: "keys", power: "device", storage: "device", lang: "device", diag: "device", about: "device", proxy: "net", bt: "sound", sysfont: "read", pager: "read", library: "read" };
+const V2_PARENT = { keys: "device", keyedit: "keys", power: "device", storage: "device", lang: "device", diag: "device", about: "device", datetime: "device", proxy: "net", bt: "sound", incoming: "sound", sysfont: "read", pager: "read", library: "read" };
 // 返回 true = 这次返回已经在设置里往上走了一级。
 function v2Back() {
   if (state.screen === "tasks" && state.taskOpen >= 0) { state.taskOpen = -1; render(); return true; }
@@ -606,6 +607,8 @@ function v2Back() {
     state.libOpds = false; render(); return true;
   }
   if (state.screen !== "settings") return false;
+  if (state.uFontGuide) { state.uFontGuide = false; render(); return true; }
+  if (officialLeafBack()) return true;   // 2.0.90 改时间 / 选时区 / 铃声列表：先回到上一级
   // 和设备一样：协议或加密方式的弹出列表开着时，返回键先关掉列表，还留在代理页。
   if (state.settingsScreen === "proxy" && state.proxyPicker) {
     state.proxyPicker = false;
@@ -1308,13 +1311,19 @@ function v2SettingsPane(id) {
       <nav class="v-rows">${v2Row("sysfont", "", L("系统字体", "System font"), systemFontName(state.systemFont))}${v2Row("library", "", L("书架设定", "Shelf & sources"), `${viewLabel} · ${L("来源", "Sources")}：${srcNames}`)}${v2Row("pager", "", L("翻页器", "Page turner"), state.pagerOn ? "PageTurner-A · " + L("已连接", "connected") : L("正文里加 / 减音量键也能翻页", "Volume keys also turn pages"))}</nav>`;
   }
   if (id === "sysfont") {
-    return `${v2Fld(L("系统字体", "System font"), v2Seg(SYSTEM_FONTS.map(([file]) => [file || "__default__", systemFontName(file)]), state.systemFont || "__default__", "data-v2-sysfont", 2), L("切换后整机界面即时换字体。", "Applies across the whole UI immediately."))}`;
+    return `${v2Fld(L("系统字体", "System font"), v2Seg(SYSTEM_FONTS.map(([file]) => [file || "__default__", systemFontName(file)]), state.systemFont || "__default__", "data-v2-sysfont", 2), L("切换后整机界面即时换字体。", "Applies across the whole UI immediately."))}
+      <nav class="v-rows"><button class="v-row" data-u-fontguide><span><b>${L("补全官方字体说明", "Official font guide")}</b><em>${L("缺字时怎么把字库放进设备", "How to add fonts when characters are missing")}</em></span>${ic("go", "chev")}</button></nav>`;
   }
   if (id === "sound") {
     const hapt = state.haptic === "off" ? "off" : state.hapticLevel;
     return `${v2Fld(L("音量", "Volume"), v2Level("speaker", "", state.volume, "vol"))}
-      ${v2Fld(L("按键震动", "Key haptics"), v2Seg([["off", L("关", "Off")], ["low", L("弱", "Low")], ["mid", L("中", "Mid")], ["high", L("强", "High")]], hapt, "data-hapt"))}
-      <nav class="v-rows">${v2Row("bt", "", L("蓝牙", "Bluetooth"), L(`声音现在从${pickL(BT[state.btMode])}出 · 点这里换`, `Now: ${pickL(BT[state.btMode])} · tap to change`))}</nav>`;
+      ${v2Fld(L("震动反馈", "Haptic feedback"), v2Seg([["off", L("关", "Off")], ["low", L("弱", "Low")], ["mid", L("中", "Mid")], ["high", L("强", "High")]], hapt, "data-hapt"))}
+      <nav class="v-rows">${v2Row("bt", "", L("蓝牙", "Bluetooth"), L(`声音现在从${pickL(BT[state.btMode])}出 · 点这里换`, `Now: ${pickL(BT[state.btMode])} · tap to change`))}
+        ${v2HasPhone() ? v2Row("incoming", "", L("来电", "Incoming call"), L(`来电铃声：${esc(ringName(state.ringtone))}${state.ringVibe ? " · 振动" : ""}`, `Ringtone: ${esc(ringName(state.ringtone))}${state.ringVibe ? " · vibrate" : ""}`)) : ""}</nav>`;
+  }
+  // 2.0.90 来电、日期与时间：固件里这两页直接用官方那份代码画（圆角分组 + 开关），外壳和返回是 Valet 的。
+  if (id === "incoming" || id === "datetime") {
+    return `<div class="u-embed">${id === "incoming" ? incomingPane() : dateTimePane()}</div>`;
   }
   if (id === "bt") {
     // 声音从哪里出放在最前面（这一页就是为它来的），然后是这个方式下要做的事，再是模块的名字和固件，复位放最后。
@@ -1344,13 +1353,14 @@ function v2SettingsPane(id) {
   if (id === "device") {
     const speed = { saving: L("最省电", "Saver"), normal: L("均衡", "Balanced"), performance: L("最流畅", "Smooth") }[state.cpuMode];
     return `<div class="v-card">${ic("device")}<span><b>Metalio E-Ink4 Plus</b><em>${L("电量", "Battery")} ${state.battery}% · ${L("SD 卡已插入", "SD card in")}</em></span></div>
-      <nav class="v-rows">
-        ${v2Row("keys", "", L("按键与手势", "Keys & gestures"), state.gestures ? L("手势开", "Gestures on") : L("手势关", "Gestures off"))}
+      <nav class="v-rows is-seven">
         ${v2Row("power", "", L("电池与省电", "Battery & power"), L(`${speed} · 5 分钟待机 · 充电 ${state.chargeMa / 1000} A`, `${speed} · standby after 5 min · charging ${state.chargeMa / 1000} A`))}
         ${v2Row("storage", "", L("存储与 U 盘", "Storage & USB"), state.usb ? L("电脑正在当 U 盘用", "In use by a computer as a USB disk") : L("SD 卡已插入", "SD card inserted"))}
         ${v2Row("lang", "", L("语言与城市", "Language & city"), `${state.lang === "zh" ? "简体中文" : "English"} · ${simCity() || L("城市还没定位", "city not set")}`)}
+        ${v2Row("datetime", "", L("日期与时间", "Date & Time"), L("自动校时、手动改时间和时区", "Auto time, set the time, time zone"))}
+        ${v2Row("keys", "", L("按键与手势", "Keys & gestures"), L("改按键的功能，开关手势", "Remap keys, gestures on or off"))}
         ${v2Row("diag", "", L("诊断", "Diagnostics"), L("日志、测试、关机和重启", "Logs, tests, power off and restart"))}
-        ${v2Row("about", "", L("关于", "About"), `Valet · ${UPSTREAM.sourceVersion}`)}
+        ${v2Row("about", "", L("关于", "About"), `Valet ${UPSTREAM.sourceVersion}`)}
       </nav>`;
   }
   if (id === "keys") {
@@ -1496,11 +1506,12 @@ function v2Settings() {
     power: L("电池与省电", "Battery & power"), storage: L("存储与 U 盘", "Storage & USB"), lang: L("语言与城市", "Language & city"),
     diag: L("诊断", "Diagnostics"), about: L("关于", "About"), proxy: L("代理", "Proxy"),
     bt: L("蓝牙", "Bluetooth"), pager: L("翻页器", "Page turner"),
+    datetime: officialLeafTitle(), incoming: officialLeafTitle(),
     library: state.libAddOpen ? L("添加书架来源", "Add Shelf Source") : L("书架设定", "Shelf & sources"),
   };
   const body = id === "list" ? v2SettingsHome() : v2SettingsPane(id);
   const picker = id === "proxy" && proxyPasswordOnly() && (state.proxyPicker === "proto" || (state.proxyPicker === "cipher" && state.proxyKind === "ss")) ? proxyPicker() : "";
-  return `${bar()}<main class="v-page v-set" style="position:relative;font-family:${systemFontFamily()}">${v2Head(titles[id] || titles.list)}<div class="v-pane${id === "net" ? " is-tight" : ""}">${body}</div>${v2Foot()}${id === "library" && typeof renderSearchKbOverlay === "function" ? renderSearchKbOverlay() : ""}</main>${picker}`;
+  return `${bar()}<main class="v-page v-set" style="position:relative;font-family:${systemFontFamily()}">${v2Head(titles[id] || titles.list)}<div class="v-pane${id === "net" ? " is-tight" : ""}">${body}</div>${v2Foot()}${id === "library" && typeof renderSearchKbOverlay === "function" ? renderSearchKbOverlay() : ""}${state.uFontGuide ? fontGuideOverlay() : ""}</main>${picker}`;
 }
 
 // 待机（2026-11-30 定稿，固件 main/ui/apps/standby/standby_classic.cc 同一版）。
@@ -1988,13 +1999,13 @@ function v2Store() {
     .map(([name, ver, cat]) => [name, ver, state.storeInstalled.includes(name), cat]);
   const mine = state.storeTab === "mine";
   const list = all.filter(([, , on]) => !mine || on);
-  const rows = list.map(([name, ver, on, cat]) => `<button class="v-row" data-app="${name}"><i class="v-appic">${name[0]}</i><span><b>${name}</b><em>${t(cat)} · ${ver}</em></span>${on ? `<i class="v-installed">${L("已装", "Installed")}</i>` : `<i class="v-line sm">${L("安装", "Install")}</i>`}</button>`).join("");
+  const rows = list.map(([name, ver, on, cat]) => `<button class="v-row" data-app="${name}"><i class="v-appic">${name[0]}</i><span><b>${name}</b><em>${t(cat)} · ${state.storeUpdated[name] || ver}</em></span>${on ? `<i class="v-installed">${state.storeUpdates[name] ? L("可更新", "Update") : L("已装", "Installed")}</i>` : `<i class="v-line sm">${L("安装", "Install")}</i>`}</button>`).join("");
   const sheet = state.appName ? `<div class="v-mask"><div class="v-sheet"><p><b>${state.appName}</b></p><p class="v-tip">${L("假壳子不会真的下载。", "The sim does not download anything.")}</p>
       ${state.storeInstalled.includes(state.appName)
-        ? `<button class="v-block" data-app-remove>${L("卸载", "Uninstall")}</button>`
+        ? `${storeInstalledButtons(state.appName)}<button class="v-line wide" data-app-remove>${L("卸载", "Uninstall")}</button>`
         : `<button class="v-block" data-app-install>${t("install")}</button>`}<button class="v-line wide" data-app-close>${t("close")}</button></div></div>` : "";
   return `${bar()}<main class="v-page" style="position:relative">${v2Head(names().store, L(`${all.length} 个`, `${all.length}`))}
-    ${v2Pick([["all", L("全部", "All")], ["mine", L("装好的", "Installed")]], mine ? "mine" : "all", "data-store-tab")}
+    ${storeFeedbackHtml()}${v2Pick([["all", L("全部", "All")], ["mine", L("装好的", "Installed")]], mine ? "mine" : "all", "data-store-tab")}
     <div class="v-pane"><nav class="v-rows">${rows}</nav></div>${v2Foot("1 / 1")}${sheet}</main>`;
 }
 

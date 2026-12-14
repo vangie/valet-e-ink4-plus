@@ -535,6 +535,10 @@ void ReadingHome_SetTopCover(const std::string& path, RasterImage&& image, bool 
     s_top.has = has && !s_top.image.empty();
 }
 
+bool RefreshReadingHomeProgress() {
+    return false;   // Valet 首页整页重画，不原地改进度（见 book_home.h）
+}
+
 void RenderReadingHome() {
     auto& shelf = Book_State().shelf;
     auto* body = shelf.list_body;

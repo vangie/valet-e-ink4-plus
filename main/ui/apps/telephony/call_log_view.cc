@@ -22,8 +22,8 @@
 static constexpr lv_coord_t kPad = UiSx(23);  // Valet 左右边线 33 px
 static constexpr lv_coord_t kFilterTop = UiSy(12);
 static constexpr lv_coord_t kFilterH = UiSy(32);
-static constexpr lv_coord_t kFilterW = UiSx(76);
 static constexpr lv_coord_t kRowH = UiSy(76);
+static constexpr lv_coord_t kFilterW = UiSx(76);
 static constexpr lv_coord_t kAvatar = UiSx(40);
 static constexpr lv_coord_t kCallBtn = UiSx(40);
 static constexpr lv_coord_t kArrow = UiSx(11);
@@ -41,34 +41,9 @@ static bool s_missed_only = false;
 static uint32_t s_seen_log = UINT32_MAX;
 static uint32_t s_seen_contacts = UINT32_MAX;
 
-// 忽略非数字字符，只比较末 11 位；不构造临时字符串。
-static bool PhoneNumbersMatch(std::string_view left, std::string_view right) {
-    size_t l = left.size();
-    size_t r = right.size();
-    for (unsigned digits = 0; digits < 11; ++digits) {
-        while (l && (left[l - 1] < '0' || left[l - 1] > '9')) {
-            --l;
-        }
-        while (r && (right[r - 1] < '0' || right[r - 1] > '9')) {
-            --r;
-        }
-        if (!l || !r) {
-            return l == r;
-        }
-        if (left[--l] != right[--r]) {
-            return false;
-        }
-    }
-    return true;
-}
-
 static const char* NameFor(const char* number) {
-    for (const auto& contact : *s_contacts) {
-        if (!contact.name.empty() && PhoneNumbersMatch(contact.number, number)) {
-            return contact.name.c_str();
-        }
-    }
-    return "";
+    const PhoneContact* contact = PhoneFindContact(s_contacts, number);
+    return contact != nullptr ? contact->name.c_str() : "";
 }
 
 // 整次列表重建使用同一个本地日期分界。

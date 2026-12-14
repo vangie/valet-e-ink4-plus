@@ -24,6 +24,35 @@
 
 namespace valet {
 namespace bs = booksearch;
+// 2.0.90 起 text_encoding 只留逐字解码（Utf8Next / Gb18030Next），整段转换在这里自己拼。
+static void AppendUtf8(uint32_t cp, std::string& out) {
+    if (cp < 0x80u) {
+        out.push_back(static_cast<char>(cp));
+    } else if (cp < 0x800u) {
+        out.push_back(static_cast<char>(0xC0u | (cp >> 6)));
+        out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+    } else if (cp < 0x10000u) {
+        out.push_back(static_cast<char>(0xE0u | (cp >> 12)));
+        out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+        out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+    } else {
+        out.push_back(static_cast<char>(0xF0u | (cp >> 18)));
+        out.push_back(static_cast<char>(0x80u | ((cp >> 12) & 0x3Fu)));
+        out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+        out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+    }
+}
+
+static void BytesToUtf8(const uint8_t* data, size_t len, bool as_gb18030, std::string& out) {
+    out.clear();
+    for (size_t i = 0; i < len;) {
+        uint32_t cp = '?';
+        const size_t used = as_gb18030 ? Gb18030Next(data + i, len - i, &cp) : Utf8Next(data + i, len - i, &cp);
+        AppendUtf8(cp, out);
+        i += used ? used : 1;
+    }
+}
+
 namespace {
 std::mutex source_mutex;
 BookSource latest_source;

@@ -28,7 +28,7 @@ const liveLines = [
 ];
 const liveNoBook = ["没带书。你想聊三国里的哪一段？", "可以先说一个人物，我们从他讲起。"];
 
-const PROVIDERS = { baiwen: "百问", xiaozhi: "小智", yunxin: "网易", agent: "自建" };
+const PROVIDERS = { baiwen: "百问", yunxin: "网易", agent: "自建" };   // 2.0.90 起官方没有小智
 
 const state = {
   design: "v2", // "v2" 新设计（随行）| "classic" 官方设计（官方 2.0.85）

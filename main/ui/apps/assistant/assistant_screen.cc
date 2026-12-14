@@ -329,13 +329,6 @@ bool Assistant_OnVkKeyLongPress(const char* key) {
     return false;
 }
 
-bool Assistant_OnVkKeyPressUp(const char* key) {
-    if (key == nullptr) {
-        return false;
-    }
-    return VkPageRepeatOnPressUp(key);
-}
-
 void Assistant_UpdatePhotoAction() {
     auto& state = Assistant_State();
     if (!state.chrome.photo_action) {
@@ -1741,13 +1734,10 @@ lv_obj_t* BuildAssistant(lv_obj_t* host, lv_coord_t top) {
         desc.factory = AssistantScreen::Create;
         desc.on_key = Assistant_OnVkKey;
         desc.on_page_key = Assistant_OnPageKey;
-        desc.on_boot_click = Assistant_OnBootClick;
         desc.on_boot_long_press = Assistant_OnBootLongPress;
         desc.on_boot_press_down = Assistant_OnBootPressDown;
         desc.on_boot_press_up = Assistant_OnBootPressUp;
         desc.on_key_long_press = Assistant_OnVkKeyLongPress;
-        desc.on_key_press_up = Assistant_OnVkKeyPressUp;
-        desc.on_boot_double_click = Assistant_OnBootDoubleClick;
         VkKey_AttachScreen(scr, "assistant", desc);
     }
     lv_obj_add_event_cb(scr, Assistant_OnAssistantLifecycle, LV_EVENT_SCREEN_LOADED, nullptr);

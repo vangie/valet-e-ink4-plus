@@ -1,4 +1,4 @@
-// 输入法：官方 2.0.89 的拼音键盘（官方设计）和 Valet 固件的键盘（新设计），外加一个可以单独打开的查看器。
+// 输入法：官方 2.0.90 的拼音键盘（官方设计）和 Valet 固件的键盘（新设计），外加一个可以单独打开的查看器。
 //
 // 官方（ui/common/widgets/screen_keyboard.cc + ime/zh_CN/screen_pinyin_input.cc + infra/ime/zh_CN/*）：
 // - 字母直接打进输入框，末尾那段字母就是「组合串」；没有单独的拼音栏。
@@ -239,6 +239,11 @@ class UpstreamIme {
       this.confirmed = true;
       return;
     }
+    // 回车键往输入框里放一个换行（kInsert "\n"）。单行输入框（搜索、Wi-Fi 密码）不收换行，等于没按。
+    if (action === "ret") {
+      if (this.multiline) { this.letters = ""; this.text += "\n"; this.query(); }
+      return;
+    }
     let text = action === "space" ? " " : label;
     // 键帽在 ABC 时是大写，别的时候是小写；电脑键盘打进来的字母也照键帽的大小写。
     if (/^[a-zA-Z]$/.test(text)) text = this.uppercase ? text.toUpperCase() : text.toLowerCase();
@@ -428,19 +433,20 @@ function upstreamLayout(e) {
     chars(2, up ? " ZXCVBNM" : " zxcvbnm");
     put(20, e.plain ? "" : e.chinese ? L("中", "CN") : e.uppercase ? "ABC" : "abc", e.plain ? "shift" : "lang");
     put(28, "", "bs");
-    put(30, "?123", "sym"); put(31, "Space", "space"); put(32, "", "ok");
+    put(30, "?123", "sym"); put(31, "Space", "space"); put(32, "", "ret"); put(33, "", "ok");   // 2.0.90：勾左边多一个回车键
   } else {
     const more = e.mode === "more";
     chars(0, more ? "[]{}<>^*+=" : "1234567890");
     chars(1, more ? "_\\|~`%" : "-/:;()$&@");
     chars(2, ".,?!'\"#");
     put(27, "", "bs");
-    put(30, "abc", "abc"); put(31, more ? "123" : "#+=", more ? "sym" : "more"); put(32, "Space", "space"); put(33, "", "ok");
+    put(30, "abc", "abc"); put(31, more ? "123" : "#+=", more ? "sym" : "more"); put(32, "Space", "space"); put(33, "", "ret"); put(34, "", "ok");
   }
   return keys;
 }
 const IME_ICONS = {
   ok: '<svg viewBox="0 0 26 20"><path d="M1 11l7 8L25 1"/></svg>',
+  ret: '<svg viewBox="0 0 25 22"><path d="M8 1h14v12H3"/><path d="M10 6l-7 7 7 7"/></svg>',
   bs: '<svg viewBox="0 0 30 21"><path d="M1 10.5L9.5 1H29v19H9.5z"/><path d="M14 5.5l9 10M23 5.5l-9 10"/></svg>',
   shift: '<svg viewBox="0 0 25 25"><path d="M1 12.5L12.5 1 24 12.5h-7V24H8V12.5z"/></svg>',
 };
@@ -546,7 +552,7 @@ const ImeViewer = {
     el.className = "ime-viewer";
     el.setAttribute("role", "dialog");
     el.setAttribute("aria-label", "输入法查看器");
-    el.innerHTML = `<div class="ime-card"><header><b>输入法</b><span>官方 2.0.89 的拼音键盘和 Valet 的键盘，用同一串按键比较。点键盘上的键，或者直接用电脑键盘打字（Tab = 语言键，Enter = ✓，Shift+Backspace = 长按删除清空，← → = 候选翻页，Esc = 关闭）。</span><button class="ime-x" data-ime-close aria-label="关闭">×</button></header>
+    el.innerHTML = `<div class="ime-card"><header><b>输入法</b><span>官方 2.0.90 的拼音键盘和 Valet 的键盘，用同一串按键比较。点键盘上的键，或者直接用电脑键盘打字（Tab = 语言键，Enter = ✓，Shift+Backspace = 长按删除清空，← → = 候选翻页，Esc = 关闭）。</span><button class="ime-x" data-ime-close aria-label="关闭">×</button></header>
       <div class="ime-tools"><label><input type="checkbox" data-ime-dict> SD 卡有 fonts_ime 词库</label><button data-ime-reset>清空重来</button></div>
       <div class="ime-body"><div class="ime-screens"></div><aside class="ime-states"><h3>状态</h3><div class="ime-state-list">${IME_STATES.map(([id, name, note]) => `<button data-ime-state="${id}"><b>${name}</b><span>${note}</span></button>`).join("")}</div></aside></div></div>`;
     document.body.appendChild(el);
@@ -594,7 +600,7 @@ const ImeViewer = {
     const barHtml = `<div class="bar"><i class="sig"><b></b><b></b><b></b><b></b></i><span class="c">10:48</span><span class="right"><span class="pct">${state.battery}%</span><i class="batt" data-fill="3"></i></span></div>`;
     const head = up ? `<div class="shelf-head ime-head"><b>${e.plain ? "Metalio-Home" : L("我的书架", "My bookshelf")}</b></div>` : `<div class="ime-vhead">${e.plain ? "Metalio-Home" : "搜书"}</div>`;
     const kb = up ? imeUpstreamHtml(e, "view-up") : imeValetHtml(e, "view-valet");
-    return `<div class="ime-screen-wrap"><p class="ime-label">${up ? "官方设计 · 2.0.89" : "新设计 · Valet 固件"}</p>
+    return `<div class="ime-screen-wrap"><p class="ime-label">${up ? "官方设计 · 2.0.90" : "新设计 · Valet 固件"}</p>
       <div class="ime-shell"><div class="panel ime-screen${up ? "" : " is-valet"}">${barHtml}${head}${field}${kb}</div></div><p class="ime-now">${esc(e.describe())}</p></div>`;
   },
   draw() {

@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
 
 /** @brief 将 L8 图片灰度按固定 5 级（gamma 2.0）压暗，保持黑白端点 */

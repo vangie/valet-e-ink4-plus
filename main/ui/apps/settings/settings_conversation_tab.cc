@@ -833,7 +833,7 @@ static void SaveLocalSpeech(bool enabled) {
             if (s_ui.alive && result->generation == s_ui_generation) {
                 s_ui.known = true;
                 s_ui.enabled = ChatCloudLocalTtsEnabled();
-                SetStatus(result->ok ? "" : LangString_SETTINGS_SCREEN_MARGIN_SAVE_FAILED);
+                SetStatus(result->ok ? "" : LangString_COMMON_SAVE_FAILED);
                 RefreshOptions();
             }
             delete result;
@@ -873,7 +873,6 @@ static void OnOptionClicked(lv_event_t* event) {
 static std::string ProviderName(ChatCloudProvider provider) {
     switch (provider) {
         case ChatCloudProvider::Custom: return CloudText("自建", "Custom");
-        case ChatCloudProvider::Xiaozhi: return CloudText("小智", "Xiaozhi");
         case ChatCloudProvider::Yunxin: return CloudText("网易", "NetEase");
         default: return CloudText("百问", "Baiwen");
     }
@@ -917,7 +916,7 @@ void SettingsConversationTab_Build(lv_obj_t* page) {
         if (!setup.running && !setup.starting && !setup.url.empty()) valet::CloseSetupSession();
     }, 1000, nullptr);
 
-    if (ChatCloudUsesXiaozhiProtocol() || custom) {
+    if (ChatCloudIsYunxin() || custom) {
         s_ui.known = true;
         s_ui.enabled = ChatCloudLocalTtsEnabled();
     }
@@ -966,7 +965,7 @@ void SettingsConversationTab_OnActivated() {
         return;
     }
     RefreshCloudOptions();
-    if (ChatCloudUsesXiaozhiProtocol() || ChatCloudIsCustom()) {
+    if (ChatCloudIsYunxin() || ChatCloudIsCustom()) {
         s_ui.known = true;
         s_ui.enabled = ChatCloudLocalTtsEnabled();
         SetStatus("");

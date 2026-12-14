@@ -7,7 +7,11 @@
 #include "config.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "sdkconfig.h"
+#include "business/telephony/ringtone_preferences.h"
+#include "ui/apps/settings/settings_datetime_tab.h"
+#include "ui/apps/settings/settings_incoming_tab.h"
 #include "assets/lang_config.h"
+#include "assets/lang_cellular.h"
 #include "assets/lang_charging.h"
 #include "boards/common/audio/audio_codec.h"
 #include "boards/common/board/board.h"
@@ -58,10 +62,12 @@ static constexpr const char* kScreenId = "settings";
 enum class SettingsTab : int {
     kNetwork = 0,
     kLanguage = 2,
+    kIncomingCall = 18,  // 来电铃声与震动（2.0.90；官方是 17，Valet 的 17 已是存储页）
     kPower = 4,
     kFrontlight = 5,  // Valet: the whole 显示 page (light, refresh, standby, app grid, black depth)
     kConversation = 6,
     kBluetooth = 7,
+    kDateTime = 11,  // 日期与时间（2.0.90）
     kTest = 8,
     kLog = 9,
     kPager = 12,    // BLE 翻页器
@@ -96,6 +102,9 @@ static const char* s_storage_tab_name = "Storage & USB";
 static constexpr SettingsTabEntry kTabs[] = {
     {SettingsTab::kNetwork, &LangString_SETTINGS_TAB_NETWORK, SettingsNetworkTab_Build, SettingsNetworkTab_Reset},
     {SettingsTab::kLanguage, &LangString_SETTINGS_TAB_LANGUAGE, SettingsLanguageTab_Build, SettingsLanguageTab_Reset},
+#if BOARD_HAS_CELLULAR_VOICE && !CONFIG_PRODUCT_GLOBAL
+    {SettingsTab::kIncomingCall, &LangString_SETTINGS_TAB_INCOMING, SettingsIncomingTab_Build, SettingsIncomingTab_Reset},
+#endif
     {SettingsTab::kPower, &s_power_tab_name, SettingsPowerTab_Build, SettingsPowerTab_Reset},
     {SettingsTab::kFrontlight, &LangString_SETTINGS_TAB_FRONTLIGHT, SettingsFrontlightTab_Build, SettingsFrontlightTab_Reset},
     {SettingsTab::kConversation, &LangString_SETTINGS_TAB_CONVERSATION, SettingsConversationTab_Build, SettingsConversationTab_Reset},
@@ -103,6 +112,7 @@ static constexpr SettingsTabEntry kTabs[] = {
     {SettingsTab::kPager, &LangString_SETTINGS_PAGER, SettingsPagerTab_Build, SettingsPagerTab_Reset},
     {SettingsTab::kKeys, &s_keys_tab_name, SettingsKeysBuild, nullptr},
     {SettingsTab::kFont, &s_font_tab_name, SettingsFontTab_Build, SettingsFontTab_Reset},
+    {SettingsTab::kDateTime, &LangString_SETTINGS_TAB_DATETIME, SettingsDateTimeTab_Build, SettingsDateTimeTab_Reset},
     {SettingsTab::kTest, &LangString_SETTINGS_TAB_TEST, SettingsTestTab_Build, nullptr},
     {SettingsTab::kLog, &s_log_tab_name, BuildLogPage, SettingsLogTab_Reset},
     {SettingsTab::kStorage, &s_storage_tab_name, SettingsStoragePage_Build, SettingsStoragePage_Reset},
@@ -671,6 +681,16 @@ static void ShowGroup(int group) {
                 std::snprintf(route, sizeof(route), Text("声音现在从%s出 · 点这里换", "Now: %s · tap to change"), BluetoothScreen::RouteName());
                 AddTab(SettingsTab::kBluetooth, route);
             }
+#if BOARD_HAS_CELLULAR_VOICE && !CONFIG_PRODUCT_GLOBAL
+            {
+                // 2.0.90 来电：铃声和振动
+                const std::string ring = RingtoneEffectiveSelected();
+                std::string line = Text("来电铃声：", "Ringtone: ");
+                line += ring.empty() ? Text("无", "None") : RingtoneDisplayName(ring);
+                line += RingtoneVibrationIsEnabled() ? Text(" · 振动", " · vibrate") : "";
+                AddTab(SettingsTab::kIncomingCall, line.c_str());
+            }
+#endif
             break;
         }
         case 5: {
@@ -714,6 +734,8 @@ static void ShowGroup(int group) {
                 AddTab(SettingsTab::kLanguage, lang.c_str());
             }
             // Key customisation and the gesture switch (upstream 2.0.85).
+            // 2.0.90 日期与时间：自动校时、手动日期时间和时区
+            AddTab(SettingsTab::kDateTime, Text("自动校时、手动改时间和时区", "Auto time, set the time, time zone"));
             AddTab(SettingsTab::kKeys, Text("改按键的功能，开关手势", "Remap keys, gestures on or off"));
             AddTab(SettingsTab::kLog, Text("日志、测试、关机和重启", "Logs, tests, power off and restart"));
             const auto* app = esp_app_get_description();
@@ -744,7 +766,7 @@ static void ShowOverview() {
     const auto provider = ChatCloudActiveProvider();
     const char* service = provider == ChatCloudProvider::Custom ? Text("自建", "Custom") :
         provider == ChatCloudProvider::Baiwen ? Text("百问", "Baiwen") :
-        provider == ChatCloudProvider::Xiaozhi ? Text("小智", "Xiaozhi") : Text("网易", "NetEase");
+        Text("网易", "NetEase");
     const char* descriptions[] = {
         service, SettingsNetworkTab_CurrentName(), Text("前光、刷新与主题", "Light, refresh and theme"),
         Text("字体、排版与缺字", "Fonts, layout and missing glyphs"),
@@ -759,6 +781,13 @@ static bool NavigateUp() {
     // The system font page: from a font's preview back to the list first.
     if (s_ui.content_built && s_ui.active_tab >= 0 && kTabs[s_ui.active_tab].id == SettingsTab::kFont &&
         SettingsFontTab_Back()) return true;
+    // 2.0.90 pages with their own sub-views (date / time zone editors, ringtone list).
+    if (s_ui.content_built && s_ui.active_tab >= 0 && kTabs[s_ui.active_tab].id == SettingsTab::kDateTime &&
+        SettingsDateTimeTab_Back()) return true;
+#if BOARD_HAS_CELLULAR_VOICE && !CONFIG_PRODUCT_GLOBAL
+    if (s_ui.content_built && s_ui.active_tab >= 0 && kTabs[s_ui.active_tab].id == SettingsTab::kIncomingCall &&
+        SettingsIncomingTab_Back()) return true;
+#endif
     // The proxy page: first out of its text editor, then back to the network page.
     if (s_ui.proxy) { if (!SettingsProxyPage_CloseEditor()) ShowGroup(1); return true; }
     if (s_ui.shelf) {
@@ -932,7 +961,8 @@ static lv_obj_t* CreateInternal() {
     } else {
         s_ui.group = open_tab == SettingsTab::kConversation ? 0 : open_tab == SettingsTab::kNetwork ? 1 :
             open_tab == SettingsTab::kFrontlight ? 2 :
-            open_tab == SettingsTab::kPager || open_tab == SettingsTab::kFont ? 3 : open_tab == SettingsTab::kBluetooth ? 4 : 5;
+            open_tab == SettingsTab::kPager || open_tab == SettingsTab::kFont ? 3 :
+            open_tab == SettingsTab::kBluetooth || open_tab == SettingsTab::kIncomingCall ? 4 : 5;
         ShowTab(TabIndexOf(open_tab));
         const bool whole_group = open_tab == SettingsTab::kConversation || open_tab == SettingsTab::kNetwork ||
                                  open_tab == SettingsTab::kFrontlight;
@@ -1021,12 +1051,15 @@ lv_obj_t* SettingsScreen::CreateKeys() {
 }
 
 void SettingsScreen::ReloadAppearance() {
-    // Rebuild in the new language (or look) on the page that was showing.
-    const bool tab = s_ui.content_built && s_ui.active_tab >= 0 && s_ui.active_tab < kTabCount;
-    s_pending_tab = tab ? kTabs[s_ui.active_tab].id : SettingsTab::kNetwork;
-    s_open_overview = !tab;
-    s_reload_group = tab ? -1 : s_ui.group;
-    ScreenLoadReplace(CreateInternal());
+    // Rebuild in the new language (or look) on the page that was showing. 2.0.90: wait until the
+    // panel can draw before replacing, keeping the back stack (ScreenNavigateReplace).
+    ScreenNavigateReplace([] {
+        const bool tab = s_ui.content_built && s_ui.active_tab >= 0 && s_ui.active_tab < kTabCount;
+        s_pending_tab = tab ? kTabs[s_ui.active_tab].id : SettingsTab::kNetwork;
+        s_open_overview = !tab;
+        s_reload_group = tab ? -1 : s_ui.group;
+        return CreateInternal();
+    });
 }
 
 void SettingsScreen::SetTitle(const char* title) {

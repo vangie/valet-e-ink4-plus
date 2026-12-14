@@ -308,33 +308,6 @@ static bool LoadSidecarScaled(const BookInfo& info, int max_w, int max_h, Raster
     return true;
 }
 
-bool BookCoverLoader_TryLoadBookDetailSidecar(const BookInfo& info, int max_w, int max_h, RasterImage& out) {
-    out.Reset();
-    if (max_w <= 0 || max_h <= 0 || info.path.empty()) {
-        return false;
-    }
-    if (!BookCoverSidecarAdequate(info.path.c_str(), max_w, max_h)) {
-        return false;
-    }
-    if (!LoadSidecarScaled(info, max_w, max_h, out)) {
-        return false;
-    }
-    ESP_LOGD(TAG, "cover sidecar ready");
-    return true;
-}
-
-bool BookCoverLoader_TryLoadBookSidecarPreview(const BookInfo& info, int max_w, int max_h, RasterImage& out) {
-    out.Reset();
-    if (max_w <= 0 || max_h <= 0 || info.path.empty()) {
-        return false;
-    }
-    if (!LoadSidecarScaled(info, max_w, max_h, out)) {
-        return false;
-    }
-    ESP_LOGD(TAG, "cover preview ready width=%u height=%u", out.width, out.height);
-    return true;
-}
-
 bool BookCoverLoader_LoadBookDetailCover(BookInfo& info, int max_w, int max_h, RasterImage& out,
                                         const std::atomic<bool>* abort) {
     out.Reset();
@@ -390,4 +363,32 @@ void BookCoverLoader_PeekBookMetadata(BookInfo& info) {
         if (!doc.Author().empty()) info.author = doc.Author();
         doc.Close();
     }
+}
+
+// Valet：阅读卡片先出旁路封面（详情页在 2.0.90 已删，这两个函数留给 Valet）
+bool BookCoverLoader_TryLoadBookDetailSidecar(const BookInfo& info, int max_w, int max_h, RasterImage& out) {
+    out.Reset();
+    if (max_w <= 0 || max_h <= 0 || info.path.empty()) {
+        return false;
+    }
+    if (!BookCoverSidecarAdequate(info.path.c_str(), max_w, max_h)) {
+        return false;
+    }
+    if (!LoadSidecarScaled(info, max_w, max_h, out)) {
+        return false;
+    }
+    ESP_LOGD(TAG, "cover sidecar ready");
+    return true;
+}
+
+bool BookCoverLoader_TryLoadBookSidecarPreview(const BookInfo& info, int max_w, int max_h, RasterImage& out) {
+    out.Reset();
+    if (max_w <= 0 || max_h <= 0 || info.path.empty()) {
+        return false;
+    }
+    if (!LoadSidecarScaled(info, max_w, max_h, out)) {
+        return false;
+    }
+    ESP_LOGD(TAG, "cover preview ready width=%u height=%u", out.width, out.height);
+    return true;
 }

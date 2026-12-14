@@ -61,7 +61,7 @@ static bool HttpJson(const char* method, const std::string& url, const char* bod
     }
     auto network = Board::GetInstance().GetNetwork();
     if (network == nullptr) {
-        err_out = LangString_SETTINGS_CONV_NO_NETWORK;
+        err_out = LangString_COMMON_NO_NETWORK;
         return false;
     }
     auto http = network->CreateHttp(0);
@@ -98,12 +98,12 @@ static bool HttpJson(const char* method, const std::string& url, const char* bod
 }
 
 static void RunTtsRequest(ConversationSettingsResult& result, bool enabled) {
-    if (ChatCloudUsesXiaozhiProtocol()) {
+    if (ChatCloudIsYunxin()) {
         result.ok = result.operation == ConversationSettingsOperation::QueryTts ||
                     ConversationController::GetInstance().SetLocalTtsEnabled(enabled);
         result.enabled = ChatCloudLocalTtsEnabled();
         if (!result.ok) {
-            std::snprintf(result.error, sizeof(result.error), "%s", LangString_SETTINGS_SCREEN_MARGIN_SAVE_FAILED);
+            std::snprintf(result.error, sizeof(result.error), "%s", LangString_COMMON_SAVE_FAILED);
         }
         return;
     }
@@ -150,13 +150,13 @@ static ConversationSettingsRequest SubmitSettings(ConversationSettingsOperation 
     auto result = std::make_shared<ConversationSettingsResult>();
     result->operation = operation;
     const TaskDomain domain = operation == ConversationSettingsOperation::SaveProvider ? TaskDomain::Storage
-                              : ChatCloudUsesXiaozhiProtocol() ? TaskDomain::Voice : TaskDomain::NetworkIo;
+                              : ChatCloudIsYunxin() ? TaskDomain::Voice : TaskDomain::NetworkIo;
     if (!TaskExecutor::Schedule([result, enabled, provider] {
         try {
             if (result->operation == ConversationSettingsOperation::SaveProvider) {
                 result->ok = ChatCloudSaveProvider(provider);
                 if (!result->ok) {
-                    std::snprintf(result->error, sizeof(result->error), "%s", LangString_SETTINGS_SCREEN_MARGIN_SAVE_FAILED);
+                    std::snprintf(result->error, sizeof(result->error), "%s", LangString_COMMON_SAVE_FAILED);
                 }
             } else {
                 RunTtsRequest(*result, enabled);

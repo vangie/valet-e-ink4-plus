@@ -14,7 +14,6 @@
 #include "boards/common/storage/sd_access.h"
 #include "boards/common/storage/sd_directory_page.h"
 #include "business/reader/book_library.h"
-#include "business/reader/list_thumbnail_cache.h"
 #include "business/reader/reader.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
 #include "ui/common/drawing/font/fontpack_lvgl.h"
@@ -27,7 +26,7 @@
 #include "ui/apps/book/cover/book_cover_workers.h"
 #include "business/reader/book_reader_prefs.h"
 #include "ui/apps/book/shelf/book_bookshelf.h"
-#include "ui/apps/book/shelf/book_detail.h"
+#include "ui/apps/book/reader/book_open_worker.h"
 #include "ui/apps/book/shelf/book_shelf_ops.h"
 #include "ui/common/widgets/screen_common.h"
 #include "weread_client.h"
@@ -61,14 +60,6 @@ std::string ShelfParentDir(const std::string& dir) {
         return kDefaultBooksDir;
     }
     return parent;
-}
-
-const char* ShelfDirBasename(const std::string& dir) {
-    if (dir.empty()) {
-        return kDefaultBooksDir;
-    }
-    const char* base = std::strrchr(dir.c_str(), '/');
-    return (base != nullptr && base[1] != '\0') ? (base + 1) : dir.c_str();
 }
 
 int FindBookIndexByPath(const std::string& path) {
@@ -181,12 +172,18 @@ static void ShelfDirectoryTick(lv_timer_t*) {
         CancelShelfDirectory();
         return;
     }
+    if (!EpdTryBeginUiRender()) {
+        return;
+    }
+    struct RenderGuard {
+        ~RenderGuard() { EpdEndUiRender(); }
+    } guard;
     SdDirectoryPage::Result result;
     const bool received = s_shelf_directory.Poll(result);
     if (!received && st.shelf.directory_loading && !st.shelf.directory_loading_shown &&
         esp_timer_get_time() - st.shelf.directory_requested_us >= 180000) {
         st.shelf.directory_loading_shown = true;
-        RenderBookshelfPage();
+        RebuildBookLibrary();
     }
     if (received) {
         if (result.page != st.shelf.list_page) {
@@ -194,12 +191,9 @@ static void ShelfDirectoryTick(lv_timer_t*) {
         }
         if (result.ok && result.entries.empty() && result.page > 0) {
             --st.shelf.list_page;
-            RenderBookshelfPage();
+            RebuildBookLibrary();
             return;
         }
-        CancelListCoverFill();
-        lv_obj_clean(st.shelf.list_body);
-        st.shelf.shelf_covers.clear();
         st.shelf.books.clear();
         st.shelf.shelf_entries.clear();
         for (auto& item : result.entries) {
@@ -224,7 +218,7 @@ static void ShelfDirectoryTick(lv_timer_t*) {
         st.shelf.directory_failed = !result.ok;
         st.shelf.directory_error = result.error;
         st.shelf.loaded_page = result.page;
-        RenderBookshelfPage();
+        RebuildBookLibrary();
         if (!result.ok) {
             CancelShelfDirectory();
             return;
@@ -309,7 +303,7 @@ void ReloadShelfDirListing() {
 void ShelfReloadAndRenderAsync(void* /*user_data*/) {
     ESP_LOGD(TAG, "shelf directory page refresh");
     ReloadShelfDirListing();
-    RenderBookshelfPage();
+    RequestRenderBookLibrary();
 }
 
 void ApplyShelfListPageSize() {
@@ -398,7 +392,7 @@ void OnShelfListBookClicked(lv_event_t* e) {
         st.shelf.books.push_back(ent.book);
         book_index = static_cast<int>(st.shelf.books.size()) - 1;
     }
-    if (lv_async_call(OpenDetailAsync, reinterpret_cast<void*>(static_cast<intptr_t>(book_index))) != LV_RESULT_OK) {
+    if (lv_async_call(OpenShelfBookAsync, reinterpret_cast<void*>(static_cast<intptr_t>(book_index))) != LV_RESULT_OK) {
         ESP_LOGW(TAG, "operation=navigate stage=enqueue result=full");
         ScreenShowToast(LangString_COMMON_MEMORY_RETRY);
     }
@@ -429,7 +423,7 @@ void SetShelfViewMode(int view) {
         UpdateShelfTitleLabel();
     }
     RefreshShelfViewToggleUi();
-    RequestRenderBookshelfPage(true);
+    RequestRenderBookLibrary(true);
 }
 
 void OnShelfViewCoverClicked(lv_event_t* /*e*/) {
@@ -590,7 +584,6 @@ void RenderBookshelfListPage() {
         lv_label_set_text(st.shelf.list_footer, foot);
     }
     RefreshShelfFooterMode();
-    EpdAfterNextSubmit(ScheduleListCoverFill);
 }
 
 void ApplyShelfEntryMetadata(const BookInfo& info, lv_obj_t* host, bool progress_ready) {

@@ -24,6 +24,7 @@
 #include "ui/apps/book/book_font_runtime.h"
 #include "ui/apps/book/book_geom.h"
 #include "ui/apps/book/book_nav.h"
+#include "ui/apps/book/book_screen.h"
 #include "ui/apps/book/book_screen_priv.h"
 #include "ui/apps/book/book_text_util.h"
 #include "ui/apps/book/book_vk.h"
@@ -181,7 +182,7 @@ lv_obj_t* CreateBookshelfScreen() {
     Book_DisableScroll(body);
     lv_obj_clear_flag(body, LV_OBJ_FLAG_CLICKABLE);
 
-    // 标题行：左「我的书架」/当前文件夹，右封面|列表切换
+    // 标题行：左当前文件夹，右封面|列表切换
     lv_obj_t* header = lv_obj_create(body);
     lv_obj_remove_style_all(header);
     lv_obj_set_size(header, ShelfContentWidth(), kShelfHeaderH);
@@ -191,6 +192,7 @@ lv_obj_t* CreateBookshelfScreen() {
     Book_DisableScroll(header);
     lv_obj_clear_flag(header, LV_OBJ_FLAG_CLICKABLE);
 
+    // Valet：返回在页脚（ValetPageFoot），标题行不放返回箭头（2.0.90 官方在这里加了一个）
     lv_obj_t* title_lbl = lv_label_create(header);
     const lv_font_t* title_font = UiFont(UiFontRole::TitleEmphasis);  // 加粗
     if (title_font == nullptr) {
@@ -427,7 +429,6 @@ lv_obj_t* CreateBookshelfScreen() {
 
     if (st.shelf.shelf_view == kBookReaderShelfViewList) {
         ApplyShelfListPageSize();
-        ReloadShelfDirListing();
     } else {
         st.shelf.list_page_size = kShelfCols * kShelfRows;
     }
@@ -457,35 +458,32 @@ lv_obj_t* CreateBookshelfScreen() {
 
     // 当前目录按页加载，不依赖递归书库快照。
     ReloadShelfDirListing();
-    RenderBookshelfPage();
-
     BookBindPageLifecycle(scr);
+    RebuildBookLibrary();
     VkKey_AttachScreen(scr, kScreenBookshelf, BookAiLongPressDesc(CreateBookshelfScreen));
     return scr;
 }
 
-void RenderBookshelfPage() {
+bool RenderBookshelfPage() {
     auto& st = Book_State();
-    if (st.shelf.list_body == nullptr) {
-        return;
+    if (!st.shelf.list_body) {
+        return false;
     }
-    CancelListCoverFill();
-
-    if (!EnsureShelfDirectoryPage() || st.shelf.directory_failed) {
-        if (st.shelf.directory_loading && !st.shelf.shelf_entries.empty() &&
-            esp_timer_get_time() - st.shelf.directory_requested_us < 180000) {
-            return;
-        }
+    if (!EnsureShelfDirectoryPage() && st.shelf.directory_loading && !st.shelf.shelf_entries.empty() &&
+        esp_timer_get_time() - st.shelf.directory_requested_us < 180000) {
+        return false;
+    }
+    if (st.shelf.directory_loading || st.shelf.directory_failed || st.shelf.loaded_page != st.shelf.list_page) {
         lv_obj_clean(st.shelf.list_body);
         st.shelf.shelf_covers.clear();
         Book_ShowMessage(st.shelf.list_body,
                          st.shelf.directory_failed ? StorageErrorText(st.shelf.directory_error) : LangString_BOOK_LOADING,
                          Book_ListFont());
-        return;
+        return true;
     }
     if (st.shelf.shelf_view == kBookReaderShelfViewList) {
         RenderBookshelfListPage();
-        return;
+        return true;
     }
 
     lv_obj_set_style_layout(st.shelf.list_body, LV_LAYOUT_FLEX, 0);
@@ -508,7 +506,7 @@ void RenderBookshelfPage() {
             lv_label_set_text(st.shelf.list_footer, "1/1");
         }
         RefreshShelfFooterMode();
-        return;
+        return true;
     }
 
     const lv_coord_t content_w = ShelfContentWidth();
@@ -553,7 +551,7 @@ void RenderBookshelfPage() {
         lv_label_set_text(st.shelf.list_footer, foot);
     }
     RefreshShelfFooterMode();
-    EpdAfterNextSubmit(ScheduleListCoverFill);
+    return true;
 }
 
 lv_coord_t ShelfBookWidth() {

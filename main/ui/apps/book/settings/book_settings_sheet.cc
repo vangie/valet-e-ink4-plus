@@ -1629,7 +1629,7 @@ static void BuildSheetToc(lv_obj_t* body) {
     lv_obj_align(cover, LV_ALIGN_LEFT_MID, 0, 0);
     if (fill) {
         EnqueueListCoverFill(info, CoverFrameInner(cw), CoverFrameInner(ch), cover, &st.settings.reader_sheet_cover);
-        ScheduleListCoverFill();
+        DeferBookDetails(ScheduleListCoverFill, CancelListCoverFill);   // 2.0.90：页面落墨后再取封面
     }
     auto* title = SheetLabel(head, session.Title().c_str(), Book_ListFont());
     const int info_x = cw + UiSx(20);
@@ -2060,7 +2060,7 @@ static void BuildSheetBookmarks(lv_obj_t* body) {
     if (fill) {
         EnqueueListCoverFill(session.Info(), CoverFrameInner(cw), CoverFrameInner(ch), cover,
                              &st.settings.reader_sheet_cover);
-        ScheduleListCoverFill();
+        DeferBookDetails(ScheduleListCoverFill, CancelListCoverFill);   // 2.0.90：页面落墨后再取封面
     } else if (st.settings.reader_sheet_cover.empty()) {
         auto* name = lv_obj_get_child_by_type(cover, 0, &lv_label_class);
         if (!name) {

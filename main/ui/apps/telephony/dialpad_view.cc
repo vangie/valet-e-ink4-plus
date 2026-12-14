@@ -39,18 +39,7 @@ static constexpr lv_coord_t kActionH = 89;
 static constexpr lv_coord_t kActionGap = 0;
 static constexpr lv_coord_t kCallIcon = 139;   // 通话中的图标方框
 
-struct PhoneDialKey {
-    const char* digit;    // 拨号字符
-    const char* letters;  // 按键对应的字母提示
-    int row;              // 键盘行位置
-    int col;              // 键盘列位置
-};
-
-static const PhoneDialKey kKeys[] = {
-    {"1", "", 0, 0},     {"2", "ABC", 0, 1}, {"3", "DEF", 0, 2},  {"4", "GHI", 1, 0},
-    {"5", "JKL", 1, 1},  {"6", "MNO", 1, 2}, {"7", "PQRS", 2, 0}, {"8", "TUV", 2, 1},
-    {"9", "WXYZ", 2, 2}, {"*", "", 3, 0},    {"0", "+", 3, 1},    {"#", "", 3, 2},
-};
+static constexpr const auto& kKeys = kPhoneDialKeys;  // 2.0.90 共用拨号键表
 
 struct PhoneDialpadUi {
     lv_obj_t* root = nullptr;         // 内容区
@@ -238,6 +227,9 @@ static void ApplySnapshot(const PhoneCallSnapshot& snap, int elapsed_s) {
             break;
         case PhoneCallPhase::Ending:
             status = LangString_PHONE_ENDING;
+            break;
+        case PhoneCallPhase::Incoming:    // 来电走整屏通话页，拨号页不显示
+        case PhoneCallPhase::Answering:
             break;
     }
     if (snap.phase == PhoneCallPhase::Idle && status[0] == '\0' && NetworkSettingsCallSimMissing()) {

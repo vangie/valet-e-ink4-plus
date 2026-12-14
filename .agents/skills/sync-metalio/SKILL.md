@@ -16,7 +16,7 @@ python3 tools/upstream/sync.py check --output /tmp/valet-upstream-status.json
 读取输出后分支处理：
 
 - `sourceUpdate=true`：进入完整合并。
-- 仅公开固件版本领先：更新发布覆盖表；可以依据更新说明补交互原型，但标记 `release-notes`，不得推进源码基线或声称底层已修复。
+- 仅公开固件版本领先：更新发布覆盖表；可以依据更新说明补交互原型，但标记 `release-notes`，不得推进源码基线或声称底层已修复。源码基线之后还有未公开源码的版本时，把它们记进 `coverage.json` 的 `awaitingSource`（`firmware` 一律 `awaiting-source`），`reviewedRelease` 跟到最新一版。
 - 无更新：报告已核对的 commit，不制造空合并。
 - 查询失败或上游不再继承基线：说明无法确认的部分，查明来源，不按“没有更新”处理。
 

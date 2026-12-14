@@ -4,7 +4,7 @@
 // 头文件保持不含 try，Valet 不用异常的文件（见 main/CMakeLists.txt）也能包含它。
 
 bool ChatCloudSaveProvider(ChatCloudProvider provider) try {
-    if (static_cast<int>(provider) < 0 || static_cast<int>(provider) >= kChatCloudProviderCount) {
+    if (!ChatCloudProviderSupported(static_cast<int>(provider))) {
         return false;
     }
     Settings settings("chat_cloud", true);
@@ -33,7 +33,7 @@ bool ChatCloudSaveBookAsk(ChatCloudBookAsk choice) try {
 bool ChatCloudSaveLocalTtsEnabled(bool enabled) try {
     Settings settings("chat_cloud", true);
     bool ok = true;
-    for (const char* key : {"bw_tts", "agent_tts", "yx_tts", "xz_tts"}) ok = settings.SetBool(key, enabled) && ok;
+    for (const char* key : {"bw_tts", "agent_tts", "yx_tts"}) ok = settings.SetBool(key, enabled) && ok;
     if (!ok || !settings.Commit()) {
         return false;
     }

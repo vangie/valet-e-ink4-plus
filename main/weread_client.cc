@@ -10,7 +10,7 @@
 #include "business/reader/book_library.h"
 #include "business/reader/book_progress_cache.h"
 #include "business/reader/book_session.h"
-#include "business/reader/book_storage_paths.h"
+#include "infra/storage/sd_data_layout.h"
 #include "infra/network/http/http_download_file.h"
 #include "infra/storage/file_write.h"
 #include "infra/storage/sd_file_commit.h"
@@ -914,7 +914,7 @@ valet::opds::Entry BookToOpdsEntry(const BookItem& b, bool from_shelf) {
 }
 
 std::string WrMapPath(const std::string& book_path) {
-    return BookStoragePath(book_path.c_str(), ".wrmap");
+    return SdDataBookPath(book_path.c_str(), ".wrmap");
 }
 
 }  // namespace
@@ -1150,7 +1150,7 @@ bool FetchShelf(std::vector<valet::opds::Entry>& out, std::string& err) {
                 const std::string local_epub = std::string(SD_PATH_BOOKS) + "/" + clean_name + ".epub";
                 struct stat st{};
                 if (stat(local_epub.c_str(), &st) == 0 && S_ISREG(st.st_mode)) {
-                    const int cur_x10 = BookSession::PeekReadingProgressX10(local_epub.c_str());
+                    const int cur_x10 = BookSession::PeekProgress(local_epub.c_str()).progress_x10;
                     if (cur_x10 <= 10 && b.progress_x10 > cur_x10) {
                         const int spine = std::max(0, SpineForChapterUid(local_epub, b.chapter_uid));
                         #pragma pack(push, 1)
@@ -1170,7 +1170,7 @@ bool FetchShelf(std::vector<valet::opds::Entry>& out, std::string& err) {
                         blob.chapter = static_cast<uint32_t>(spine);
                         blob.page = 0;
                         blob.pct_x10 = static_cast<uint32_t>(std::clamp(b.progress_x10, 0, 1000));
-                        const std::string pos_path = BookStoragePath(local_epub.c_str(), ".pos");
+                        const std::string pos_path = SdDataBookPath(local_epub.c_str(), ".pos");
                         if (!pos_path.empty()) {
                             WriteFileAtomic(pos_path.c_str(), reinterpret_cast<const uint8_t*>(&blob), sizeof(blob));
                         }
@@ -1558,7 +1558,7 @@ bool DownloadBookAsEpub(const std::string& book_id,
                 blob.page = 0;
                 blob.pct_x10 = static_cast<uint32_t>(std::clamp(rp.progress_x10, 0, 1000));
                 blob.reading_seconds = static_cast<uint32_t>(std::max(0, rp.reading_time_sec));
-                const std::string pos_path = BookStoragePath(save_path.c_str(), ".pos");
+                const std::string pos_path = SdDataBookPath(save_path.c_str(), ".pos");
                 if (!pos_path.empty()) {
                     WriteFileAtomic(pos_path.c_str(), reinterpret_cast<const uint8_t*>(&blob), sizeof(blob));
                 }
@@ -1711,7 +1711,7 @@ bool UploadProgress(const std::string& book_id,
 bool IsWeReadBook(const std::string& book_path, std::string* book_id_out) {
     if (book_id_out) book_id_out->clear();
     if (book_path.empty()) return false;
-    const std::string sync_path = BookStoragePath(book_path.c_str(), ".sync");
+    const std::string sync_path = SdDataBookPath(book_path.c_str(), ".sync");
     if (sync_path.empty()) return false;
     FILE* f = std::fopen(sync_path.c_str(), "rb");
     if (!f) return false;
@@ -1730,7 +1730,7 @@ bool IsWeReadBook(const std::string& book_path, std::string* book_id_out) {
 
 BookSource DetectBookSource(const std::string& book_path) {
     if (book_path.empty()) return BookSource::kLocal;
-    const std::string sync_path = BookStoragePath(book_path.c_str(), ".sync");
+    const std::string sync_path = SdDataBookPath(book_path.c_str(), ".sync");
     if (sync_path.empty()) return BookSource::kLocal;
     FILE* f = std::fopen(sync_path.c_str(), "rb");
     if (!f) return BookSource::kLocal;

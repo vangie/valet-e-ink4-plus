@@ -1,11 +1,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
-#include <new>
 #include <string>
 #include <esp_log.h>
-#include <freertos/FreeRTOS.h>
-#include <freertos/task.h>
 #include <lvgl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -48,7 +45,6 @@
 #include "ui/apps/settings/settings_common.h"
 
 ScreenPaintCoalesce s_reader_paint{};
-ScreenPaintCoalesce s_library_paint{};
 ScreenPaintCoalesce s_shelf_check_paint{};
 ScreenPaintCoalesce s_toc_paint{};
 ScreenPaintCoalesce s_settings_sheet_paint{};  // 设置卡：连点只记状态，抬起后一次刷控件
@@ -165,7 +161,6 @@ static void LoadRecentProgress(void* arg) {
 static std::string s_boot_resume_path;
 
 static lv_obj_t* CreateBookHome(bool continue_latest, const std::string& resume_path = {}) {
-    ++s_recent_generation;
     auto& st = Book_State();
     CancelShelfDirectory();
     ReleaseReaderSessionForLeave();
@@ -282,7 +277,7 @@ static lv_obj_t* CreateBookHome(bool continue_latest, const std::string& resume_
         info.format = DetectFormatByPath(path.c_str());
         st.shelf.books.push_back(std::move(info));
     }
-    RenderReadingHome();
+    // 2.0.90：首页由 RebuildBookLibrary（页面生命周期）画；这里只起后台补进度、作者和封面
     if (!st.shelf.books.empty()) {
         auto* work = new (std::nothrow) RecentProgressWork;
         if (work) {
@@ -307,6 +302,7 @@ static lv_obj_t* CreateBookHome(bool continue_latest, const std::string& resume_
 
     // factory=Create：进百问后返回阅读首页
     BookBindPageLifecycle(scr);
+    RebuildBookLibrary();
     VkKey_AttachScreen(scr, kScreenLibrary, BookAiLongPressDesc(BookScreen::Create));
     return scr;
 }

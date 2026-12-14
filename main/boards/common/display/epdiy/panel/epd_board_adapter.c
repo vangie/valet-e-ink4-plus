@@ -379,19 +379,6 @@ esp_err_t epd_board_adapter_sleep_restore_rails(void) {
     return err;
 }
 
-bool epd_board_adapter_ioexp_get_level(int io) {
-    static uint8_t s_last[2] = {0xFF, 0xFF};  // 读失败保持；默认当高
-    if (!s_ioexp_ok || io < 0 || io > 15) {
-        return true;
-    }
-    const int port = CFG_IO_PORT(io);
-    uint8_t v = s_last[port];
-    if (pca9555_read_input_ex(s_ioexp_port, port, &v) == ESP_OK) {
-        s_last[port] = v;
-    }
-    return (s_last[port] & CFG_IO_BIT(io)) != 0;
-}
-
 bool epd_board_adapter_ioexp_read_port(int port, uint8_t* out) {
     if (!s_ioexp_ok || out == NULL || port < 0 || port > 1) {
         return false;

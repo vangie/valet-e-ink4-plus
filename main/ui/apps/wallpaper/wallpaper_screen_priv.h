@@ -13,6 +13,7 @@
 #include "config.h"
 #include "ui/common/drawing/ui_scale.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
+#include "ui/common/runtime/page_lifecycle.h"
 
 constexpr const char* TAG = "WallpaperScreen";
 constexpr const char* kScreenId = "wallpaper";
@@ -94,6 +95,7 @@ struct WallpaperUiState {
         lv_obj_t* dialog_mask = nullptr;
     } ui;
 
+    UiPageLifecycle lifecycle;
     std::atomic<bool> screen_alive{false};
     bool sd_ready = false;
     StorageError storage_error; // 介质或目录准备失败原因
@@ -119,6 +121,7 @@ struct WallpaperUiState {
         int64_t requested_us = 0;    // 短缓存交接期间保留原页面
         bool loading = false;        // 当前目录页加载中
         bool failed = false;         // 当前目录页加载失败
+        bool screen_change = false;  // 合并请求后仍需提交页面切换
         StorageError error;           // 当前目录页失败原因
         int list_page = 0;
         bool reading = false;            // 网格列的是阅读背景（否则是壁纸）
@@ -142,6 +145,7 @@ struct WallpaperUiState {
         RasterImage* base = nullptr;  // 调整态相对原预览的叠加基准
         bool adjust_open = false;
         bool peek = false;  // 阅读背景：大图上叠一段正文看效果
+        bool retry_load = false; // 首帧完成后遇到上一批解码尚未退出
         bool enable_for_standby = false;                          // 显示方式弹窗对应待机或关机配置
         ImageDecodeError decode_error = ImageDecodeError::kNone;  // 当前预览的解码错误
         uint8_t rot_cw = 0;                                       // 相对原图顺时针 90° 次数 0..3
@@ -180,9 +184,6 @@ bool Wallpaper_OnVkKey(const char* key);
 
 /** @brief 壁纸页盖板键长按 */
 bool Wallpaper_OnVkKeyLongPress(const char* key);
-
-/** @brief 壁纸页盖板键抬起 */
-bool Wallpaper_OnVkKeyPressUp(const char* key);
 
 /** @brief 壁纸页删除事件 */
 void Wallpaper_OnScreenDeleted(lv_event_t* e);
