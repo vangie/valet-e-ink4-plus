@@ -582,6 +582,7 @@ function openSetting(id) {
 const V2_PARENT = { keys: "device", keyedit: "keys", power: "device", storage: "device", lang: "device", diag: "device", about: "device", datetime: "device", proxy: "net", bt: "sound", incoming: "sound", sysfont: "read", pager: "read", library: "read" };
 // 返回 true = 这次返回已经在设置里往上走了一级。
 function v2Back() {
+  if (state.screen === "sms" && state.smsCompose) { state.smsCompose = false; render(); return true; }
   if (state.screen === "tasks" && state.taskOpen >= 0) { state.taskOpen = -1; render(); return true; }
   if (state.screen === "wgen" && state.wgen.checking) { state.wgen.checking = false; render(); return true; }
   if (state.screen === "wgen" && state.wgen.picking) { state.wgen.picking = false; render(); return true; }
@@ -2009,15 +2010,27 @@ function smsList() {
     {name: "张明", number: "13812345678", last: "明天见，别忘了带那份材料", time: "10:48", unread: 2},
     {name: "李欣", number: "13900000001", last: "好的，收到！", time: "昨天", unread: 0},
     {name: "快递通知", number: "10000", last: "您的快递已派送至丰巢快递柜", time: "周一", unread: 0},
-    {name: "王建国", number: "13600000002", last: "到了叫我", time: "周日", unread: 1},
+    {name: "王建国", number: "13600000002", last: "到了叫我", time: "周日", unread: 0},
   ];
+  if (state.smsCompose) {
+    return `${bar()}<main class="v-page">${v2Head(L("新建短信", "New message"), "", `<button class="v-back" data-sms-compose-close aria-label="${L("取消", "Cancel")}">${ic("x")}</button>`)}
+      <div class="v-pane v-sms-compose">
+        <label class="v-fld"><span>${L("收件人", "To")}</span><input type="tel" data-sms-to placeholder="${L("手机号码", "Phone number")}" value="${esc(state.smsDraftTo || "")}"></label>
+        <label class="v-fld"><span>${L("内容", "Message")}</span><textarea data-sms-body rows="4" placeholder="${L("输入短信内容", "Type a message")}"></textarea></label>
+        <p class="v-tip">${L("一条短信最多 70 字。", "Up to 70 characters per message.")}</p>
+      </div>
+      <footer class="v-foot v-pfoot">
+        <button data-sms-compose-close>${L("取消", "Cancel")}</button>
+        <button class="v-line sm" data-sms-send>${L("发送", "Send")}</button>
+      </footer></main>`;
+  }
   const tab = state.smsTab || "all";
   const q = state.smsQuery || "";
   const list = SMS_THREADS
     .filter(({name, number, last, unread}) =>
       (tab === "unread" ? unread > 0 : true) &&
       (!q || name.includes(q) || number.includes(q) || last.includes(q)));
-  // 会话行：斜面头像（首字）+ 名字/摘要 + 右侧时间+未读角标
+  // 会话行：斜切方块头像（与首页斜切格同方向）+ 名字/摘要 + 右侧时间+未读方块
   const rows = list.map(({name, number, last, time, unread}) => {
     const initials = Array.from(name).slice(0, 1).join("").toUpperCase();
     const badge = unread ? `<i class="v-sms-badge">${unread}</i>` : "";
@@ -2032,10 +2045,10 @@ function smsList() {
   const headRight = unreadTotal ? `<span class="v-sms-count">${unreadTotal}</span>` : "";
   return `${bar()}<main class="v-page">${v2Head(L("短信", "SMS"), "", headRight)}
     ${tabBar}
+    <button class="v-block v-sms-new" data-sms-new>${L("＋ 新建短信", "+ New message")}</button>
     <div class="v-pane"><nav class="v-sms-list">${rows || `<p class="v-tip">${L("暂无短信", "No messages")}</p>`}</nav></div>
     <footer class="v-foot v-pfoot">
       <button data-back>${ic("back")}${v2BackName()}</button>
-      ${v2HasSMS() ? `<button class="v-line sm" data-sms-new>${L("新建", "New")}</button>` : ""}
     </footer></main>`;
 }
 
@@ -2063,34 +2076,22 @@ function fileManager() {
   const curKey = path[path.length - 1] || "";
   const files = FILES_DATA[curKey] || [];
   const breadcrumb = ["metalio", "e-ink", ...path].join(" / ");
-  // 斜切格：每行两个（文件夹左、文件右），满两个一排，剩余单独一排
-  const dirItems = files.filter(f => f.type === "dir");
-  const fileItems = files.filter(f => f.type === "file");
-  const allItems = [...dirItems, ...fileItems];
-  const rows = [];
-  for (let i = 0; i < allItems.length; i += 2) {
-    const pair = allItems.slice(i, i + 2);
-    const r = Math.floor(i / 2);
-    const cells = pair.map(({name, type, size, modified}) => {
-      const icon = type === "dir"
-        ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M3 8a2 2 0 0 1 2-2h3.17a2 2 0 0 1 1.42.59l1 1A2 2 0 0 0 11.99 8H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`
-        : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
-      const sub = type === "dir" ? L("文件夹", "Folder") : `${size} · ${modified}`;
-      return [`data-file="${esc(name)}"`, `${icon}<b>${esc(name)}</b><em>${sub}</em>`];
-    });
-    // 单个条目时补一个占位
-    if (cells.length === 1) cells.push(["disabled", ""]);
-    rows.push(v2SlantSplit(cells, -1, r % 2 === 1));
-  }
-  const grid = rows.length
-    ? `<div class="v-slant-stack v-files-grid">${rows.join("")}</div>`
-    : `<p class="v-tip">${L("空文件夹", "Empty folder")}</p>`;
-  const backBtn = path.length > 0 ? `<button class="v-line sm" data-file-up>${L("上一级", "Up")}</button>` : "";
+  // 行式列表：图标 + 完整文件名（省得截断）+ 大小/修改时间；文件夹右侧箭头进下一级
+  const folderIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h3.17a2 2 0 0 1 1.42.59l1 1A2 2 0 0 0 11.99 8H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`;
+  const fileIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
+  const upRow = path.length
+    ? `<button class="v-file-row" data-file-up><i class="v-file-ic">${ic("back")}</i><span class="v-file-copy"><b>${L("上一级", "Parent folder")}</b></span></button>`
+    : "";
+  const rows = files.map(({name, type, size, modified}) => `<button class="v-file-row" data-file="${esc(name)}">
+      <i class="v-file-ic">${type === "dir" ? folderIcon : fileIcon}</i>
+      <span class="v-file-copy"><b>${esc(name)}</b><em>${type === "dir" ? L("文件夹", "Folder") : `${size} · ${modified}`}</em></span>
+      ${type === "dir" ? `<i class="v-file-go">${ic("go")}</i>` : ""}
+    </button>`).join("");
+  const body = rows || upRow ? `${upRow}${rows}` : `<p class="v-tip">${L("空文件夹", "Empty folder")}</p>`;
   return `${bar()}<main class="v-page">${v2Head(L("文件管理", "Files"), breadcrumb)}
-    <div class="v-pane v-files-pane">${grid}</div>
+    <div class="v-pane v-files-pane"><nav class="v-files-list">${body}</nav></div>
     <footer class="v-foot v-pfoot">
       <button data-back>${ic("back")}${v2BackName()}</button>
-      ${backBtn}
     </footer></main>`;
 }
 
@@ -2254,6 +2255,9 @@ panel.addEventListener("click", (e) => {
   if ((el = hit("[data-xfer]"))) { state.xferView = el.dataset.xfer; return render(); }
   if ((el = hit("[data-store-tab]"))) { state.storeTab = el.dataset.storeTab; return render(); }
   if ((el = hit("[data-sms-tab]"))) { state.smsTab = el.dataset.smsTab; return render(); }
+  if (hit("[data-sms-new]")) { state.smsCompose = true; return render(); }
+  if (hit("[data-sms-compose-close]")) { state.smsCompose = false; return render(); }
+  if (hit("[data-sms-send]")) { state.smsCompose = false; toast(L("短信已发送（演示）", "Message sent (demo)")); return render(); }
   if ((el = hit("[data-file]"))) {
     const name = el.dataset.file;
     // 点文件夹就进去，点文件暂时 log 一下
