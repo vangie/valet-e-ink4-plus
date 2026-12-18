@@ -63,6 +63,8 @@ function leave(from, deeper = false) {
   }
   if (from === "shelf" && typeof closeShelfSearch === "function") closeShelfSearch(false, true);
   if (from === "store") { state.storeFeedback = ""; state.appName = ""; }
+  if (from === "sms") { state.smsQuery = ""; }
+  if (from === "files") { state.filesPath = []; }
   if (from === "detail") { cancel("read-sync"); state.readSync = false; }
 }
 

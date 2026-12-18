@@ -53,6 +53,7 @@ function v2DateSub() {
 function v2HasPhone() {
   return state.sim === "ext";
 }
+function v2HasSMS() { return v2HasPhone(); }  // 2.0.91：短信需要外置 SIM
 function onBook() {
   return state.sessionType === "book" && (state.float || state.provider === "agent" || bookProvider() === "baiwen");
 }
@@ -107,6 +108,7 @@ const V2_ICONS = {
   spark: '<path d="M11 3.5l1.9 5.1 5.1 1.9-5.1 1.9L11 17.5l-1.9-5.1L4 10.5l5.1-1.9z"/><path d="M18.5 15v5M16 17.5h5"/>',
   tune: '<path d="M3 6h9.6M17.4 6H21M3 12h2.6M10.4 12H21M3 18h7.6M15.4 18H21"/><circle cx="15" cy="6" r="2.2"/><circle cx="8" cy="12" r="2.2"/><circle cx="13" cy="18" r="2.2"/>',
   sentence: '<path d="M4 6h16M4 12h16M4 18h9"/><path d="M17 16v4h3"/>',
+  folder: '<path d="M3 6.5a1.8 1.8 0 0 1 1.8-1.8h4.4l2 2.2h8A1.8 1.8 0 0 1 21 8.7v8.8a1.8 1.8 0 0 1-1.8 1.8H4.8A1.8 1.8 0 0 1 3 17.5z"/>',
   quest: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17.2h.01"/>',
   expand: '<path d="M4 9V4h5M4 4l5.5 5.5M20 9V4h-5M20 4l-5.5 5.5M4 15v5h5M4 20l5.5-5.5M20 15v5h-5M20 20l-5.5-5.5"/>',
   shrink: '<path d="M4 4l5.5 5.5M9.5 4.5v5h-5M20 4l-5.5 5.5M14.5 4.5v5h5M4 20l5.5-5.5M9.5 19.5v-5h-5M20 20l-5.5-5.5M14.5 19.5v-5h5"/>',
@@ -134,6 +136,7 @@ function sbIcon(name, cls = "sbi") {
 }
 function v2NetGlyph() {
   if (state.link === "4G") return `<i class="sb-sig" aria-label="4G">${sbIcon("cell")}</i>`;
+// 2.0.93 下拉面板余额进度条（QUICK_BALANCE，4G 已连接时显示在下拉面板下部）
   if (!state.wifiNearby && state.linkMode === "wifi") return `<i class="sb-plane" aria-label="${L("Wi-Fi 没连上", "Wi-Fi offline")}">${sbIcon("plane")}</i>`;
   // 省电睡下了（一用网就会连上）：扇形全灰，不画飞机。飞机只代表真的上不了网
   if (state.wifiAsleep) return `<i class="sb-wifi asleep" aria-label="${L("Wi-Fi 休眠中", "Wi-Fi asleep")}">${sbIcon("wifi")}</i>`;
@@ -233,6 +236,7 @@ function v2QuickPanel() {
         ["count", L("全刷间隔", "Full refresh interval"), L(`每 ${state.refreshCount} 次`, `Every ${state.refreshCount}`)],
         ["night", L("显示模式", "Display mode"), state.night === "night" ? L("黑夜", "Night") : L("白天", "Day")],
       ].map(([key, title, value]) => `<button data-quick-screen="${key}"><em>${title}</em><b>${value}</b></button>`).join("")}</div>
+      ${state.link === "4G" ? `<div class="q-balance"><span>${L("余额", "Balance")}</span><div class="q-balance-bar"><div class="q-balance-fill" style="width:${Math.max(0, Math.min(100, state.planBalance || 0))}%"></div></div><b class="q-balance-pct">${state.planBalance <= 0 ? "<0.1%" : (state.planBalance || 0) + "%"}</b></div>` : ""}
       <i class="q-grip"></i>
     </section>`;
 }
@@ -773,6 +777,7 @@ function v2AppList() {
   return [
     ["detail", L("阅读", "Reading"), "@book"], ["shelf", L("书架", "Shelf"), "@shelf"],
     ["tasks", t("todos"), "@tasks"], ["phone", L("电话", "Phone"), "@phone"],
+    ["sms", L("短信", "SMS"), "@newchat"], ["files", L("文件", "Files"), "@folder"],
     ["transfer", t("cloud"), "@upload"], ["buddy", "workbuddy", "@buddy"],
     ["wallpaper", t("walls"), "@wall"], ["store", t("shop"), "@store"],
     ["settings", t("gear"), "@tune"],
@@ -1655,6 +1660,8 @@ function v2Screen() {
   if (s === "cwall") return v2CommWall();
   if (s === "store") return v2Store();
   if (s === "phone") return phone({valet: true});
+  if (s === "sms") return smsList();         // 2.0.91 短信
+  if (s === "files") return fileManager();   // 2.0.92 文件管理
   const html = { wallpaper, wall, tasks, transfer, store, shelf, book, buddy, wifi, pager }[s]();
   // 还没重画的官方页（Wi-Fi、翻页器……）：去掉它自己的那条状态栏，套上统一页头页脚
   const body = html.startsWith('<div class="bar sb"') ? html.slice(html.indexOf("</span></div>") + "</span></div>".length) : html;
@@ -1993,6 +2000,100 @@ function wgenSave() {
   toast(L("存进壁纸了", "Saved to Wallpaper"));
 }
 
+
+// ── 2.0.91 短信应用（sms_thread_view.cc）
+// 功能：会话列表、会话详情/收发、搜索（姓名/号码/内容）、新建短信、来电通知浮层
+// Valet 适配：斜切 tab 筛选（全部/未读），会话行用 v-row 风格，头像用斜切色块，未读用实心方块角标
+function smsList() {
+  const SMS_THREADS = [
+    {name: "张明", number: "13812345678", last: "明天见，别忘了带那份材料", time: "10:48", unread: 2},
+    {name: "李欣", number: "13900000001", last: "好的，收到！", time: "昨天", unread: 0},
+    {name: "快递通知", number: "10000", last: "您的快递已派送至丰巢快递柜", time: "周一", unread: 0},
+    {name: "王建国", number: "13600000002", last: "到了叫我", time: "周日", unread: 1},
+  ];
+  const tab = state.smsTab || "all";
+  const q = state.smsQuery || "";
+  const list = SMS_THREADS
+    .filter(({name, number, last, unread}) =>
+      (tab === "unread" ? unread > 0 : true) &&
+      (!q || name.includes(q) || number.includes(q) || last.includes(q)));
+  // 会话行：斜面头像（首字）+ 名字/摘要 + 右侧时间+未读角标
+  const rows = list.map(({name, number, last, time, unread}) => {
+    const initials = Array.from(name).slice(0, 1).join("").toUpperCase();
+    const badge = unread ? `<i class="v-sms-badge">${unread}</i>` : "";
+    return `<button class="v-sms-row${unread ? " unread" : ""}" data-sms-thread="${esc(number)}">
+      <span class="v-sms-av">${esc(initials)}</span>
+      <span class="v-sms-body"><b>${esc(name)}</b><em>${esc(last)}</em></span>
+      <span class="v-sms-meta">${badge}<small>${esc(time)}</small></span>
+    </button>`;
+  }).join("");
+  const tabBar = v2Pick([["all", L("全部", "All")], ["unread", L("未读", "Unread")]], tab, "data-sms-tab");
+  const unreadTotal = SMS_THREADS.filter(t => t.unread).length;
+  const headRight = unreadTotal ? `<span class="v-sms-count">${unreadTotal}</span>` : "";
+  return `${bar()}<main class="v-page">${v2Head(L("短信", "SMS"), "", headRight)}
+    ${tabBar}
+    <div class="v-pane"><nav class="v-sms-list">${rows || `<p class="v-tip">${L("暂无短信", "No messages")}</p>`}</nav></div>
+    <footer class="v-foot v-pfoot">
+      <button data-back>${ic("back")}${v2BackName()}</button>
+      ${v2HasSMS() ? `<button class="v-line sm" data-sms-new>${L("新建", "New")}</button>` : ""}
+    </footer></main>`;
+}
+
+// ── 2.0.92 文件管理器（files_screen.cc）
+// 功能：目录浏览、面包屑导航、多选、删除确认、重命名、移动、新建文件夹、搜索、排序
+// Valet 适配：路径面包屑在副标题、文件夹/文件用斜切格（和应用页一致）、长按多选用斜切 checkbox
+function fileManager() {
+  const path = state.filesPath || [];
+  const FILES_DATA = {
+    "": [
+      {name: "阅读字体", type: "dir", size: "—", modified: "12-15"},
+      {name: "壁纸", type: "dir", size: "—", modified: "12-10"},
+      {name: "阅读计时.elf", type: "file", size: "128 KB", modified: "12-01"},
+      {name: "extended-fonts.fontpack", type: "file", size: "12.4 MB", modified: "11-20"},
+    ],
+    "阅读字体": [
+      {name: "MiSans-Regular.ttf", type: "file", size: "4.2 MB", modified: "12-15"},
+      {name: "MiSans-Bold.ttf", type: "file", size: "4.1 MB", modified: "12-15"},
+    ],
+    "壁纸": [
+      {name: "山水.png", type: "file", size: "1.1 MB", modified: "12-10"},
+      {name: "水墨.png", type: "file", size: "0.9 MB", modified: "12-08"},
+    ],
+  };
+  const curKey = path[path.length - 1] || "";
+  const files = FILES_DATA[curKey] || [];
+  const breadcrumb = ["metalio", "e-ink", ...path].join(" / ");
+  // 斜切格：每行两个（文件夹左、文件右），满两个一排，剩余单独一排
+  const dirItems = files.filter(f => f.type === "dir");
+  const fileItems = files.filter(f => f.type === "file");
+  const allItems = [...dirItems, ...fileItems];
+  const rows = [];
+  for (let i = 0; i < allItems.length; i += 2) {
+    const pair = allItems.slice(i, i + 2);
+    const r = Math.floor(i / 2);
+    const cells = pair.map(({name, type, size, modified}) => {
+      const icon = type === "dir"
+        ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M3 8a2 2 0 0 1 2-2h3.17a2 2 0 0 1 1.42.59l1 1A2 2 0 0 0 11.99 8H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`
+        : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="20" height="20"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
+      const sub = type === "dir" ? L("文件夹", "Folder") : `${size} · ${modified}`;
+      return [`data-file="${esc(name)}"`, `${icon}<b>${esc(name)}</b><em>${sub}</em>`];
+    });
+    // 单个条目时补一个占位
+    if (cells.length === 1) cells.push(["disabled", ""]);
+    rows.push(v2SlantSplit(cells, -1, r % 2 === 1));
+  }
+  const grid = rows.length
+    ? `<div class="v-slant-stack v-files-grid">${rows.join("")}</div>`
+    : `<p class="v-tip">${L("空文件夹", "Empty folder")}</p>`;
+  const backBtn = path.length > 0 ? `<button class="v-line sm" data-file-up>${L("上一级", "Up")}</button>` : "";
+  return `${bar()}<main class="v-page">${v2Head(L("文件管理", "Files"), breadcrumb)}
+    <div class="v-pane v-files-pane">${grid}</div>
+    <footer class="v-foot v-pfoot">
+      <button data-back>${ic("back")}${v2BackName()}</button>
+      ${backBtn}
+    </footer></main>`;
+}
+
 // ── 应用商店
 function v2Store() {
   const all = [["阅读计时", "1.0.2", "tool"], ["词典", "0.4.0", "reading"], ["天气", "1.2.1", "tool"]]
@@ -2152,6 +2253,18 @@ panel.addEventListener("click", (e) => {
   if (hit("[data-back]")) return back();
   if ((el = hit("[data-xfer]"))) { state.xferView = el.dataset.xfer; return render(); }
   if ((el = hit("[data-store-tab]"))) { state.storeTab = el.dataset.storeTab; return render(); }
+  if ((el = hit("[data-sms-tab]"))) { state.smsTab = el.dataset.smsTab; return render(); }
+  if ((el = hit("[data-file]"))) {
+    const name = el.dataset.file;
+    // 点文件夹就进去，点文件暂时 log 一下
+    const FILES_DATA = { "": ["阅读字体", "壁纸"], "阅读字体": [], "壁纸": [] };
+    if ((FILES_DATA[state.filesPath.join("/")] || []).includes(name)) {
+      state.filesPath = [...state.filesPath, name]; return render();
+    }
+    log(L(`文件：${name}（真机上可以打开或长按多选）`, `File: ${name} (open or long-press to select)`));
+    return render();
+  }
+  if (hit("[data-file-up]")) { state.filesPath = state.filesPath.slice(0, -1); return render(); }
   if ((el = hit("[data-wgen]"))) return wgenOpen(-1, el.dataset.wgen);
   if ((el = hit("[data-wtab]"))) { state.wallTab = el.dataset.wtab; return render(); }
   if ((el = hit("[data-mk]"))) { state.mineKind = el.dataset.mk; return render(); }

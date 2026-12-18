@@ -111,7 +111,6 @@ void ShowMode(UiMode mode) {
         state.lifecycle.CancelDetails();
         if (mode == UiMode::kPreview) {
             ScreenPaintCoalesceReset(&state.wallpaper_paint);
-            state.list.screen_change = false;
         }
         state.mode = mode;
     }
@@ -147,14 +146,19 @@ bool WallpaperPageRepeatStep(int page_delta) {
         return false;
     }
     Wallpaper_State().list.list_page = next;
-    RequestWallpaperListRebuild(true);
+    RequestWallpaperListRebuild();
     return page_delta < 0 ? Wallpaper_State().list.list_page > 0 : Wallpaper_State().list.list_page < last;
 }
 
 static bool CancelWallpaperBatchForKey(const char* key) {
-    if (!key || Wallpaper_State().mode != UiMode::kList ||
-        (!Wallpaper_State().list.multi && !Wallpaper_OperationPending(WallpaperOperation::Delete)) ||
-        (std::strcmp(key, "vk_prev") != 0 && std::strcmp(key, "vk_home") != 0)) {
+    const auto& state = Wallpaper_State();
+    if (!key || state.mode != UiMode::kList ||
+        (!state.list.multi && !Wallpaper_OperationPending(WallpaperOperation::Delete))) {
+        return false;
+    }
+    // Valet 页头没有独立的阅读主题管理开关：上一页 / Home 都退出多选。
+    const bool previous_cancels = std::strcmp(key, "vk_prev") == 0;
+    if (!previous_cancels && std::strcmp(key, "vk_home") != 0) {
         return false;
     }
     if (!ScreenLvAsync([](void*) { OnWpMultiCancel(nullptr); })) {
@@ -214,9 +218,8 @@ bool Wallpaper_OnVkKey(const char* key) {
         return false;
     }
     if (std::strcmp(key, "vk_prev") == 0) {
-        if (Wallpaper_State().list.list_page > 0) {
-            --Wallpaper_State().list.list_page;
-            RequestWallpaperListRebuild(true);
+        if (Wallpaper_State().list.list_page > 0 || Wallpaper_State().list.multi) {
+            WallpaperPageRepeatStep(-1);
             return true;
         }
         if (Wallpaper_ReturnToReading(true)) {
@@ -225,10 +228,7 @@ bool Wallpaper_OnVkKey(const char* key) {
         return false;
     }
     if (std::strcmp(key, "vk_next") == 0) {
-        if (Wallpaper_State().list.list_page + 1 < Wallpaper_ListPageCount()) {
-            ++Wallpaper_State().list.list_page;
-            RequestWallpaperListRebuild(true);
-        }
+        WallpaperPageRepeatStep(1);
         return true;
     }
     if (s_return_to_reading && std::strcmp(key, "vk_home") == 0) {
@@ -255,8 +255,6 @@ void Wallpaper_OnScreenDeleted(lv_event_t* e) {
     Wallpaper_State().preview.adjust_open = false;
     ResetOrientState();
     Wallpaper_State().list.selected.clear();
-    Wallpaper_State().list.suppress_click_until_us = 0;
-    Wallpaper_State().list.suppress_click_idx = -1;
     Wallpaper_CancelRequest();
     Wallpaper_State().request.reset();
     Wallpaper_State().apply_request = nullptr;
@@ -293,15 +291,12 @@ lv_obj_t* WallpaperScreen::Create() {
     s_open_reading = false;
     Wallpaper_State().list.kind_total[0] = Wallpaper_State().list.kind_total[1] = -1;
     Wallpaper_State().list.total = -1;
-    Wallpaper_State().list.screen_change = false;
     Wallpaper_State().preview.idx = -1;
     Wallpaper_State().preview.peek = false;
     Wallpaper_State().list.multi = false;
     Wallpaper_State().preview.adjust_open = false;
     ResetOrientState();
     Wallpaper_State().list.selected.clear();
-    Wallpaper_State().list.suppress_click_until_us = 0;
-    Wallpaper_State().list.suppress_click_idx = -1;
     ScreenPaintCoalesceReset(&Wallpaper_State().wp_check_paint);
     ScreenPaintCoalesceReset(&Wallpaper_State().wallpaper_paint);
 
@@ -316,13 +311,8 @@ lv_obj_t* WallpaperScreen::Create() {
     }
     // 禁止在 LVGL 任务读 NVS：只用内存缓存 / SD 回退；NVS 由后台 hydrate。
     RefreshActiveName();
-    if (Wallpaper_State().sd_ready) {
-        CollectWallpapers();
-    } else {
-        Wallpaper_State().list.files.clear();
-        Wallpaper_State().list.thumbs.clear();
-    }
-    Wallpaper_State().list.selected.clear();
+    Wallpaper_State().list.files.clear();
+    Wallpaper_State().list.thumbs.clear();
 
     ScreenSetIsHome(false);
 
@@ -366,6 +356,10 @@ lv_obj_t* WallpaperScreen::Create() {
     BuildListBody(scr, top);
     BuildPreviewBody(scr, top);
     BuildFooter(scr);
+    // 目录预取使用当前主题的缩略图尺寸，必须在九宫格布局完成后启动。
+    if (Wallpaper_State().sd_ready) {
+        CollectWallpapers();
+    }
     Wallpaper_State().lifecycle.Bind(scr, {PollPendingWork, [](UiPagePowerEvent event) {
         if (event == UiPagePowerEvent::PauseImages || event == UiPagePowerEvent::ResumeImages ||
             event == UiPagePowerEvent::FinishResume) {

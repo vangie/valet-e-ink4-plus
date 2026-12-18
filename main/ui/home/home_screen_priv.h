@@ -10,6 +10,7 @@
 #include "ui/common/drawing/ui_scale.h"
 #include "ui/common/drawing/display_orient.h"
 #include "config.h"
+#include "sysmgmt/storage/user_config.h"
 #include "ui/common/widgets/screen_common.h"
 
 // 下列 px 源值对齐 397 home_screen.cc，经 UiSx/UiSy 映射到 470 可绘区
@@ -49,8 +50,8 @@ constexpr lv_coord_t HOME_SLASH_PAD_SLANT = UiSx(10);
 constexpr lv_coord_t HOME_SLASH_PAD_COL = UiSx(14);
 constexpr lv_coord_t HOME_SLASH_NAME_NUDGE_R = UiSx(12);
 constexpr lv_coord_t HOME_SLASH_BORDER_W = UiSx(4);
-static_assert(BOARD_HOME_STYLE_DEFAULT >= HomeScreen::kCardStyleWhite &&
-              BOARD_HOME_STYLE_DEFAULT <= HomeScreen::kCardStylePixel);
+static_assert(BOARD_HOME_STYLE_DEFAULT >= kHomeStyleWhite &&
+              BOARD_HOME_STYLE_DEFAULT <= kHomeStylePixel);
 
 // Valet 默认：斜切（官方默认由板级 BOARD_HOME_STYLE_DEFAULT 维护，是黑色描边）
 #define HOME_APP_CARD_STYLE_DEFAULT HomeScreen::kCardStyleSlash
@@ -99,8 +100,6 @@ extern lv_obj_t* Home_scr;
 extern int Home_page;
 extern bool Home_slash_layout;
 extern lv_coord_t Home_slash_apps_h;
-extern int Home_card_style;
-extern bool Home_card_style_ready;
 
 /** @brief 灰网点纹理图 */
 const lv_image_dsc_t* Home_GrayDitherImg();

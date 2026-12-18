@@ -20,9 +20,14 @@ public:
 private:
     bool acquired_ = false;
 };
-enum class NetworkWifiSwitchState { kIdle, kSwitching, kFailed };
+
+enum class NetworkSwitchState { kIdle, kEnabling, kDisabling, kFailed };
+
+inline bool NetworkSwitchBusy(NetworkSwitchState state) {
+    return state == NetworkSwitchState::kEnabling || state == NetworkSwitchState::kDisabling;
+}
+
 enum class NetworkSettingsOperation { QuerySim, SwitchSim, SwitchNetwork };
-enum class NetworkSettingsProgress { Queued, Query, Offline, Select, Online, Reconnecting };
 enum class NetworkSignalKind { Unsupported, WifiDisconnected, WifiReadFailed, WifiSignal,
                                CellUnavailable, CellUnknown, CellSignal };
 
@@ -37,12 +42,15 @@ struct NetworkSettingsResult {
     NetworkSettingsOperation operation = NetworkSettingsOperation::QuerySim;
     NetworkType target_type{}; // 网络切换目标，等待重启期间供页面保持一致显示
     int target_slot = 0; // SIM 输入，0为外置卡，1为内置卡
-    std::atomic<NetworkSettingsProgress> progress{NetworkSettingsProgress::Queued};
+    int64_t query_deadline_us = 0; // 设置页查询从提交起计时，包含网络队列等待
     std::atomic<bool> completed{false};
     bool ok = false;
     bool sim_preference_saved = true; // 调制解调器已接受切卡；本机缓存可能保存失败
     bool sim_reconnected = false; // 新卡是否已重新连上 4G；与卡槽设置分开
     char error[96] = {};
+
+    /** @brief 操作尚未完成且未超过查询时限。 */
+    bool Pending() const;
 };
 
 using NetworkSettingsRequest = std::shared_ptr<const NetworkSettingsResult>;
@@ -59,8 +67,8 @@ bool NetworkSettingsSupportsCellular();
 /** @brief 查询当前蜂窝模式的用户开关。 */
 bool NetworkCellularIsEnabled();
 
-/** @brief 查询下拉面板蜂窝开关的异步操作状态。 */
-NetworkWifiSwitchState NetworkCellularGetSwitchState();
+/** @brief 查询设置页与快捷面板共用的蜂窝开关状态。 */
+NetworkSwitchState NetworkCellularGetSwitchState();
 
 /** @brief 异步切换并保存蜂窝开关，关闭射频时不切断共享电源。 */
 void NetworkCellularToggle();
@@ -77,10 +85,10 @@ class Nt26Board;
 /** @brief Read the modem's active SIM slot. Requires an acquired NetworkModemSession. */
 int NetworkReadActiveSimSlot(Nt26Board& board, uint32_t timeout_ms);
 
-/** @brief 加载SIM配置并查询实际槽位，已有操作执行中或投递失败返回空。 */
+/** @brief 优先加载已保存的卡槽，仅在模组就绪时回读，查询限时 3 秒。 */
 NetworkSettingsRequest NetworkSettingsQuerySim();
 
-/** @brief 切换SIM并重新连接；失败尝试恢复射频。 */
+/** @brief 切换 SIM 并保存回读确认的槽位，蜂窝网络在后台重新连接。 */
 NetworkSettingsRequest NetworkSettingsSwitchSim(int slot);
 
 /** @brief 保存网络类型并交由板级实现完成切换与重启。 */
@@ -93,7 +101,7 @@ NetworkSettingsRequest NetworkSettingsCurrent();
 std::shared_ptr<const NetworkSignalResult> NetworkSettingsSampleSignal(bool cellular_only = false);
 
 /** @brief 查询设置页与快捷面板共用的Wi-Fi开关状态。 */
-NetworkWifiSwitchState NetworkWifiGetSwitchState();
+NetworkSwitchState NetworkWifiGetSwitchState();
 
 /** @brief 在Wi-Fi模式下异步切换并保存开关，执行期间忽略重复点击。 */
 void NetworkWifiToggle();

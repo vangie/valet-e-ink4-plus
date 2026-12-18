@@ -7,7 +7,23 @@
 #include "config.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "sdkconfig.h"
+#include "wifi_station.h"
+#include "ui/common/drawing/ui_scale.h"
 #include "business/telephony/ringtone_preferences.h"
+#include "ui/common/runtime/page_lifecycle.h"
+#include "ui/common/drawing/font/font_awesome.h"
+#include "ui/common/drawing/adapter/epd_refresh.h"
+#include "boards/common/display/frontlight.h"
+#include "boards/common/board/board.h"
+#include "boards/common/bluetooth/ble_page_turner.h"
+#include "boards/common/storage/sd_log_writer.h"
+#include "business/bluetooth/bluetooth_control.h"
+#include "business/network/network_settings.h"
+#include "infra/storage/sd_paths.h"
+#include "assets/lang_screen.h"
+#include "assets/lang_bluetooth.h"
+#include "assets/lang_cellular.h"
+#include "ui/apps/settings/settings_font_tab.h"
 #include "ui/apps/settings/settings_datetime_tab.h"
 #include "ui/apps/settings/settings_incoming_tab.h"
 #include "assets/lang_config.h"
@@ -48,6 +64,9 @@
 #include "ui/common/drawing/font/fontpack_lvgl.h"
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "ui/common/runtime/haptic_feedback.h"
+#include "ui/apps/settings/bluetooth/bluetooth_screen.h"
+#include "ui/common/widgets/screen_common.h"
+#include "ui/common/widgets/screen_layout.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/runtime/page_lifecycle.h"
@@ -62,7 +81,7 @@ static constexpr const char* kScreenId = "settings";
 enum class SettingsTab : int {
     kNetwork = 0,
     kLanguage = 2,
-    kIncomingCall = 18,  // 来电铃声与震动（2.0.90；官方是 17，Valet 的 17 已是存储页）
+    kIncomingCall = 18,  // 来电与短信通知（2.0.90；官方是 17，Valet 的 17 已是存储页）
     kPower = 4,
     kFrontlight = 5,  // Valet: the whole 显示 page (light, refresh, standby, app grid, black depth)
     kConversation = 6,
@@ -140,7 +159,7 @@ static lv_obj_t* s_status_battery = nullptr; // the status bar's battery text, k
 static SettingsTab s_pending_tab = SettingsTab::kNetwork;
 static bool s_open_overview = true;
 static bool s_open_shelf_direct = false;
-static int s_reload_group = -1;   // ReloadAppearance: the group page to show again
+static int s_reload_group = -1;   // CreateCurrent: the group page to show again
 static lv_obj_t* s_settings_scr = nullptr;
 static uint32_t s_settings_generation = 0;
 
@@ -777,6 +796,7 @@ static void ShowOverview() {
     for (int i = 0; i < 6; ++i) AddRow(Text(kGroups[i].zh, kGroups[i].en), descriptions[i], OpenGroup, i, kGroupGlyphs[i]);
 }
 static bool NavigateUp() {
+    ScreenCommon_CancelPendingNavigation();
     if (BluetoothScreen::DismissOverlay()) return true;
     // The system font page: from a font's preview back to the list first.
     if (s_ui.content_built && s_ui.active_tab >= 0 && kTabs[s_ui.active_tab].id == SettingsTab::kFont &&
@@ -1050,16 +1070,17 @@ lv_obj_t* SettingsScreen::CreateKeys() {
     return CreateInternal();
 }
 
-void SettingsScreen::ReloadAppearance() {
-    // Rebuild in the new language (or look) on the page that was showing. 2.0.90: wait until the
-    // panel can draw before replacing, keeping the back stack (ScreenNavigateReplace).
-    ScreenNavigateReplace([] {
-        const bool tab = s_ui.content_built && s_ui.active_tab >= 0 && s_ui.active_tab < kTabCount;
-        s_pending_tab = tab ? kTabs[s_ui.active_tab].id : SettingsTab::kNetwork;
-        s_open_overview = !tab;
-        s_reload_group = tab ? -1 : s_ui.group;
-        return CreateInternal();
-    });
+lv_obj_t* SettingsScreen::CreateCurrent() {
+    // Rebuild in the new language (or look) on the page that was showing, keeping its scroll position.
+    const int offset = s_ui.content_page ? static_cast<int>(lv_obj_get_scroll_y(s_ui.content_page)) : 0;
+    const bool tab = s_ui.content_built && s_ui.active_tab >= 0 && s_ui.active_tab < kTabCount;
+    s_pending_tab = tab ? kTabs[s_ui.active_tab].id : SettingsTab::kNetwork;
+    s_open_overview = !tab;
+    s_reload_group = tab ? -1 : s_ui.group;
+    auto* screen = CreateInternal();
+    lv_obj_update_layout(s_ui.content_page);
+    lv_obj_scroll_to_y(s_ui.content_page, offset, LV_ANIM_OFF);
+    return screen;
 }
 
 void SettingsScreen::SetTitle(const char* title) {

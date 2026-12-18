@@ -53,11 +53,8 @@ void OnContinueReadingClicked(lv_event_t* e);
 /** @brief 「我的书架」点击 */
 void OnOpenShelfClicked(lv_event_t* e);
 
-/** @brief 在阅读首页启动可取消的进度同步（2.0.90，实现在 book_shelf_sync.cc；Valet 首页暂未放入口） */
+/** @brief 在阅读首页或阅读主题书架启动可取消的进度同步。 */
 void OnReadingSyncClicked(lv_event_t* event);
 
-/** @brief 异步回到阅读首页 */
+/** @brief 异步回到阅读首页，阅读主题直接返回系统入口。 */
 void BackToReadingHomeAsync(void* user_data);
-
-/** @brief 异步回到书架/书库 */
-void BackToLibraryAsync(void* user_data);

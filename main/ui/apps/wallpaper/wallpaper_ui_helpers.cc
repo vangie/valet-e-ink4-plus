@@ -1,9 +1,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
-#include <new>
 #include <string>
-#include <esp_log.h>
 #include <lvgl.h>
 #include "ui/apps/wallpaper/wallpaper_ui_helpers.h"
 #include "ui/apps/wallpaper/preview/wallpaper_preview.h"
@@ -11,9 +9,7 @@
 #include "assets/lang_wallpaper.h"
 #include "business/reader/reader.h"
 #include "business/reader/text_encoding.h"
-#include "business/wallpaper/wallpaper_active.h"
 #include "ui/common/drawing/font/ui_fonts.h"
-#include "business/reader/book_reader_prefs.h"
 #include "ui/common/widgets/screen_text.h"
 #include "ui/common/widgets/storage_error_text.h"
 #include "ui/apps/wallpaper/wallpaper_screen_priv.h"
@@ -167,8 +163,6 @@ void UpdatePreviewMeta() {
         return;
     }
     const FileEntry& fe = Wallpaper_State().list.files[static_cast<size_t>(Wallpaper_State().preview.idx)];
-    const bool shutdown_on = !Wallpaper_State().shutdown_name.empty() && Wallpaper_State().shutdown_name == fe.name;
-    const bool standby_on = !Wallpaper_State().standby_name.empty() && Wallpaper_State().standby_name == fe.name;
 
     // 删除/保存状态放在文件大小左侧，不盖预览图
     const char* left_hint = nullptr;
@@ -208,16 +202,17 @@ void UpdatePreviewMeta() {
     };
 
     // 大小在页头；这里只写用在哪（黑底角标，同网格）
-    if (shutdown_on) {
+    if (Wallpaper_State().shutdown_name == fe.name) {
         make_chip(LangString_WALLPAPER_CHIP_SHUTDOWN, true);
     }
-    if (standby_on) {
+    if (Wallpaper_State().standby_name == fe.name) {
         make_chip(LangString_WALLPAPER_CHIP_STANDBY, true);
     }
 }
 
 void UpdateEnableButtonUi() {
-    if (!Wallpaper_State().screen_alive) {
+    const auto& state = Wallpaper_State();
+    if (!state.screen_alive) {
         return;
     }
     UpdatePreviewMeta();
@@ -301,6 +296,33 @@ void DrawMoonTipIcon(lv_obj_t* parent) {
     lv_obj_align(cut, LV_ALIGN_CENTER, 3, -1);
     lv_obj_clear_flag(cut, LV_OBJ_FLAG_CLICKABLE);
     Wallpaper_DisableScroll(cut);
+}
+
+// 阅读背景的角标：展开的书本，使用与阅读设置图标相同的 A1 透明蒙版。
+void DrawBookTipIcon(lv_obj_t* parent) {
+    static constexpr uint8_t pixels[] = {
+        0x18, 0x18, 0x1e, 0x78, 0xde, 0x7b, 0xde, 0x7b,
+        0xde, 0x7b, 0xde, 0x7b, 0xde, 0x7b, 0xde, 0x7b,
+        0xde, 0x7b, 0xc6, 0x63, 0xc0, 0x03, 0xf8, 0x1f,
+        0x1f, 0xf8, 0x03, 0xc0,
+    };
+    static const lv_image_dsc_t icon = [] {
+        lv_image_dsc_t d{};
+        d.header.magic = LV_IMAGE_HEADER_MAGIC;
+        d.header.cf = LV_COLOR_FORMAT_A1;
+        d.header.w = 16;
+        d.header.h = 14;
+        d.header.stride = 2;
+        d.data_size = sizeof(pixels);
+        d.data = pixels;
+        return d;
+    }();
+    lv_obj_t* book = lv_image_create(MakeTipBadge(parent));
+    lv_image_set_src(book, &icon);
+    lv_obj_set_style_image_recolor(book, UiColorForeground(), 0);
+    lv_obj_set_style_image_recolor_opa(book, LV_OPA_COVER, 0);
+    lv_obj_center(book);
+    Wallpaper_DisableScroll(book);
 }
 
 void Wallpaper_ShowMessage(lv_obj_t* host, const char* text) {

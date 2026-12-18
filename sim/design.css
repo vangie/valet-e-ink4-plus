@@ -1476,3 +1476,35 @@ div.v-row { box-sizing: border-box; }
 
 /* 设备页七行：真机每行 112 px（1/3 = 37 px），一屏放得下 */
 .v-rows.is-seven .v-row { min-height: 37px; }
+
+/* 2.0.93 下拉面板套餐余额进度条（QUICK_BALANCE，4G 已连接时显示） */
+.q-balance { display: flex; align-items: center; gap: 5px; padding: 4px 10px; }
+.q-balance span { font-size: 10px; min-width: 24px; }
+.q-balance-bar { flex: 1; height: 5px; border: 1px solid var(--ink); border-radius: 3px; overflow: hidden; background: var(--paper); }
+.q-balance-fill { height: 100%; background: var(--ink); }
+.q-balance-pct { font-size: 10px; min-width: 36px; text-align: right; }
+
+/* 2.0.91 短信列表 — Valet 风格 */
+.v-sms-list { display: flex; flex-direction: column; }
+.v-sms-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--g2); background: none; text-align: left; cursor: pointer; }
+.v-sms-row.unread { background: none; }
+.v-sms-row.unread .v-sms-body b { font-weight: 700; }
+.v-sms-av { flex: none; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; background: var(--ink); color: var(--paper); font-size: 11px; font-weight: 700; clip-path: polygon(14% 0%, 86% 0%, 100% 50%, 86% 100%, 14% 100%, 0% 50%); }
+.v-sms-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.v-sms-body b { font-size: 11px; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.v-sms-body em { font-style: normal; font-size: 9.5px; color: var(--g1); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.v-sms-row.unread .v-sms-body em { color: var(--ink); }
+.v-sms-meta { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.v-sms-meta small { font-size: 9px; color: var(--g1); }
+/* 未读角标：实心方块，和 Valet 待办勾格一致 */
+.v-sms-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 14px; height: 14px; padding: 0 3px; background: var(--ink); color: var(--paper); font-size: 8px; font-weight: 700; }
+.v-sms-count { font-size: 9px; font-weight: 600; color: var(--g1); }
+
+/* 2.0.92 文件管理器 — Valet 斜切格 */
+.v-files-pane { padding: 0; }
+.v-files-grid .v-slant { height: 48px; }
+.v-files-grid .v-slant > button { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 4px 8px; font-size: 9.5px; overflow: hidden; }
+.v-files-grid .v-slant > button b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90px; display: block; }
+.v-files-grid .v-slant > button em { font-style: normal; font-size: 8.5px; color: var(--g1); white-space: nowrap; }
+.v-files-grid .v-slant > button.on em { color: var(--paper); }
+.v-files-grid .v-slant > button svg { flex: none; opacity: 0.7; }

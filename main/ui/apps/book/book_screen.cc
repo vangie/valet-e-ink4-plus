@@ -1,7 +1,10 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <new>
 #include <string>
+#include <utility>
+#include <vector>
 #include <esp_log.h>
 #include <lvgl.h>
 #include <sys/stat.h>
@@ -48,6 +51,8 @@ ScreenPaintCoalesce s_reader_paint{};
 ScreenPaintCoalesce s_shelf_check_paint{};
 ScreenPaintCoalesce s_toc_paint{};
 ScreenPaintCoalesce s_settings_sheet_paint{};  // 设置卡：连点只记状态，抬起后一次刷控件
+
+BookUiState::BookUiState() {}
 
 static BookUiState s_ui_state;
 
@@ -160,39 +165,34 @@ static void LoadRecentProgress(void* arg) {
 
 static std::string s_boot_resume_path;
 
-static lv_obj_t* CreateBookHome(bool continue_latest, const std::string& resume_path = {}) {
+void PrepareBookEntry(BookUiState::NavRoot root) {
     auto& st = Book_State();
     CancelShelfDirectory();
     ReleaseReaderSessionForLeave();
     st.shelf.shelf_multi = false;
     st.shelf.shelf_selected.clear();
-    st.shelf.shelf_suppress_click_until_us = 0;
-    st.shelf.shelf_suppress_click_idx = -1;
     st.shelf.multi_bar = nullptr;
-    st.shelf.back_root = BookUiState::NavRoot::kHome;
+    st.shelf.shelf_back_btn = nullptr;
+    st.shelf.shelf_manage_btn = nullptr;
+    st.shelf.reading_layout = root == BookUiState::NavRoot::kShelf && UiThemeIsReading();
+    st.shelf.back_root = root;
     CancelListCoverFill();
     st.shelf.recent_covers.clear();
     st.shelf.shelf_covers.clear();
 
+    ScreenPaintCoalesceReset(&s_shelf_check_paint);
     ScreenSetIsHome(false);
+}
 
-    if (continue_latest && !ReaderWorkersBusy() && !st.reader.deferred_cleanup &&
-        SdCardManager::GetInstance().IsMounted()) {
-        const std::string latest = resume_path.empty() ? BookHomeSnapshotLoadLatestAbsPath() : resume_path;
-        if (!latest.empty()) {
-            BookInfo info;
-            info.path = latest;
-            info.title = TitleFromPath(latest.c_str());
-            info.format = DetectFormatByPath(latest.c_str());
-            st.shelf.books = {info};
-            for (size_t i = 0; i < st.shelf.books.size(); ++i) {
-                if (st.shelf.books[i].path == latest) {
-                    st.shelf.selected = static_cast<int>(i);
-                    return CreateReaderScreen(st.shelf.books[i]);
-                }
-            }
-        }
+lv_obj_t* BookScreen::Create() {
+    auto& st = Book_State();
+    if (UiThemeIsReading()) {
+        st.shelf.list_page = 0;
+        st.shelf.shelf_dir = kDefaultBooksDir;
+        st.shelf.shelf_query.clear();
+        return CreateBookshelfScreen();
     }
+    PrepareBookEntry(BookUiState::NavRoot::kHome);
 
     lv_obj_t* scr = lv_obj_create(nullptr);
     lv_obj_set_style_bg_color(scr, UiColorBackground(), 0);
@@ -220,7 +220,7 @@ static lv_obj_t* CreateBookHome(bool continue_latest, const std::string& resume_
         },
         LV_EVENT_DELETE, nullptr);
 
-    EpdStatusBar status = ScreenCreateStatusBar(scr, false);
+    EpdStatusBar status = ScreenCreateStatusBar(scr, false, false); // left_clock=false, 不画底边横线
     st.reader.status_label = status.status_label;
     if (status.notification_label) {
         lv_obj_add_flag(status.notification_label, LV_OBJ_FLAG_HIDDEN);
@@ -307,12 +307,29 @@ static lv_obj_t* CreateBookHome(bool continue_latest, const std::string& resume_
     return scr;
 }
 
-lv_obj_t* BookScreen::Create() {
-    return CreateBookHome(false);
+lv_obj_t* BookScreen::CreateLatest() {
+    return CreateRecent(BookHomeSnapshotLoadLatestAbsPath());
 }
 
-lv_obj_t* BookScreen::CreateLatest() {
-    return CreateBookHome(true);
+lv_obj_t* BookScreen::CreateRecent(const std::string& path) {
+    if (path.empty() || !SdCardManager::GetInstance().IsMounted()) {
+        return Create();
+    }
+    PrepareBookEntry(BookUiState::NavRoot::kHome);
+    auto& shelf = Book_State().shelf;
+    shelf.books.clear();
+    try {
+        auto& book = shelf.books.emplace_back();
+        book.path = path;
+        book.title = TitleFromPath(path.c_str());
+        book.format = DetectFormatByPath(path.c_str());
+    } catch (const std::bad_alloc&) {
+        shelf.books.clear();
+        ESP_LOGE(TAG, "operation=open_recent stage=prepare_book result=no_memory");
+        return Create();
+    }
+    shelf.selected = 0;
+    return CreateReaderScreen(shelf.books.front());
 }
 
 lv_obj_t* BookScreen::CreateShelf() {
@@ -359,7 +376,7 @@ lv_obj_t* BookScreen::CreateBootResume() {
         return HomeScreen::Create();
     }
     ESP_LOGI("BookBoot", "restoring reader");
-    return CreateBookHome(true, path);
+    return CreateRecent(path);
 }
 
 bool BookScreen::PreparePowerOff() {

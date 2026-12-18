@@ -8,10 +8,14 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include "sdkconfig.h"
+#include "sysmgmt/storage/user_config.h"
 #include "sysmgmt/tasks/task_executor.h"
 #include "business/conversation/conversation_presentation.h"
 #include "ui/home/pixel/home_pixel.h"
 #include "ui/home/valet_page.h"
+#include "ui/home/reading/home_reading.h"
+#include "ui/home/reading/reading_apps.h"
+#include "ui/home/reading/reading_nav.h"
 #include "assets/lang_config.h"
 #include "boards/common/storage/SdCardManager.hpp"
 #include "boards/common/storage/sd_access.h"
@@ -76,7 +80,7 @@ static AppEntry BuiltinApp(UiAppId id) {
     return entry;
 }
 
-// Valet app pages, in the order of the design: the assistant is not listed
+// 根据当前主题分页，新增应用排在内置应用之后。// Valet app pages, in the order of the design: the assistant is not listed
 // because Ask and Call are the first page; the shelf gets its own entry.
 static constexpr UiAppId kBuiltinValetAppsBeforeShelf[] = {UiAppId::Book};
 static constexpr UiAppId kBuiltinValetAppsAfterShelf[] = {
@@ -144,29 +148,54 @@ void Home_SetAppIcon(lv_obj_t* image, const AppEntry& entry, int edge, const cha
                  static_cast<int>(info_result), static_cast<unsigned>(header.w), static_cast<unsigned>(header.h));
     }
     const bool native_size = valid_size && header.w <= edge && header.h <= edge;
+    const bool enlarge_files = valid_size && entry.builtin_id == UiAppId::Files && fallback == nullptr;
     // 空间足够时保留原像素，避免轻微放大后二值化造成边缘凸点。
-    lv_image_set_inner_align(image, native_size ? LV_IMAGE_ALIGN_CENTER : LV_IMAGE_ALIGN_CONTAIN);
-    lv_image_set_antialias(image, !native_size);
+    lv_image_set_inner_align(image, native_size || enlarge_files ? LV_IMAGE_ALIGN_CENTER : LV_IMAGE_ALIGN_CONTAIN);
+    if (enlarge_files) {
+        // 文件夹图标的透明留白足够让轮廓放大 10%，仍能放进原图标区域。
+        const int source_edge = std::max(header.w, header.h);
+        const int fitted_edge = std::min(edge, source_edge);
+        lv_image_set_scale(image, 11 * fitted_edge * LV_SCALE_NONE / (10 * source_edge));
+    }
+    lv_image_set_antialias(image, !native_size || enlarge_files);
     lv_obj_clear_flag(image, LV_OBJ_FLAG_CLICKABLE);
 }
 
 static void Home_RefreshInstalledApps(std::vector<AppStoreItem> items) {
     kApps.clear();
     kSlashApps.clear();
-    for (const auto id : kBuiltinApps) {
-        kApps.push_back(BuiltinApp(id));
-    }
-    for (const auto id : kBuiltinSlashApps) {
-        kSlashApps.push_back(BuiltinApp(id));
+    if (UiThemeIsReading()) {
+        for (const auto id : {UiAppId::Wallpaper, UiAppId::Assistant, UiAppId::Cloud, UiAppId::Checklist,
+                              #if !CONFIG_PRODUCT_GLOBAL
+                              UiAppId::WorkBuddy,
+                              #endif
+                              UiAppId::Files, UiAppId::Store}) {
+            kApps.push_back(BuiltinApp(id));
+        }
+    } else {
+        for (const auto id : kBuiltinApps) {
+            kApps.push_back(BuiltinApp(id));
+        }
+        for (const auto id : kBuiltinSlashApps) {
+            kSlashApps.push_back(BuiltinApp(id));
+        }
     }
     #if BOARD_HAS_CELLULAR_VOICE && !CONFIG_PRODUCT_GLOBAL
-    if (UiGetAppInfo(UiAppId::Phone).name != nullptr) {
-        kApps.push_back(BuiltinApp(UiAppId::Phone));
-        kSlashApps.push_back(BuiltinApp(UiAppId::Phone));
+    for (const auto id : {UiAppId::Phone, UiAppId::Sms}) {
+        if (UiGetAppInfo(id).name != nullptr) {
+            kApps.push_back(BuiltinApp(id));
+            if (!UiThemeIsReading()) {
+                kSlashApps.push_back(BuiltinApp(id));
+            }
+        }
     }
     #endif
-    kApps.push_back(BuiltinApp(UiAppId::Store));
-    kSlashApps.push_back(BuiltinApp(UiAppId::Store));
+    if (!UiThemeIsReading()) {
+        kApps.push_back(BuiltinApp(UiAppId::Store));
+        kSlashApps.push_back(BuiltinApp(UiAppId::Store));
+        kApps.push_back(BuiltinApp(UiAppId::Files));
+        kSlashApps.push_back(BuiltinApp(UiAppId::Files));
+    }
     kValetApps.clear();
     for (const auto id : kBuiltinValetAppsBeforeShelf) {
         kValetApps.push_back(BuiltinApp(id));
@@ -176,14 +205,18 @@ static void Home_RefreshInstalledApps(std::vector<AppStoreItem> items) {
         kValetApps.push_back(BuiltinApp(id));
     }
     kValetApps.push_back(BuiltinApp(UiAppId::Store));
+    if (UiGetAppInfo(UiAppId::Files).name != nullptr) kValetApps.push_back(BuiltinApp(UiAppId::Files));
     if (UiGetAppInfo(UiAppId::Phone).name != nullptr) kValetApps.push_back(BuiltinApp(UiAppId::Phone));
+    if (UiGetAppInfo(UiAppId::Sms).name != nullptr) kValetApps.push_back(BuiltinApp(UiAppId::Sms));
     kValetApps.push_back(BuiltinApp(UiAppId::Settings));
     s_home_installed = std::move(items);
     for (const auto& item : s_home_installed) {
         const AppEntry entry = {"A:ic_app_home_task.spng", nullptr, item.app_id, item.name, item.name_en};
         kApps.push_back(entry);
-        kSlashApps.push_back(entry);
         kValetApps.push_back(entry);
+        if (!UiThemeIsReading()) {
+            kSlashApps.push_back(entry);
+        }
     }
     kTotalApps = static_cast<int>(kApps.size());
     kSlashAppCount = static_cast<int>(kSlashApps.size());
@@ -195,8 +228,9 @@ static void Home_DeleteInstalledAppsTimer(lv_event_t* event) {
     lv_timer_delete(static_cast<lv_timer_t*>(lv_event_get_user_data(event)));
 }
 
-static void Home_PollInstalledApps(lv_timer_t*) {
-    if (!ScreenIsHome() || !SdCardManager::GetInstance().IsMounted()) {
+static void Home_PollInstalledApps(lv_timer_t* timer) {
+    if (lv_timer_get_user_data(timer) != Home_scr || Home_scr != lv_screen_active() ||
+        !SdCardManager::GetInstance().IsMounted()) {
         return;
     }
     const auto change_count = AppStoreInstalledAppsChangeCount();
@@ -240,7 +274,7 @@ static void Home_PollInstalledApps(lv_timer_t*) {
 
 static void Home_StartInstalledAppsTimer(lv_obj_t* screen) {
     s_home_failed_scan_change_count = 0;
-    auto* timer = lv_timer_create(Home_PollInstalledApps, 500, nullptr);
+    auto* timer = lv_timer_create(Home_PollInstalledApps, 500, screen);
     if (!timer) {
         ESP_LOGE(TAG, "app list timer failed");
         return;
@@ -256,16 +290,25 @@ bool Home_slash_layout = false;
 lv_coord_t Home_slash_apps_h = 0;
 
 int Home_PageCount() {
-    // Page 0 is the Valet home. The pixel theme draws six apps a page; every
-    // other style uses the Valet grid of ten.
-    if (Home_card_style != HomeScreen::kCardStylePixel) {
-        return 1 + (static_cast<int>(kValetApps.size()) + kHomeValetAppsPerPage - 1) / kHomeValetAppsPerPage;
+    if (UiThemeIsReading()) {
+        return (kTotalApps + kReadingAppsPerPage - 1) / kReadingAppsPerPage;
     }
-    return 1 + (kTotalApps + kAppsPerPage - 1) / kAppsPerPage;
+    if (HomeScreen::LoadCardStyle() == kHomeStylePixel) {
+        return 1 + (kTotalApps + kAppsPerPage - 1) / kAppsPerPage;
+    }
+    // Page 0 is the Valet home; the other styles use the Valet grid of ten apps.
+    return 1 + (static_cast<int>(kValetApps.size()) + kHomeValetAppsPerPage - 1) / kHomeValetAppsPerPage;
 }
 
 void Home_FillAppsPage() {
-    if (Home_card_style == HomeScreen::kCardStylePixel) {
+    if (UiThemeIsReading()) {
+        if (Home_apps) {
+            HomeReadingFillApps();
+            Home_UpdatePageIndicator();
+        }
+        return;
+    }
+    if (HomeScreen::LoadCardStyle() == kHomeStylePixel) {
         HomePixel_FillAppsPage();
         Home_UpdatePageIndicator();
         return;
@@ -339,6 +382,7 @@ void Home_UpdatePageIndicator() {
         lv_obj_set_style_bg_color(dot, UiColorForeground(), 0);
         lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
         lv_obj_clear_flag(dot, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_clear_flag(dot, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_center(dot);
     }
 }
@@ -354,7 +398,8 @@ static void Home_CreatePageIndicator(lv_obj_t* screen) {
     lv_obj_set_flex_flow(Home_page_lbl, LV_FLEX_FLOW_ROW);
     lv_obj_clear_flag(Home_page_lbl, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(Home_page_lbl, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_align(Home_page_lbl, LV_ALIGN_BOTTOM_MID, 0, -UiSy(8));
+    const int bottom = UiSy(8) + (UiThemeIsReading() ? kReadingNavigationHeight : 0);
+    lv_obj_align(Home_page_lbl, LV_ALIGN_BOTTOM_MID, 0, -bottom);
     Home_UpdatePageIndicator();
 }
 
@@ -365,13 +410,13 @@ static void Home_ApplyStorageApps(std::vector<AppStoreItem> items) {
     if (Home_page < 0 || Home_page >= pages) {
         Home_page = 0;
     }
-    if (old_pages != pages && Home_scr != nullptr && Home_page > 0 && Home_card_style == HomeScreen::kCardStylePixel) {
+    if (old_pages != pages && Home_scr != nullptr) {
         if (Home_page_lbl) {
             lv_obj_delete(Home_page_lbl);
         }
         Home_page_lbl = nullptr;
         Home_CreatePageIndicator(Home_scr);
-        if (Home_apps != nullptr && !Home_slash_layout && Home_card_style != HomeScreen::kCardStylePixel) {
+        if (Home_apps && !Home_slash_layout && !UiThemeIsReading() && HomeScreen::LoadCardStyle() != kHomeStylePixel) {
             lv_obj_t* hero = nullptr;
             lv_obj_t* parent = lv_obj_get_parent(Home_apps);
             const uint32_t count = lv_obj_get_child_count(parent);
@@ -388,7 +433,7 @@ static void Home_ApplyStorageApps(std::vector<AppStoreItem> items) {
         }
     }
     // The Valet app pages have no separate app container; rebuild the page.
-    if (Home_page > 0 && Home_card_style != HomeScreen::kCardStylePixel && Home_apps == nullptr) {
+    if (!UiThemeIsReading() && Home_page > 0 && HomeScreen::LoadCardStyle() != kHomeStylePixel && Home_apps == nullptr) {
         if (ScreenIsHome()) {
             ScreenNavigateTo(HomeScreen::Create);
         }
@@ -398,13 +443,12 @@ static void Home_ApplyStorageApps(std::vector<AppStoreItem> items) {
     }
     ESP_LOGI(TAG, "installed apps loaded in place count=%u", static_cast<unsigned>(s_home_installed.size()));
 }
-
 ScreenPaintCoalesce s_home_paint{};
 
 void Home_RequestFillAppsPage() {
     if (s_home_paint.paint == nullptr) {
         s_home_paint.paint = []() {
-            if (!ScreenIsHome() || Home_scr == nullptr) {
+            if (Home_scr != lv_screen_active() || (UiThemeIsReading() && !Home_apps)) {
                 return;
             }
             EpdRequestScreenChange();
@@ -420,8 +464,12 @@ bool HomeScreen::GoToFirstPage() {
         Home_page = 0;
         if (ScreenIsHome()) {
             if (changed) {
-                // Page 0 (Valet home) and the app pages are different screens: rebuild.
-                ScreenNavigateTo(HomeScreen::Create);
+                if (UiThemeIsReading()) {
+                    Home_RequestFillAppsPage();
+                } else {
+                    // Page 0 (Valet home) and the app pages are different screens: rebuild.
+                    ScreenNavigateTo(HomeScreen::Create);
+                }
             }
         } else {
             ScreenRequestHome();
@@ -435,13 +483,25 @@ bool HomeScreen::GoToFirstPage() {
 }
 
 bool HomePageRepeatStep(int page_delta) {
+    if (UiThemeIsReading() && !Home_apps) {
+        return false;
+    }
     const int pages = Home_PageCount();
     if (pages <= 1 || page_delta == 0) {
         return false;
     }
-    // 长按调度传入阅读器的十页步长，首页只取方向逐页走。Valet 首页到头就停（灰键上的字到头也没了），像素主题循环。
+    // 长按调度传入阅读器的十页步长，首页只取方向逐页走。阅读主题的应用页在边界停止；
+    // Valet 首页到头就停（灰键上的字到头也没了），像素主题循环。
     int next = Home_page + (page_delta > 0 ? 1 : -1);
-    if (Home_card_style != HomeScreen::kCardStylePixel) {
+    if (UiThemeIsReading()) {
+        if (next < 0 || next >= pages) {
+            return false;
+        }
+        Home_page = next;
+        Home_RequestFillAppsPage();
+        return true;
+    }
+    if (HomeScreen::LoadCardStyle() != kHomeStylePixel) {
         if (next < 0 || next >= pages) return true;
     } else {
         next = (next + pages) % pages;
@@ -450,6 +510,7 @@ bool HomePageRepeatStep(int page_delta) {
     g_valet_home_page = next;
     ScreenNavigateTo(HomeScreen::Create);
     return true;
+    return true;
 }
 
 bool Home_OnVkKey(const char* key) {
@@ -457,12 +518,15 @@ bool Home_OnVkKey(const char* key) {
         return false;
     }
     if (std::strcmp(key, "vk_home") == 0) {
+        if (UiThemeIsReading()) {
+            return false;
+        }
         HomeScreen::GoToFirstPage();
         return true;
     }
     if (std::strcmp(key, "vk_prev") == 0) {
-        HomePageRepeatStep(-1);
-        return true;
+        // 组合键在应用第一页交给公共返回逻辑，纯翻页由 Home_OnPageKey 消费。
+        return HomePageRepeatStep(-1) || !UiThemeIsReading();
     }
     if (std::strcmp(key, "vk_next") == 0) {
         HomePageRepeatStep(1);
@@ -475,7 +539,7 @@ static bool Home_OnPageKey(const char* key, bool long_press) {
     if (long_press) {
         VkPageRepeatTryStart(key, HomePageRepeatStep);
     } else {
-        Home_OnVkKey(key);
+        HomePageRepeatStep(std::strcmp(key, "vk_next") == 0 ? 1 : -1);
     }
     return true;
 }
@@ -513,7 +577,7 @@ void Home_LaunchAppAsync(void* user_data) {
     if (entry == nullptr || (entry->create == nullptr && entry->installed_id.empty() && entry->builtin_id == UiAppId::None)) {
         return;
     }
-    ESP_LOGI(TAG, "launch %s", Home_AppLabel(*entry));
+    ESP_LOGI(TAG, "operation=launch builtin=%u", static_cast<unsigned>(entry->builtin_id));
     if (!entry->installed_id.empty()) {
         for (const auto& item : s_home_installed) {
             if (item.app_id == entry->installed_id) {
@@ -528,7 +592,7 @@ void Home_LaunchAppAsync(void* user_data) {
     }
 }
 
-void Home_OnAppClicked(lv_event_t* e) {
+void Home_OnAppClicked(lv_event_t* e) try {
     lv_obj_t* obj = static_cast<lv_obj_t*>(lv_event_get_target(e));
     const AppEntry* entry = nullptr;
     while (obj != nullptr) {
@@ -546,9 +610,12 @@ void Home_OnAppClicked(lv_event_t* e) {
     }
     // 事件回调里删当前屏不安全，延后一拍再切（与返回键一致）
     auto* launch = new (std::nothrow) AppEntry(*entry);
-    if (launch && lv_async_call(Home_LaunchAppAsync, launch) != LV_RESULT_OK) {
+    if (!launch || lv_async_call(Home_LaunchAppAsync, launch) != LV_RESULT_OK) {
         delete launch;
+        ESP_LOGE(TAG, "operation=launch stage=queue result=no_memory");
     }
+} catch (const std::bad_alloc&) {
+    ESP_LOGE(TAG, "operation=launch stage=copy_entry result=no_memory");
 }
 
 lv_obj_t* Home_CreateAppCell(lv_obj_t* parent, const AppEntry& entry, int card_style) {
@@ -590,21 +657,10 @@ lv_obj_t* Home_CreateAppCell(lv_obj_t* parent, const AppEntry& entry, int card_s
     return cell;
 }
 
-int Home_card_style = HOME_APP_CARD_STYLE_DEFAULT;
-bool Home_card_style_ready = false;
-
+static int s_card_style = -1; // 首次加载前尚无缓存
 static std::mutex s_card_style_persist_mutex;  // 保护保存快照与任务归属
 static int s_pending_card_style = -1;          // 最新待保存的卡片样式
 static bool s_card_style_writer = false;       // 单一内部 RAM 写入任务
-
-static int Home_NormalizeCardStyle(int style) {
-    if (style == HomeScreen::kCardStyleWhite || style == HomeScreen::kCardStyleGray ||
-        style == HomeScreen::kCardStyleBorder || style == HomeScreen::kCardStyleSlash ||
-        style == HomeScreen::kCardStylePixel) {
-        return style;
-    }
-    return HOME_APP_CARD_STYLE_DEFAULT;
-}
 
 static void PersistCardStyleTask(void*) {
     unsigned failures = 0;
@@ -640,25 +696,28 @@ static void PersistCardStyleTask(void*) {
     }
 }
 
-static void Home_LoadCardStyleFromNvs() {
-    Settings settings("display", false);
-    Home_card_style =
-        Home_NormalizeCardStyle(static_cast<int>(settings.GetInt("card_style", HOME_APP_CARD_STYLE_DEFAULT)));
-    Home_card_style_ready = true;
-}
-
 int HomeScreen::LoadCardStyle() {
-    if (!Home_card_style_ready) {
-        // 首次读取：只读 NVS；之后一律走内存缓存，避免 LVGL 任务反复碰 flash。
-        Home_LoadCardStyleFromNvs();
+    if (s_card_style < 0) {
+        Settings settings("display", false);
+        const int style = settings.GetInt("card_style", HOME_APP_CARD_STYLE_DEFAULT);
+        // 共享配置可能来自其他板型，回退时仅更新本机缓存；Valet 默认斜切。
+        s_card_style = HomeStyleSupported(style) ? style : HOME_APP_CARD_STYLE_DEFAULT;
+        UiThemeSetReading(s_card_style == kHomeStyleReading);
     }
-    return Home_card_style;
+    return s_card_style;
 }
 
 void HomeScreen::SaveCardStyle(int style) {
-    style = Home_NormalizeCardStyle(style);
-    Home_card_style = style;
-    Home_card_style_ready = true;
+    if (!HomeStyleSupported(style)) {
+        return;
+    }
+    s_card_style = style;
+    const bool reading = style == kHomeStyleReading;
+    if (UiThemeIsReading() != reading) {
+        UiThemeSetReading(reading);
+        Home_page = 0;
+        Home_RefreshInstalledApps(std::move(s_home_installed));
+    }
     std::lock_guard<std::mutex> lock(s_card_style_persist_mutex);
     s_pending_card_style = style;
     if (s_card_style_writer) {
@@ -671,8 +730,9 @@ void HomeScreen::SaveCardStyle(int style) {
     }
 }
 
-lv_obj_t* HomeScreen::Create() {
+static lv_obj_t* CreateHomeScreen(bool apps) {
     HomePixel_Stop();
+    const int card_style = HomeScreen::LoadCardStyle();
     if (kApps.empty() || (s_home_loaded_change_count &&
                          s_home_loaded_change_count != AppStoreInstalledAppsChangeCount())) {
         Home_RefreshInstalledApps({});
@@ -680,7 +740,9 @@ lv_obj_t* HomeScreen::Create() {
     }
     lv_obj_t* scr = lv_obj_create(nullptr);
     Home_scr = scr;
-    Home_StartInstalledAppsTimer(scr);
+    if (!UiThemeIsReading() || apps) {
+        Home_StartInstalledAppsTimer(scr);
+    }
     lv_obj_set_style_bg_color(scr, UiColorBackground(), 0);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
     lv_obj_set_style_text_font(scr, UiFont(), 0);
@@ -689,9 +751,35 @@ lv_obj_t* HomeScreen::Create() {
     // 与其它 App 共用 ScreenCreateStatusBar 高度，勿再强制 HOME 专用高度（图标会相对上移）
     EpdStatusBar status = ScreenCreateStatusBar(scr);
 
+    if (UiThemeIsReading()) {
+        HomeHero_Teardown();
+        Home_apps = nullptr;
+        Home_page_lbl = nullptr;
+        if (apps) {
+            HomeReadingBuildApps(scr, status.height);
+            ReadingCreateNavigation(scr, ReadingTab::Apps);
+            Home_CreatePageIndicator(scr);
+        } else {
+            HomeReadingBuild(scr);
+            ReadingCreateNavigation(scr, ReadingTab::Home);
+        }
+        lv_obj_add_event_cb(scr, Home_OnHomeDeleted, LV_EVENT_DELETE, nullptr);
+        ScreenSetIsHome(!apps);
+        VkKey_AttachScreen(scr, apps ? "reading_apps" : kScreenId,
+                           VkKeyScreenDesc{apps ? HomeScreen::CreateApps : HomeScreen::Create,
+                                           Home_OnVkKey, nullptr, Home_OnBootLongPress, nullptr, nullptr,
+                                           Home_OnVkKeyLongPress, nullptr, Home_OnPageKey});
+        return scr;
+    }
+
+    const int pages = Home_PageCount();
+    if (Home_page >= pages || Home_page < 0) {
+        Home_page = 0;
+    }
     if (Home_page == 0) {
         Home_apps = nullptr;
         Home_page_lbl = nullptr;
+        g_valet_home_page = 0;
         // 首页已有大字时间，状态栏中间不写字（和模拟器一样）
         if (status.status_label != nullptr) lv_obj_set_style_text_opa(status.status_label, LV_OPA_TRANSP, 0);
         HomeValet_Build(scr, status.height);
@@ -702,17 +790,12 @@ lv_obj_t* HomeScreen::Create() {
                                            nullptr, Home_OnVkKeyLongPress, nullptr, Home_OnPageKey});
         return scr;
     }
-    const int card_style = LoadCardStyle();
-    Home_slash_layout = (card_style == kCardStyleSlash);
-    const int pages = Home_PageCount();
-    if (Home_page >= pages || Home_page < 0) {
-        Home_page = 0;
-    }
+    Home_slash_layout = (card_style == kHomeStyleSlash);
     g_valet_home_page = Home_page;   // 从这一屏出去的页，页脚写「‹ 首页」还是「‹ 全部应用」
-    ESP_LOGI(TAG, "layout apps=%d pages=%d per_page=%d style=%d slash=%d", kTotalApps, pages, kAppsPerPage, card_style,
-             Home_slash_layout ? 1 : 0);
+    ESP_LOGI(TAG, "layout apps=%d pages=%d per_page=%d style=%d slash=%d", kTotalApps, pages, kHomeValetAppsPerPage,
+             card_style, Home_slash_layout ? 1 : 0);
 
-    if (card_style == kCardStylePixel) {
+    if (card_style == kHomeStylePixel) {
         HomeHero_Teardown();
         Home_apps = nullptr;
         Home_page_lbl = nullptr;
@@ -726,82 +809,24 @@ lv_obj_t* HomeScreen::Create() {
         return scr;
     }
 
-    {
-        // App pages: the Valet grid, drawn in the card style chosen in settings.
-        HomeHero_Teardown();
-        Home_slash_layout = false;
-        Home_apps = nullptr;
-        Home_page_lbl = nullptr;
-        HomeValet_BuildApps(scr, status.height, card_style);
-        lv_obj_add_event_cb(scr, Home_OnHomeDeleted, LV_EVENT_DELETE, nullptr);
-        ScreenSetIsHome(true);
-        VkKey_AttachScreen(scr, kScreenId,
-                           VkKeyScreenDesc{HomeScreen::Create, Home_OnVkKey, nullptr, Home_OnBootLongPress, nullptr,
-                                           nullptr, Home_OnVkKeyLongPress, nullptr, Home_OnPageKey});
-        return scr;
-    }
-
-    if (Home_slash_layout) {
-        auto* hero = HomeHero_MountSlash(scr, status.height);
-        HomeHero_Start();
-
-        // 保持三行卡片占内容区约一半，空间不足时再按时钟实际底边收缩。
-        lv_obj_update_layout(hero);
-        const int hero_bottom = lv_obj_get_y(hero) + lv_obj_get_height(hero);
-        const int available = std::max<int>(1, LV_VER_RES - HOME_SLASH_BOTTOM_PAD - hero_bottom - UiSy(12));
-        Home_slash_apps_h = std::min<int>((LV_VER_RES - status.height) / 2, available);
-        Home_apps = lv_obj_create(scr);
-        lv_obj_remove_style_all(Home_apps);
-        lv_obj_set_size(Home_apps, LV_HOR_RES, Home_slash_apps_h);
-        lv_obj_align(Home_apps, LV_ALIGN_BOTTOM_MID, 0, -HOME_SLASH_BOTTOM_PAD);
-        lv_obj_set_style_bg_color(Home_apps, UiColorBackground(), 0);
-        lv_obj_set_style_bg_opa(Home_apps, LV_OPA_COVER, 0);
-        lv_obj_set_flex_flow(Home_apps, LV_FLEX_FLOW_COLUMN);
-        lv_obj_set_flex_align(Home_apps, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-        lv_obj_set_style_pad_row(Home_apps, HOME_SLASH_ROW_GAP, 0);
-        lv_obj_add_flag(Home_apps, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
-        lv_obj_clear_flag(Home_apps, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_clear_flag(Home_apps, LV_OBJ_FLAG_CLICKABLE);
-
-        Home_CreatePageIndicator(scr);
-        Home_FillAppsPage();
-
-        lv_obj_add_event_cb(scr, Home_OnHomeDeleted, LV_EVENT_DELETE, nullptr);
-        ScreenSetIsHome(true);
-        VkKey_AttachScreen(scr, kScreenId,
-                           VkKeyScreenDesc{HomeScreen::Create, Home_OnVkKey, nullptr, Home_OnBootLongPress, nullptr, nullptr,
-                                           Home_OnVkKeyLongPress, nullptr, Home_OnPageKey});
-        return scr;
-    }
-
-    // 上半：时分 + 日期天气（历史经典待机上半区；不含待办）
-    auto* hero = HomeHero_Mount(scr, status.height);
-    HomeHero_Start();
-
-    Home_apps = lv_obj_create(scr);
-    lv_obj_remove_style_all(Home_apps);
-    Home_PlaceClassicApps(hero);
-    lv_obj_set_style_bg_color(Home_apps, UiColorBackground(), 0);
-    lv_obj_set_style_bg_opa(Home_apps, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_top(Home_apps, HOME_APPS_PAD_TOP, 0);
-    lv_obj_set_style_pad_bottom(Home_apps, HOME_APPS_PAD_BOT, 0);
-    lv_obj_set_style_pad_left(Home_apps, HOME_APP_CARD_MARGIN_H, 0);
-    lv_obj_set_style_pad_right(Home_apps, HOME_APP_CARD_MARGIN_H, 0);
-    lv_obj_set_style_pad_column(Home_apps, HOME_APP_CARD_GAP_COL, 0);
-    lv_obj_set_style_pad_row(Home_apps, HOME_APP_CARD_GAP_ROW, 0);
-    lv_obj_set_flex_flow(Home_apps, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_flex_align(Home_apps, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-    lv_obj_clear_flag(Home_apps, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_clear_flag(Home_apps, LV_OBJ_FLAG_CLICKABLE);
-
-    Home_CreatePageIndicator(scr);
-
-    Home_FillAppsPage();
-
+    // App pages: the Valet grid, drawn in the card style chosen in settings.
+    HomeHero_Teardown();
+    Home_slash_layout = false;
+    Home_apps = nullptr;
+    Home_page_lbl = nullptr;
+    HomeValet_BuildApps(scr, status.height, card_style);
     lv_obj_add_event_cb(scr, Home_OnHomeDeleted, LV_EVENT_DELETE, nullptr);
     ScreenSetIsHome(true);
     VkKey_AttachScreen(scr, kScreenId,
                        VkKeyScreenDesc{HomeScreen::Create, Home_OnVkKey, nullptr, Home_OnBootLongPress, nullptr, nullptr,
                                        Home_OnVkKeyLongPress, nullptr, Home_OnPageKey});
     return scr;
+}
+
+lv_obj_t* HomeScreen::Create() {
+    return CreateHomeScreen(false);
+}
+
+lv_obj_t* HomeScreen::CreateApps() {
+    return CreateHomeScreen(true);
 }

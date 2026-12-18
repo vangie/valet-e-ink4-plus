@@ -38,6 +38,7 @@ enum class NetworkPhase {
     Ready,         // 网络已就绪
     Provisioning,  // 配网模式
     Asleep,        // Valet：Wi-Fi 省电睡下了（开着、附近有存过的网络），一用网就会连上
+    Disabled,      // 用户关闭、策略暂停或网络硬件未供电
 };
 struct NetworkStatus {
     NetworkKind kind = NetworkKind::Wifi;     // 联网介质

@@ -45,7 +45,7 @@ function menuLabel() {
     if (state.float) return L("收起悬窗", "Close pop-up");
     if (!state.sheet) return L("退出阅读", "Exit book");
     if (isV2()) return state.sheetTab === "home" ? L("收起工具", "Close tools") : L("回到阅读工具", "Reading tools");
-    if (state.sheetTab === 3 && state.readerSettingsPage && state.readerSettingsPage !== "home") return L("回到阅读设置", "Reading settings");
+    if (state.sheetTab === 4 && state.readerSettingsPage && state.readerSettingsPage !== "home") return L("回到阅读设置", "Reading settings");
     return L("收起阅读卡片", "Close reading card");
   }
   if (state.screen === "ai" && stack[stack.length - 1] === "reader") return L("回到正文", "Back to book");
@@ -215,7 +215,7 @@ const ABOUT = {
     "书架顶上的搜索框搜全部书，弹出官方的拼音键盘。页头「输入法」可以单独看键盘的每个状态。",
   ]],
 };
-const JUMPS = [["home", "首页"], ["home-call", "有通话首页"], ["home-nocall", "无通话首页"], ["shelf", "书架"], ["reader", "正文"], ["ask", "提问"], ["call", "助理通话"], ["phone", "电话"], ["incoming", "来电"], ["settings", "设置"], ["standby", "待机"], ["setup", "配置页"]];
+const JUMPS = [["home", "首页"], ["home-call", "有通话首页"], ["home-nocall", "无通话首页"], ["shelf", "书架"], ["reader", "正文"], ["ask", "提问"], ["call", "助理通话"], ["phone", "电话"], ["incoming", "来电"], ["sms", "短信"], ["files", "文件管理"], ["settings", "设置"], ["standby", "待机"], ["setup", "配置页"]];
 
 function renderAbout() {
   if (IS_INLINE) return;
@@ -297,6 +297,8 @@ function jumpTo(id) {
     return go("phone");
   }
   if (id === "incoming") return phoneIncomingDemo();
+  if (id === "sms") { return go("sms"); }      // 2.0.91 短信应用
+  if (id === "files") { return go("files"); }  // 2.0.92 文件管理
   if (id.startsWith("settings/") && isV2()) return openSetting(id.slice("settings/".length));
   if (id === "ask") return go("ai");
   if (id === "call") {

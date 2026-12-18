@@ -32,6 +32,12 @@ inline lv_obj_t* SettingsCreateSelectableOption(lv_obj_t* parent, const char* ti
     return ScreenCreateSelectableOption(parent, title, cb, user_data);
 }
 
+/** @brief 返回当前主题的设置底栏高度，供覆盖在设置页上的子页预留空间。 */
+lv_coord_t SettingsNavigationHeight();
+
+/** @brief 为独立设置页面添加当前主题的底部导航，返回需预留的高度。 */
+lv_coord_t SettingsCreateNavigation(lv_obj_t* screen);
+
 /** @brief 为已有子标签的亮度按钮设置统一尺寸、边框、主题及字体样式。 */
 void SettingsStyleBrightnessButton(lv_obj_t* button);
 
@@ -56,6 +62,9 @@ void SettingsSetListRowCurrent(lv_obj_t* row, bool current);
 
 /** @brief 沿指定方向按视口翻动内容；实际位置变化时返回 true。 */
 bool SettingsScrollPage(lv_obj_t* page, int direction);
+
+/** @brief 处理上一页、下一页短按；consume_boundary 为 true 时在顶部仍消费上一页键。 */
+bool SettingsHandleScrollKey(lv_obj_t* page, const char* key, bool consume_boundary = false);
 
 /** @brief 将列表滚到选中行所在的一页；首行保留上方分组标题。 */
 void SettingsScrollToListRow(lv_obj_t* viewport, lv_obj_t* row);

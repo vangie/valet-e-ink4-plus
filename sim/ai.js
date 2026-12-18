@@ -135,7 +135,8 @@ function uTabs() {
   const refresh = { clear: L("清晰", "Clear"), balanced: L("均衡", "Balanced"), fast: L("快速", "Fast") };
   return {
     wifi: ["Wi-Fi", "wifi", state.link === "wifi" ? "Metalio-Home" : L("未连接", "Not connected")],
-    cell: [L("蜂窝网络", "Cellular network"), "wifi", state.link === "4G" ? "4G" : L("未启用", "Off")],
+    // 2.0.93：4G 关闭与未连接的图标/文案有区分（cellOn === false = 已关闭，否则 = 未连接）
+    cell: [L("蜂窝网络", "Cellular network"), "wifi", state.link === "4G" ? "4G" : (state.cellOn === false ? L("已关闭", "Off") : L("未连接", "Not connected"))],
     bt: [L("蓝牙", "Bluetooth"), "bt", bt[state.btMode] || L("未知", "Unknown")],
     pager: [L("翻页器", "Page turner"), "pager", state.pagerOn ? "PageTurner-A" : L("未连接", "Not connected")],
     theme: [L("主题", "Theme"), "theme", themes[state.theme] || ""],
@@ -143,10 +144,11 @@ function uTabs() {
     light: [L("前光", "Frontlight"), "light", state.light === "off" ? L("关闭", "Off") : `${state.brightness}%`],
     screen: [L("屏幕", "Screen"), "screen", refresh[state.refresh] || ""],
     haptic: [L("震动", "Haptic"), "haptic", onOff(state.haptic === "on")],
-    incoming: [L("来电", "Incoming call"), "incoming", ringName(state.ringtone)],
+    incoming: [L("来电与通知", "Calls & notifications"), "incoming", ringName(state.ringtone)],
     keys: [L("按键与手势", "Keys & gestures"), "keys", ""],
     talk: [L("对话", "Chat"), "talk", ""],
     power: [L("电源", "Power"), "power", ""],
+    // 2.0.93：「语言与城市」→「语言」；settings_screen.cc 里摘要仍然拼上城市
     lang: [L("语言", "Language"), "lang", state.lang === "zh" ? "简体中文" : "English"],
     datetime: [L("日期与时间", "Date & Time"), "datetime", ""],
     test: [L("测试", "Test"), "test", ""],
@@ -182,14 +184,16 @@ function settingsPane() {
       ${head(L(`未保存（${fresh.length}）`, `Unsaved (${fresh.length})`))}${uGroup(fresh.map((w) => uRow(w.ssid, "", `data-wjoin="${w.ssid}"`)).join(""))}`;
   }
   if (id === "cell") {
+    // 2.0.93：切卡不需要重启，后台异步切换，toast 反馈；关闭 / 未连接网络图标有区分
     const active = state.link === "4G" && state.cellOn !== false;
     return uGroup(uToggle(L("蜂窝网络", "Cellular network"), active, "data-u-cell"))
-      + (active ? uSec(L("SIM 卡", "SIM"), uRadios([["ext", L("外置卡", "External SIM")], ["int", L("内置卡", "Internal SIM")]], state.sim, "data-sim")) : "");
+      + (active ? uSec(L("SIM 卡", "SIM"), uRadios([["ext", L("外置卡", "External SIM")], ["int", L("内置卡", "Internal SIM")]], state.sim, "data-sim"),
+          L("切换 SIM 卡无需重启，设备在后台重新注册网络。", "Switching SIM cards does not require a restart; the device re-registers in the background.")) : "");
   }
   if (id === "net") {
     // 从 Wi-Fi 页进来的「网络设置」，返回回到 Wi-Fi 页（OpenNetworkMode / return_to_wifi）。
     const sim = state.link === "4G" ? uSec(L("SIM 卡", "SIM"), uRadios([["ext", L("外置卡", "External SIM")], ["int", L("内置卡", "Internal SIM")]], state.sim, "data-sim")) : "";
-    return uSec(L("连接方式", "Connection mode"), uRadios([["wifi", L("WiFi 上网", "Wi-Fi")], ["4G", L("4G 上网", "Cellular")]], state.link, "data-link"), L("切换连接方式后，设备将自动重启", "The device will restart after changing the connection mode."))
+    return uSec(L("连接方式", "Connection mode"), uRadios([["wifi", L("WiFi 上网", "Wi-Fi")], ["4G", L("4G 上网", "Cellular")]], state.link, "data-link"), L("切换 Wi-Fi / 4G 后，设备重新连接网络，无需重启。", "Switching between Wi-Fi and 4G reconnects without a restart."))
       + sim + uSec(L("网络信息", "Network information"), uGroup(uRow(L("网络信号", "Signal"), state.link === "wifi" ? "WiFi -52 dBm" : "4G CSQ 23") + uRow("ICCID：", "8986 0000 0000 0000 0000")));
   }
   if (id === "bt") {
@@ -258,7 +262,10 @@ function settingsPane() {
       + uSec(L("充电电流", "Charge current"), uRadios([["500", "500 mA"], ["1000", "1000 mA"], ["1500", "1500 mA"]], state.chargeMa, "data-charge"))
       + uSec(L("浅睡待机", "Light sleep"), uGroup(uRow(L("5 分钟", "5 min"))), L("无操作 5 分钟 后进入浅睡待机", "Enters light sleep after 5 min of inactivity"));
   }
-  if (id === "lang") return uSec(L("系统语言", "System language"), uRadios([["zh", "简体中文"], ["en", "English"]], state.lang, "data-lang"));
+  if (id === "lang") {
+    // 2.0.93：「语言与城市」→「语言」，城市设置在固件里移到了语言页内但设置首页摘要里仍然拼城市
+    return uSec(L("系统语言", "System language"), uRadios([["zh", "简体中文"], ["en", "English"]], state.lang, "data-lang"));
+  }
   if (id === "incoming") return incomingPane();
   if (id === "datetime") return dateTimePane();
   if (id === "test") return diagnosticPane();
@@ -283,7 +290,7 @@ function settings() {
   if (state.settingsTab === "font" && state.fontPreview !== undefined && state.fontPreview !== null) title = esc(systemFontName(state.fontPreview));
   if (state.settingsTab === "test" && state.diagnostic) title = tabs.test[0];
   if (officialLeafTitle()) title = officialLeafTitle();
-  const dialog = state.uDialog === "keyreset" ? uDialog(L("恢复默认设置", "Restore default settings"), `<button data-u-dialog="cancel">${L("取消", "Cancel")}</button><button data-u-dialog="keyreset">${L("恢复默认", "Restore defaults")}</button>`) : state.uDialog === "net-switch" ? uDialog(L("切换联网方式需要重启设备。", "Changing the connection mode restarts the device."), `<button data-u-dialog="cancel">${L("取消", "Cancel")}</button><button data-u-dialog="net-switch">${L("确定", "Confirm")}</button>`) : "";
+  const dialog = state.uDialog === "keyreset" ? uDialog(L("恢复默认设置", "Restore default settings"), `<button data-u-dialog="cancel">${L("取消", "Cancel")}</button><button data-u-dialog="keyreset">${L("恢复默认", "Restore defaults")}</button>`) : state.uDialog === "net-switch" ? uDialog(L("切换联网方式，设备将重新连接网络。", "Changing the connection mode will reconnect the network."), `<button data-u-dialog="cancel">${L("取消", "Cancel")}</button><button data-u-dialog="net-switch">${L("确定", "Confirm")}</button>`) : "";
   const help = state.uKeyHelp ? keyHelpOverlay() : state.uFontGuide ? fontGuideOverlay() : "";
   return `${bar()}<div class="u-set" style='font-family:${systemFontFamily()}'><header class="u-head">${home ? "" : '<button class="u-back" data-u-back aria-label="返回"><i></i></button>'}<b>${title}</b></header>
     <div class="u-pane" data-u-pane>${settingsPane()}</div><i class="u-sbar" hidden></i>${dialog}${help}</div>`;
@@ -419,7 +426,7 @@ panel.addEventListener("click", (e) => {
   if ((el = hit("[data-u-act]"))) { e.stopImmediatePropagation(); return chooseKeyAction(Number(el.dataset.uAct)); }
   if ((el = hit("[data-u-dialog]"))) {
     const what = el.dataset.uDialog;
-    if (what === "net-switch") { state.link = state.pendingClassicLink; state.cellOn = true; state.wifiOn = true; state.uDialog = ""; e.stopImmediatePropagation(); return reboot(false); }
+    if (what === "net-switch") { state.link = state.pendingClassicLink; state.cellOn = true; state.wifiOn = true; state.uDialog = ""; e.stopImmediatePropagation(); log(`切换到 ${state.link === "4G" ? "4G" : "Wi-Fi"}，设备后台重新注册网络（2.0.93 切联网方式不再重启）。`); return render(); }
     if (what === "keyreset") { keyReset(); toast(L("已恢复默认", "Defaults restored")); log("按键功能恢复默认（手势开关不变）。"); }
     if (what === "share" && state.uPending) { keySet(state.keyEdit, state.keyEditLong, state.uPending); log(`共用：${keyActionName(state.uPendingAction)}。`); }
     state.uDialog = ""; state.uPending = 0;

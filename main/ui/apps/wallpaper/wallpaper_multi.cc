@@ -1,10 +1,10 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <new>
 #include <string>
 #include <esp_log.h>
-#include <esp_timer.h>
 #include <lvgl.h>
 #include "business/wallpaper/wallpaper_kind.h"
 #include "assets/lang_wallpaper.h"
@@ -15,79 +15,10 @@
 #include "ui/apps/wallpaper/wallpaper_list.h"
 #include "ui/apps/wallpaper/wallpaper_screen_priv.h"
 #include "ui/apps/wallpaper/wallpaper_ui_helpers.h"
-#include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/runtime/screen_common_nav.h"
 #include "ui/home/valet_page.h"
-
-lv_obj_t* FindWpCell(int index) {
-    if (Wallpaper_State().ui.list_host == nullptr || !lv_obj_is_valid(Wallpaper_State().ui.list_host)) {
-        return nullptr;
-    }
-    const uint32_t n = lv_obj_get_child_count(Wallpaper_State().ui.list_host);
-    for (uint32_t i = 0; i < n; ++i) {
-        lv_obj_t* slot = lv_obj_get_child(Wallpaper_State().ui.list_host, i);
-        if (slot != nullptr && static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(slot))) == index) {
-            return lv_obj_get_child(slot, 0);  // 封面框
-        }
-    }
-    return nullptr;
-}
-
-lv_obj_t* FindWpCheckBox(lv_obj_t* cell) {
-    if (cell == nullptr) {
-        return nullptr;
-    }
-    const uint32_t n = lv_obj_get_child_count(cell);
-    for (uint32_t i = 0; i < n; ++i) {
-        lv_obj_t* c = lv_obj_get_child(cell, i);
-        if (c != nullptr && lv_obj_get_width(c) == kWpCheckSize && lv_obj_get_height(c) == kWpCheckSize) {
-            return c;
-        }
-    }
-    return nullptr;
-}
-
-void PatchWpRowCheckMark(int index) {
-    if (!Wallpaper_State().list.multi) {
-        return;
-    }
-    lv_obj_t* check = FindWpCheckBox(FindWpCell(index));
-    if (check == nullptr) {
-        RequestWallpaperListRebuild();
-        return;
-    }
-    lv_obj_clean(check);
-    if (!WpItemSelected(index)) {
-        return;
-    }
-    lv_obj_t* mark = lv_label_create(check);
-    lv_label_set_text(mark, "√");
-    lv_obj_set_style_text_font(mark, Wallpaper_UiFont(), 0);
-    lv_obj_set_style_text_color(mark, UiColorForeground(), 0);
-    lv_obj_center(mark);
-    lv_obj_clear_flag(mark, LV_OBJ_FLAG_CLICKABLE);
-}
-
-static void ApplyBatchDeleteResult(const WallpaperResult& result) {
-    if (!Wallpaper_RequestCurrent()) {
-        return;
-    }
-    if (result.failed) {
-        ScreenShowToast(LangString_WALLPAPER_DELETE_FAIL);
-    }
-    DetachRasterUsers();
-    RefreshActiveName();
-    CollectWallpapers();
-    Wallpaper_ClampListPage();
-    ExitWpMultiMode(false);
-    RebuildListPage();
-}
-
-int WpSelectedCount() {
-    return static_cast<int>(Wallpaper_State().list.selected.size());
-}
 
 bool WpItemSelected(int idx) {
     const auto& list = Wallpaper_State().list;
@@ -97,7 +28,7 @@ bool WpItemSelected(int idx) {
     return std::find(list.selected.begin(), list.selected.end(), list.files[idx].name) != list.selected.end();
 }
 
-void ToggleWpItemSelected(int idx) try {
+static void ToggleWpItemSelected(int idx) try {
     auto& list = Wallpaper_State().list;
     if (list.loading || idx < 0 || idx >= static_cast<int>(list.files.size())) {
         return;
@@ -110,6 +41,10 @@ void ToggleWpItemSelected(int idx) try {
     }
 } catch (const std::bad_alloc&) {
     ESP_LOGW(TAG, "wallpaper selection allocation failed; selection unchanged");
+}
+
+static int WpSelectedCount() {
+    return static_cast<int>(Wallpaper_State().list.selected.size());
 }
 
 // 页脚：平时是统一页脚（页码 · ‹ 上一层），多选时换成「取消 · 全选 · 移除」；页头小字跟着变
@@ -165,38 +100,29 @@ void RefreshWpFooterMode() {
     ValetPageHeadSet(head, LangString_HOME_APP_WALLPAPER, buf);
 }
 
-void ExitWpMultiMode(bool rebuild) {
-    Wallpaper_State().list.multi = false;
-    Wallpaper_State().list.suppress_click_until_us = 0;
-    Wallpaper_State().list.suppress_click_idx = -1;
-    Wallpaper_State().list.selected.clear();
+static void ExitWpMultiMode() {
+    auto& state = Wallpaper_State();
+    ScreenPaintCoalesceReset(&state.wp_check_paint);
+    state.list.multi = false;
+    state.list.selected.clear();
     RefreshWpFooterMode();
-    if (rebuild) {
-        RequestWallpaperListRebuild();
-    }
+    RefreshWallpaperOverlays();
 }
 
-void EnterWpMultiModeSelect(int idx) {
-    Wallpaper_State().list.multi = true;
-    Wallpaper_State().list.selected.clear();
+static void EnterWpMultiModeSelect(int idx) {
+    auto& list = Wallpaper_State().list;
+    list.multi = true;
+    list.selected.clear();
     ToggleWpItemSelected(idx);
     RefreshWpFooterMode();
-    RequestWallpaperListRebuild();
+    RefreshWallpaperOverlays();
 }
 
-void PatchWpVisibleCheckMarks() {
-    if (!Wallpaper_State().list.multi || Wallpaper_State().ui.list_host == nullptr ||
-        !lv_obj_is_valid(Wallpaper_State().ui.list_host)) {
+static void PatchWpVisibleCheckMarks() {
+    if (!Wallpaper_State().list.multi) {
         return;
     }
-    const uint32_t n = lv_obj_get_child_count(Wallpaper_State().ui.list_host);
-    for (uint32_t i = 0; i < n; ++i) {
-        lv_obj_t* cell = lv_obj_get_child(Wallpaper_State().ui.list_host, i);
-        if (cell == nullptr) {
-            continue;
-        }
-        PatchWpRowCheckMark(static_cast<int>(reinterpret_cast<intptr_t>(lv_obj_get_user_data(cell))));
-    }
+    RefreshWallpaperOverlays();
     if (Wallpaper_State().ui.head_sub != nullptr && lv_obj_is_valid(Wallpaper_State().ui.head_sub)) {
         char buf[32];
         std::snprintf(buf, sizeof(buf), LangString_WALLPAPER_SELECTED_FMT, WpSelectedCount());
@@ -204,16 +130,17 @@ void PatchWpVisibleCheckMarks() {
     }
 }
 
-void RequestWpCheckMarksPaint() {
-    if (Wallpaper_State().wp_check_paint.paint == nullptr) {
-        Wallpaper_State().wp_check_paint.paint = PatchWpVisibleCheckMarks;
+static void RequestWpCheckMarksPaint() {
+    auto& paint = Wallpaper_State().wp_check_paint;
+    if (!paint.paint) {
+        paint.paint = PatchWpVisibleCheckMarks;
     }
-    ScreenPaintCoalesceRequestDebounced(&Wallpaper_State().wp_check_paint, kWpCheckPaintDebounceUs);
+    ScreenPaintCoalesceRequestDebounced(&paint, kWpCheckPaintDebounceUs);
 }
 
 void OnWpMultiCancel(lv_event_t* /*e*/) {
     Wallpaper_CancelRequest();
-    ExitWpMultiMode(true);
+    ExitWpMultiMode();
 }
 
 void OnWpMultiSelectAll(lv_event_t* /*e*/) {
@@ -236,6 +163,21 @@ void OnWpMultiSelectAll(lv_event_t* /*e*/) {
         }
     }
     RequestWpCheckMarksPaint();
+}
+
+static void ApplyBatchDeleteResult(const WallpaperResult& result) {
+    if (!Wallpaper_RequestCurrent()) {
+        return;
+    }
+    if (result.failed) {
+        ScreenShowToast(LangString_WALLPAPER_DELETE_FAIL);
+    }
+    DetachRasterUsers();
+    RefreshActiveName();
+    CollectWallpapers();
+    Wallpaper_ClampListPage();
+    ExitWpMultiMode();
+    RebuildListPage();
 }
 
 static void DeleteSelectedWallpapers() {
@@ -263,7 +205,7 @@ void OnWpMultiRemove(lv_event_t* /*e*/) {
 }
 
 void Wallpaper_OnBlankLongPressed(lv_event_t* /*e*/) {
-    if (Wallpaper_State().list.loading || Wallpaper_State().list.files.empty()) {
+    if (Wallpaper_State().list.loading || Wallpaper_State().list.failed || Wallpaper_State().list.files.empty()) {
         return;
     }
     if (Wallpaper_State().mode != UiMode::kList || Wallpaper_OperationPending(WallpaperOperation::Delete)) {
@@ -287,8 +229,6 @@ void Wallpaper_OnRowLongPressed(lv_event_t* e) {
         return;
     }
     if (!Wallpaper_State().list.multi) {
-        Wallpaper_State().list.suppress_click_idx = index;
-        Wallpaper_State().list.suppress_click_until_us = esp_timer_get_time() + kWpSuppressRowClickUs;
         EnterWpMultiModeSelect(index);
         return;
     }
@@ -297,14 +237,10 @@ void Wallpaper_OnRowLongPressed(lv_event_t* e) {
 }
 
 void Wallpaper_OnRowClicked(lv_event_t* e) {
-    if (Wallpaper_State().list.loading) {
+    if (Wallpaper_State().list.loading || Wallpaper_OperationPending(WallpaperOperation::Delete)) {
         return;
     }
     const int index = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
-    if (index == Wallpaper_State().list.suppress_click_idx &&
-        esp_timer_get_time() < Wallpaper_State().list.suppress_click_until_us) {
-        return;
-    }
     if (Wallpaper_State().list.multi) {
         ToggleWpItemSelected(index);
         RequestWpCheckMarksPaint();

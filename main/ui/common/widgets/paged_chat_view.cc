@@ -1,35 +1,24 @@
 #include <algorithm>
 #include <cstdio>
+#include <ctime>
 #include <new>
 #include <string_view>
 #include <esp_log.h>
-#include <esp_random.h>
-#include "ui/apps/workbuddy/workbuddy_chat.h"
-#include "assets/lang_config.h"
-#include "assets/lang_workbuddy.h"
+#include "ui/common/widgets/paged_chat_view.h"
 #include "business/reader/text_encoding.h"
 #include "business/reader/vertical_text.h"
-#include "business/workbuddy/workbuddy_client.h"
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "ui/common/drawing/rendering/home_icon_source.h"
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/drawing/ui_scale.h"
 #include "ui/common/drawing/ui_theme.h"
 
-static constexpr size_t kWelcomeMessageCount = 3;  // 欢迎语数量
-
-static const char* WelcomeMessage(size_t index) {
-    const char* messages[] = {LangString_WB_WELCOME_READY, LangString_WB_WELCOME_TASK, LangString_WB_WELCOME_IDEAS};
-    static_assert(sizeof(messages) / sizeof(messages[0]) == kWelcomeMessageCount);
-    return messages[index % kWelcomeMessageCount];
-}
-
 static constexpr size_t kMessageBytes = 4096;  // 单条消息的 UTF-8 字节上限
 static constexpr int32_t kPad = 20;            // 气泡内边距
 static constexpr int32_t kLineSpace = 8;       // 物理行间距
 static constexpr int32_t kGap = 24;            // 相邻消息间距
 
-static std::string_view BoundedText(const std::string& text) {
+static std::string_view BoundedText(std::string_view text) {
     size_t size = std::min(text.size(), kMessageBytes);
     while (size && size < text.size() && (static_cast<uint8_t>(text[size]) & 0xc0) == 0x80) {
         --size;
@@ -89,105 +78,7 @@ static lv_obj_t* Rectangle(lv_obj_t* parent, int32_t x, int32_t y, int32_t width
     return object;
 }
 
-void WorkBuddyChat::Create(lv_obj_t* parent) {
-    welcome_index_ = esp_random() % kWelcomeMessageCount;
-    intro_ = LangString_WB_LINK_CHECKING;
-    lv_obj_update_layout(parent);
-    body_ = lv_obj_create(parent);
-    lv_obj_remove_style_all(body_);
-    lv_obj_set_size(body_, lv_obj_get_content_width(parent), lv_obj_get_content_height(parent) - UiSy(44));
-    Passive(body_);
-    pager_ = Text(parent, "1 / 1", lv_obj_get_content_width(parent));
-    lv_obj_set_style_text_align(pager_, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(pager_, LV_ALIGN_BOTTOM_MID, 0, -UiSy(5));
-    Paint();
-}
-
-void WorkBuddyChat::Clear() {
-    decltype(messages_){}.swap(messages_);
-    decltype(fragments_){}.swap(fragments_);
-    intro_.clear();
-    page_ = 0;
-    page_count_ = 1;
-    anchor_valid_ = false;
-    Paint();
-}
-
-void WorkBuddyChat::ShowIntro(const std::string& text) {
-    if (intro_ == text) {
-        return;
-    }
-    intro_ = text;
-    Paint();
-}
-
-void WorkBuddyChat::SetMessage(uint32_t id, bool mine, const std::string& text, bool follow) {
-    if (text.empty()) {
-        return;
-    }
-    const auto found = std::find_if(messages_.begin(), messages_.end(),
-                                    [id, mine](const Message& m) { return m.id == id && m.mine == mine; });
-    if (found != messages_.end() && intro_.empty() &&
-        std::string_view(found->text.data(), found->text.size()) == BoundedText(text)) {
-        if (follow && page_ + 1 < page_count_) {
-            ReflowWithTrim(true);
-            Paint();
-        }
-        return;
-    }
-    if (!StoreMessage(id, mine, text)) {
-        ScreenShowToast(LangString_WB_HISTORY_MEMORY);
-        ReflowWithTrim(false);
-        Paint();
-        return;
-    }
-    intro_.clear();
-    if (!ReflowWithTrim(follow)) {
-        ScreenShowToast(LangString_WB_HISTORY_MEMORY);
-    }
-    Paint();
-}
-
-bool WorkBuddyChat::ReplaceMessages(const std::vector<WorkBuddyLocalMessage>& messages) {
-    // 网络结果仍持有完整快照，释放旧缓存后逐条接收，避免双份历史挤占预算。
-    decltype(messages_){}.swap(messages_);
-    decltype(fragments_){}.swap(fragments_);
-    intro_.clear();
-    page_ = 0;
-    page_count_ = 1;
-    anchor_valid_ = false;
-    uint32_t id = 0;
-    for (const auto& message : messages) {
-        if (message.text.empty()) {
-            continue;
-        }
-        if (!StoreMessage(++id, message.mine, message.text)) {
-            ReflowWithTrim(false);
-            Paint();
-            return false;
-        }
-    }
-    const bool ready = ReflowWithTrim(true);
-    page_ = page_count_ - 1;
-    Paint();
-    return ready;
-}
-
-bool WorkBuddyChat::TurnPage(int delta) {
-    if (!intro_.empty()) {
-        return false;
-    }
-    const auto next =
-        static_cast<size_t>(std::clamp(static_cast<int>(page_) + delta, 0, static_cast<int>(page_count_ - 1)));
-    if (next == page_) {
-        return false;
-    }
-    page_ = next;
-    Paint();
-    return true;
-}
-
-void WorkBuddyChat::Layout(Message& message, int32_t width) {
+void PagedChatView::Layout(Message& message, int32_t width) {
     if (message.layout_width == width) {
         return;
     }
@@ -240,15 +131,15 @@ void WorkBuddyChat::Layout(Message& message, int32_t width) {
     message.layout_width = width;
 }
 
-bool WorkBuddyChat::StoreMessage(uint32_t id, bool mine, const std::string& text) {
+bool PagedChatView::StoreMessage(uint32_t id, bool mine, std::string_view text, int64_t time_epoch) {
     const auto bounded = BoundedText(text);
     for (;;) {
         try {
             auto found = std::find_if(messages_.begin(), messages_.end(),
                                       [id, mine](const Message& m) { return m.id == id && m.mine == mine; });
-            WorkBuddyHistoryString next(bounded.data(), bounded.size());
+            PagedChatHistoryString next(bounded.data(), bounded.size());
             if (found == messages_.end()) {
-                messages_.push_back({id, mine, std::move(next), {}, 0});
+                messages_.push_back({time_epoch, id, mine, std::move(next), {}, 0});
             } else {
                 found->text = std::move(next);
                 found->layout_width = 0;
@@ -263,7 +154,7 @@ bool WorkBuddyChat::StoreMessage(uint32_t id, bool mine, const std::string& text
     }
 }
 
-bool WorkBuddyChat::DropOldest() {
+bool PagedChatView::DropOldest() {
     if (messages_.empty()) {
         return false;
     }
@@ -288,7 +179,7 @@ bool WorkBuddyChat::DropOldest() {
     return true;
 }
 
-bool WorkBuddyChat::ReflowWithTrim(bool follow) {
+bool PagedChatView::ReflowWithTrim(bool follow) {
     for (;;) {
         try {
             Reflow(follow);
@@ -301,13 +192,13 @@ bool WorkBuddyChat::ReflowWithTrim(bool follow) {
             decltype(fragments_){}.swap(fragments_);
             page_ = 0;
             page_count_ = 1;
-            intro_ = LangString_WB_HISTORY_MEMORY;
+            intro_ = labels_.memory;
             return false;
         }
     }
 }
 
-void WorkBuddyChat::Reflow(bool follow) {
+void PagedChatView::Reflow(bool follow) {
     uint32_t anchor_id = anchor_id_;
     bool anchor_mine = anchor_mine_, have_anchor = anchor_valid_;
     size_t anchor_byte = anchor_byte_;
@@ -398,9 +289,9 @@ void WorkBuddyChat::Reflow(bool follow) {
     anchor_valid_ = false;
 }
 
-void WorkBuddyChat::Paint() try {
+bool PagedChatView::Paint() try {
     if (!body_) {
-        return;
+        return false;
     }
     lv_obj_update_layout(body_);
     lv_obj_clean(body_);
@@ -408,21 +299,21 @@ void WorkBuddyChat::Paint() try {
     std::snprintf(number, sizeof(number), "%u / %u", static_cast<unsigned>(page_ + 1),
                   static_cast<unsigned>(page_count_));
     lv_label_set_text(pager_, number);
-    if (!intro_.empty() && messages_.empty()) {
+    if (!intro_.empty() && messages_.empty() && labels_.icon) {
         auto* icon = lv_image_create(body_);
-        lv_image_set_src(icon, HomeIconSource("A:ic_app_home_workbuddy.spng"));
+        lv_image_set_src(icon, HomeIconSource(labels_.icon));
         lv_obj_set_style_image_recolor(icon, UiColorForeground(), 0);
         lv_obj_set_style_image_recolor_opa(icon, LV_OPA_COVER, 0);
         lv_obj_center(icon);
         Passive(icon);
-        return;
+        return true;
     }
     if (!intro_.empty() || messages_.empty()) {
-        auto* label = Text(body_, intro_.empty() ? WelcomeMessage(welcome_index_) : intro_.c_str(),
+        auto* label = Text(body_, intro_.empty() ? labels_.empty : intro_.c_str(),
                            lv_obj_get_width(body_) - UiSx(40));
         lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_CENTER, 0);
         lv_obj_center(label);
-        return;
+        return true;
     }
     const int32_t max_bubble_width = lv_obj_get_width(body_) - UiSx(74);
     for (const auto& f : fragments_) {
@@ -435,7 +326,14 @@ void WorkBuddyChat::Paint() try {
             bubble_width = std::clamp<int32_t>(m.lines[f.begin].width + kPad * 2 + 2, UiSx(60), max_bubble_width);
         }
         const int32_t x = m.mine ? lv_obj_get_width(body_) - UiSx(16) - bubble_width : UiSx(16);
-        auto* name = Text(body_, m.mine ? LangString_WB_ME_PREFIX : LangString_WB_ASSISTANT_PREFIX, max_bubble_width);
+        auto* name = Text(body_, m.mine ? labels_.mine : labels_.peer, max_bubble_width);
+        if (m.time_epoch >= 1704067200) {
+            const std::time_t epoch = static_cast<std::time_t>(m.time_epoch);
+            std::tm local{};
+            localtime_r(&epoch, &local);
+            lv_label_set_text_fmt(name, "%s %02d:%02d", m.mine ? labels_.mine : labels_.peer,
+                                 local.tm_hour, local.tm_min);
+        }
         lv_obj_set_style_text_align(name, m.mine ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
         lv_obj_set_pos(name, m.mine ? lv_obj_get_width(body_) - UiSx(16) - max_bubble_width : UiSx(16), f.y);
         auto* bubble = Rectangle(body_, x, f.y + SpeakerHeight(), bubble_width, f.height, m.mine ? 0xeeeeee : 0xffffff);
@@ -458,6 +356,123 @@ void WorkBuddyChat::Paint() try {
             y += Font()->line_height;
         }
     }
+    return true;
 } catch (const std::bad_alloc&) {
-    ESP_LOGW("WorkBuddyChat", "page paint allocation failed");
+    ESP_LOGE("PagedChatView", "operation=paint result=no_memory");
+    return false;
+}
+
+void PagedChatView::Create(lv_obj_t* parent, const PagedChatLabels& labels) {
+    labels_ = labels;
+    intro_ = labels.initial ? labels.initial : "";
+    lv_obj_update_layout(parent);
+    body_ = lv_obj_create(parent);
+    lv_obj_remove_style_all(body_);
+    lv_obj_set_size(body_, lv_obj_get_content_width(parent), lv_obj_get_content_height(parent) - UiSy(44));
+    Passive(body_);
+    pager_ = Text(parent, "1 / 1", lv_obj_get_content_width(parent));
+    lv_obj_set_style_text_align(pager_, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(pager_, LV_ALIGN_BOTTOM_MID, 0, -UiSy(5));
+    Paint();
+}
+
+void PagedChatView::Clear() {
+    decltype(messages_){}.swap(messages_);
+    decltype(fragments_){}.swap(fragments_);
+    intro_.clear();
+    page_ = 0;
+    page_count_ = 1;
+    anchor_valid_ = false;
+    Paint();
+}
+
+void PagedChatView::ShowIntro(const std::string& text) {
+    if (intro_ == text) {
+        return;
+    }
+    intro_ = text;
+    Paint();
+}
+
+void PagedChatView::SetMessage(uint32_t id, bool mine, const std::string& text, bool follow) {
+    if (text.empty()) {
+        return;
+    }
+    const auto found = std::find_if(messages_.begin(), messages_.end(),
+                                    [id, mine](const Message& m) { return m.id == id && m.mine == mine; });
+    if (found != messages_.end() && intro_.empty() &&
+        std::string_view(found->text.data(), found->text.size()) == BoundedText(text)) {
+        if (follow && page_ + 1 < page_count_) {
+            ReflowWithTrim(true);
+            Paint();
+        }
+        return;
+    }
+    if (!StoreMessage(id, mine, text)) {
+        ScreenShowToast(labels_.memory);
+        ReflowWithTrim(false);
+        Paint();
+        return;
+    }
+    intro_.clear();
+    if (!ReflowWithTrim(follow)) {
+        ScreenShowToast(labels_.memory);
+    }
+    Paint();
+}
+
+bool PagedChatView::ReplaceMessages(const std::vector<PagedChatMessage>& messages, bool follow) {
+    // 网络结果仍持有完整快照，释放旧缓存后逐条接收，避免双份历史挤占预算。
+    decltype(messages_){}.swap(messages_);
+    decltype(fragments_){}.swap(fragments_);
+    intro_.clear();
+    if (follow) {
+        page_ = 0;
+    }
+    page_count_ = std::max<size_t>(1, page_ + 1);
+    anchor_valid_ = false;
+    uint32_t id = 0;
+    for (const auto& message : messages) {
+        if (message.text.empty()) {
+            continue;
+        }
+        if (!StoreMessage(++id, message.mine, message.text, message.time_epoch)) {
+            ReflowWithTrim(false);
+            Paint();
+            return false;
+        }
+    }
+    const bool ready = ReflowWithTrim(follow);
+    if (follow) {
+        page_ = page_count_ - 1;
+    }
+    const bool painted = Paint();
+    return ready && painted;
+}
+
+bool PagedChatView::TurnPage(int delta) {
+    if (!intro_.empty()) {
+        return false;
+    }
+    const auto next =
+        static_cast<size_t>(std::clamp(static_cast<int>(page_) + delta, 0, static_cast<int>(page_count_ - 1)));
+    if (next == page_) {
+        return false;
+    }
+    page_ = next;
+    Paint();
+    return true;
+}
+
+void PagedChatView::Resize() {
+    if (!body_) {
+        return;
+    }
+    auto* parent = lv_obj_get_parent(body_);
+    lv_obj_update_layout(parent);
+    lv_obj_set_size(body_, lv_obj_get_content_width(parent),
+                    std::max<int32_t>(1, lv_obj_get_content_height(parent) - UiSy(44)));
+    lv_obj_set_width(pager_, lv_obj_get_content_width(parent));
+    ReflowWithTrim(false);
+    Paint();
 }

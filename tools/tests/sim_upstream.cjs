@@ -65,11 +65,13 @@ const SIM=pathToFileURL(path.resolve(__dirname,'../../sim/index.html')).href;
   await page.click('[data-design="classic"]');
   const ev=(f,a)=>page.evaluate(f,a);
   const text=()=>page.locator('#panel').innerText();
-  assert.deepEqual(await ev(()=>({...UPSTREAM})),{sourceVersion:'2.0.90',sourceCommit:'6ef40d7c06bffb79fd2571eb8b856accc6781ba4',releaseVersion:'2.0.92',prototypeVersion:'2.0.90',prototypeBasis:'source-verified',awaitingSource:['2.0.91','2.0.92']});
+  assert.deepEqual(await ev(()=>({...UPSTREAM})),{sourceVersion:'2.0.93',sourceCommit:'72f5531fdd5e9a30fecb3559c438a1bcbcf5b03d',releaseVersion:'2.0.93',prototypeVersion:'2.0.93',prototypeBasis:'source-verified',awaitingSource:[]});
   // 设置首页：四组、十八项，顺序照 ShowHome()；整屏翻，顶上再按上页离开设置
   await ev(()=>jumpTo('settings'));
   assert.deepEqual(await page.locator('.u-cap').allInnerTexts(),['连接','显示','使用偏好','系统']);
+  // 2.0.93：设置首页 tab 顺序，来电标签名改为「来电与通知」
   assert.deepEqual(await page.locator('[data-u-tab]').evaluateAll(x=>x.map(b=>b.dataset.uTab)),['wifi','bt','cell','pager','theme','font','light','screen','haptic','incoming','keys','talk','power','lang','datetime','test','log','about']);
+  assert.match(await page.locator('[data-u-tab="incoming"]').innerText(),/来电与通知/,'2.0.93 renames incoming tab');
   await ev(()=>chin(1));assert.ok(await ev(()=>document.querySelector('[data-u-pane]').scrollTop>0),'settings home pages down');
   await ev(()=>chin(-1));assert.equal(await ev(()=>document.querySelector('[data-u-pane]').scrollTop),0);
   await ev(()=>chin(-1));assert.notEqual(await ev(()=>state.screen),'settings');
@@ -158,7 +160,15 @@ const SIM=pathToFileURL(path.resolve(__dirname,'../../sim/index.html')).href;
   // 正文：阅读设置 3×3、对齐方式、页内插图、底栏上下分栏、本章页码
   await ev(()=>jumpTo('reader'));
   assert.match(await page.locator('.read-info').innerText(),/第一回.*0\.3%.*1\/3/);
-  await ev(()=>{state.sheet=true;state.sheetTab=3;state.readerSettingsPage='home';render()});
+  // 2.0.93 听书 tab (index 2) 存在，书签右移到 3，阅读设置右移到 4
+  await ev(()=>{state.sheet=true;render()});
+  assert.equal(await page.locator('[data-sheet]').count(),5);
+  await ev(()=>{state.sheet=true;state.sheetTab=2;render()});
+  assert.equal(await page.locator('[data-ab-toggle]').count(),1,'audiobook tab has a toggle');
+  await page.locator('[data-ab-speed="+"]').click();assert.equal(await ev(()=>state.audiobookSpeed),1.1);
+  await page.locator('[data-ab-voice-open]').click();assert.equal(await page.locator('[data-ab-voice]').count(),6,'6 demo voices');
+  await page.locator('[data-ab-voice="晓晓"]').click();assert.equal(await ev(()=>state.audiobookVoice),'晓晓');
+  await ev(()=>{state.sheetTab=4;state.readerSettingsPage='home';render()});
   assert.equal(await page.locator('[data-rs-page]').count(),9);
   await page.locator('[data-rs-page="writing"]').click();
   assert.equal(await page.locator('[data-rs-align="justify"]').getAttribute('class'),'rs-opt on');
@@ -304,6 +314,17 @@ const SIM=pathToFileURL(path.resolve(__dirname,'../../sim/index.html')).href;
   await page.evaluate(()=>{state.sim='int';render()});assert.equal(await page.locator('[data-setting="incoming"]').count(),0,'no incoming-call settings without a voice SIM');
   await page.evaluate(()=>openSetting('sysfont'));await page.locator('[data-u-fontguide]').click();
   assert.match(await page.locator('#panel').innerText(),/补全官方字体/);await page.evaluate(()=>back());assert.equal(await page.evaluate(()=>state.settingsScreen),'sysfont');
+    // 2.0.91 短信 / 2.0.92 文件管理应用（新设计入口）
+  await page.evaluate(()=>go('sms'));assert.equal(await page.evaluate(()=>state.screen),'sms','SMS screen loads');
+  assert.match(await page.locator('#panel').innerText(),/短信/);await page.evaluate(()=>back());
+  await page.evaluate(()=>go('files'));assert.equal(await page.evaluate(()=>state.screen),'files','Files screen loads');
+  assert.match(await page.locator('#panel').innerText(),/文件管理/);await page.evaluate(()=>back());
+  // 2.0.93 下拉面板余额进度条（4G 时显示）
+  await page.evaluate(()=>{state.link='4G';state.planBalance=72;state.quick=true;render()});
+  assert.equal(await page.locator('.q-balance').count(),1,'balance bar visible in 4G mode');
+  assert.match(await page.locator('.q-balance-pct').innerText(),/72%/);
+  await page.evaluate(()=>{state.quick=false;state.link='wifi';render()});
+  assert.equal(await page.locator('.q-balance').count(),0,'balance bar hidden in Wi-Fi mode');
   await page.evaluate(()=>{goHome();go('store')});await page.locator('[data-app="天气"]').click();
   assert.deepEqual(await page.locator('.v-sheet button').allInnerTexts(),['反馈','更新','卸载','关闭']);
   await page.close();
@@ -316,6 +337,6 @@ const SIM=pathToFileURL(path.resolve(__dirname,'../../sim/index.html')).href;
   assert.equal(await page.evaluate(()=>ImeViewer.current),'assoc');
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('Upstream prototype 2.0.90: both tabs share providers/VCOM, date & time, incoming-call settings and call page, store feedback/update, font guide; classic settings home, power auto-off, key customisation + bindings, gestures, system font, reader typesetting/footer, upload progress, shelf back + search IME, IME viewer PASS');
+ console.log('Upstream prototype 2.0.93 (2.0.91–2.0.93 merged): both tabs share providers/VCOM, date & time, incoming-call settings/call page, audiobook tab, store feedback/update, font guide; classic settings home, power auto-off, key customisation + bindings, gestures, system font, reader typesetting/footer, upload progress, shelf back + search IME, IME viewer PASS');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

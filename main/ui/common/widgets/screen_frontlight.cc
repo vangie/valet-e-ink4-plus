@@ -9,9 +9,13 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <memory>
+#include <new>
 #include <string>
+#include <cJSON.h>
 
 #include <esp_log.h>
 #include <esp_wifi.h>
@@ -30,10 +34,14 @@
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
 #include "ui/common/widgets/screen_text.h"
 #include "business/network/network_settings.h"
+#include "infra/network/endpoints/api_endpoints.h"
+#include "infra/network/http/api_http.h"
+#include "sysmgmt/tasks/task_executor.h"
 #include "ui/common/drawing/adapter/lv_adapter_display.h"
 #include "ui/common/drawing/adapter/epd_refresh.h"
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "ui/common/runtime/haptic_feedback.h"
+#include "boards/common/board/board.h"
 #include "boards/common/board/dual_network_board.h"
 #include "boards/common/display/frontlight.h"
 #include "infra/tasks/task_create.h"
@@ -102,11 +110,20 @@ struct PanelUi {
     Tile link, proxy;
     Row light, warm;
     ScreenTile screen[3];              // 刷新模式、全刷间隔、白天 / 黑夜
+    lv_obj_t* balance_bar = nullptr;   // 套餐余额进度条
+    lv_obj_t* balance_percent = nullptr;  // 套餐余额百分比
+    bool balance_connected = false;    // 上次是否已连上（用于触发余额刷新）
     lv_timer_t* timer = nullptr;       // 网络状态刷新
 };
 PanelUi s_ui;
 std::atomic<bool> s_switching{false};    // 正在换上网方式（后台任务）
 bool s_light_dirty = false;              // 保存请求失败时保留待保存状态
+
+struct BalanceFetchResult {
+    uint32_t generation;
+    double percent;
+};
+std::atomic<uint32_t> s_balance_generation{0};  // 离开已连接状态或销毁面板时递增，使旧请求失效
 
 // ── 前光保存：交给前光自己的后台保存 ──
 void SaveLight() {
@@ -189,6 +206,82 @@ void PaintTile(Tile& tile, ValetIcon icon, const char* title, const char* sub, c
     lv_obj_align(tile.icon, LV_ALIGN_LEFT_MID, 18 + (56 - int(valet_icons[icon].header.w)) / 2, 0);   // 图标在左边 56 宽的格里居中
 }
 
+void ApplyBalanceResult(void* user) {
+    std::unique_ptr<BalanceFetchResult> result(static_cast<BalanceFetchResult*>(user));
+    if (result->generation != s_balance_generation.load() || !s_ui.root || !s_ui.balance_bar) {
+        return;
+    }
+    const bool below_tenth = result->percent > 0 && result->percent < 0.1;
+    const int tenths = below_tenth ? 1 : static_cast<int>(std::lround(result->percent * 10));
+    lv_bar_set_value(s_ui.balance_bar, tenths, LV_ANIM_OFF);
+    char text[16];
+    if (below_tenth) {
+        std::snprintf(text, sizeof(text), "<0.1%%");
+    } else if (tenths % 10) {
+        std::snprintf(text, sizeof(text), "%d.%d%%", tenths / 10, tenths % 10);
+    } else {
+        std::snprintf(text, sizeof(text), "%d%%", tenths / 10);
+    }
+    SetText(s_ui.balance_percent, text);
+    if (result->percent == 0) {
+        ScreenShowToast(LangString_QUICK_BALANCE_EMPTY);
+    }
+}
+
+void FetchPlanBalance(uint32_t generation) {
+    auto& board = Board::GetInstance();
+    if (generation != s_balance_generation.load() || !board.IsNetworkReady()) {
+        return;
+    }
+    const auto url = ApiPlanBalanceUrl(ApiDeviceId());
+    if (url.empty()) {
+        ESP_LOGW(TAG, "operation=plan_balance result=url_unavailable");
+        return;
+    }
+    auto* network = board.GetNetwork();
+    auto http = network ? network->CreateHttp(0) : nullptr;
+    if (!http) {
+        ESP_LOGW(TAG, "operation=plan_balance result=http_unavailable");
+        return;
+    }
+    http->SetTimeout(10000);
+    ApiApplyCommonHeaders(http);
+    if (!http->Open("GET", url)) {
+        ESP_LOGW(TAG, "operation=plan_balance stage=open code=%d", http->GetLastError());
+        return;
+    }
+    const int status = http->GetStatusCode();
+    if (status < 200 || status >= 300) {
+        http->Close();
+        ESP_LOGW(TAG, "operation=plan_balance stage=request status=%d", status);
+        return;
+    }
+    const auto body = http->ReadAll();
+    http->Close();
+    if (generation != s_balance_generation.load()) {
+        return;
+    }
+    std::unique_ptr<cJSON, decltype(&cJSON_Delete)> root(cJSON_ParseWithLength(body.data(), body.size()), cJSON_Delete);
+    const auto* code = cJSON_GetObjectItemCaseSensitive(root.get(), "code");
+    const auto* data = cJSON_GetObjectItemCaseSensitive(root.get(), "data");
+    const auto* remaining = cJSON_GetObjectItemCaseSensitive(data, "remainingPercent");
+    if (!cJSON_IsNumber(code) || code->valuedouble != 0 || !cJSON_IsNumber(remaining) ||
+        !std::isfinite(remaining->valuedouble) || remaining->valuedouble < 0 || remaining->valuedouble > 100) {
+        ESP_LOGW(TAG, "operation=plan_balance stage=parse result=invalid_response status=%d bytes=%u",
+                 status, static_cast<unsigned>(body.size()));
+        return;
+    }
+    auto* result = new (std::nothrow) BalanceFetchResult{generation, remaining->valuedouble};
+    if (!result) {
+        ESP_LOGE(TAG, "operation=plan_balance stage=allocate result=no_memory");
+        return;
+    }
+    if (!ScreenLvAsync(ApplyBalanceResult, result)) {
+        delete result;
+        ESP_LOGW(TAG, "operation=plan_balance stage=dispatch result=failed");
+    }
+}
+
 void RefreshTiles(lv_timer_t* = nullptr) {
     if (!s_ui.root) return;
     auto* dual = Dual();
@@ -213,6 +306,31 @@ void RefreshTiles(lv_timer_t* = nullptr) {
     }
     PaintTile(s_ui.link, cell ? VALET_ICON_Q_CELL : VALET_ICON_Q_WIFI, cell ? "4G" : "Wi-Fi", sub.c_str(),
               auto_mode ? T("自动", "Auto") : "", true, false);
+
+    // 套餐余额跟着「已连上」刷新；离开已连上状态时作废旧请求并清空显示。
+    bool connected = false;
+    if (s_switching.load()) {
+        connected = false;
+    } else if (cell) {
+        connected = Board::GetInstance().IsNetworkReady();
+    } else {
+        auto& wifi = WifiStation::GetInstance();
+        wifi_ap_record_t ap{};
+        connected = wifi.IsUserEnabled() && esp_wifi_sta_get_ap_info(&ap) == ESP_OK;
+    }
+    if (connected != s_ui.balance_connected) {
+        if (connected) {
+            const auto generation = s_balance_generation.load();
+            if (!TaskExecutor::Schedule([generation] { FetchPlanBalance(generation); }, TaskDomain::NetworkIo)) {
+                ESP_LOGW(TAG, "operation=plan_balance result=schedule_failed");
+            }
+        } else {
+            ++s_balance_generation;
+            if (s_ui.balance_bar) lv_bar_set_value(s_ui.balance_bar, 0, LV_ANIM_OFF);
+            if (s_ui.balance_percent) SetText(s_ui.balance_percent, "--%");
+        }
+        s_ui.balance_connected = connected;
+    }
 
     const auto prefs = valet::proxy::Get();
     const bool usable = ProxyUsable(prefs);
@@ -469,6 +587,47 @@ void BuildScreenTiles(lv_obj_t* panel, int y, int width) {
         lv_obj_set_pos(tile.value, 14, 36);
     }
 }
+
+// 套餐余额：标题、进度条、百分比一行（上涨的条是墨水屏最直观的“还剩多少”）
+constexpr int kBalanceH = 34;
+void BuildBalance(lv_obj_t* panel, int y, int width) {
+    const auto* small = fontpack_lv_font_get(25, 2);
+    const int title_w = ScreenMeasureTextWidth(small, LangString_QUICK_BALANCE);
+    const int percent_w = std::max(ScreenMeasureTextWidth(small, "99.9%"), ScreenMeasureTextWidth(small, "<0.1%"));
+    auto* title = Label(panel, small);
+    lv_obj_set_style_text_color(title, UiColorForeground(), 0);
+    lv_label_set_text(title, LangString_QUICK_BALANCE);
+    lv_obj_set_pos(title, kPad, y + (kBalanceH - small->line_height) / 2);
+    s_ui.balance_percent = Label(panel, small);
+    lv_obj_set_style_text_color(s_ui.balance_percent, UiColorForeground(), 0);
+    lv_obj_set_style_text_align(s_ui.balance_percent, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_set_size(s_ui.balance_percent, percent_w, small->line_height);
+    lv_label_set_text(s_ui.balance_percent, "--%");
+    lv_obj_set_pos(s_ui.balance_percent, width - kPad - percent_w, y + (kBalanceH - small->line_height) / 2);
+
+    constexpr int kBarGap = 10, kBarH = 16;
+    const int bar_x = kPad + title_w + kBarGap;
+    const int bar_w = std::max<int>(40, width - kPad - percent_w - kBarGap - bar_x);
+    s_ui.balance_bar = lv_bar_create(panel);
+    lv_obj_remove_style_all(s_ui.balance_bar);
+    lv_obj_set_pos(s_ui.balance_bar, bar_x, y + (kBalanceH - kBarH) / 2);
+    lv_obj_set_size(s_ui.balance_bar, bar_w, kBarH);
+    lv_bar_set_range(s_ui.balance_bar, 0, 1000);
+    lv_bar_set_value(s_ui.balance_bar, 0, LV_ANIM_OFF);
+    lv_obj_set_style_radius(s_ui.balance_bar, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_radius(s_ui.balance_bar, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
+    lv_color_t track = UiColorBackground();
+    if constexpr (BOARD_DISPLAY_GRAY_LEVELS > 2) {
+        track = UiThemeIsDark() ? lv_color_hex(0x555555) : lv_color_hex(0xC8C8C8);
+    }
+    lv_obj_set_style_bg_color(s_ui.balance_bar, track, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(s_ui.balance_bar, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_width(s_ui.balance_bar, 2, LV_PART_MAIN);
+    lv_obj_set_style_border_color(s_ui.balance_bar, UiColorForeground(), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(s_ui.balance_bar, UiColorForeground(), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_opa(s_ui.balance_bar, LV_OPA_COVER, LV_PART_INDICATOR);
+    lv_obj_clear_flag(s_ui.balance_bar, LV_OBJ_FLAG_CLICKABLE);
+}
 }  // namespace
 
 bool ScreenFrontlightIsVisible() {
@@ -505,6 +664,7 @@ void ScreenFrontlightShow() {
             display->BindStatusBar(status.status_label, status.notification_label, status.network_label,
                                    status.battery_label, status.battery_pct_label, status.mute_label, status.bt_label);
         }
+        ++s_balance_generation;
         s_ui = {};
     }, LV_EVENT_DELETE, nullptr);
     lv_obj_add_event_cb(root, [](lv_event_t*) { ScreenFrontlightHide(); }, LV_EVENT_CLICKED, nullptr);
@@ -519,7 +679,8 @@ void ScreenFrontlightShow() {
     const int tiles_y = kPad;
     const int rows_y = tiles_y + kTileH + 18;
     const int screen_y = BOARD_HAS_FRONTLIGHT ? rows_y + 2 * kRowH + kRowGap + 16 : rows_y;
-    const int grip_y = screen_y + kScreenTileH + 18;
+    const int balance_y = screen_y + kScreenTileH + 14;
+    const int grip_y = balance_y + kBalanceH + 14;
     const int height = grip_y + kGripH + 16;
     auto* panel = Box(root, 0, ScreenStatusBarHeight(), width, height);
     lv_obj_set_style_bg_color(panel, UiColorBackground(), 0);
@@ -540,6 +701,7 @@ void ScreenFrontlightShow() {
         BuildRow(s_ui.warm, panel, rows_y + kRowH + kRowGap, width, false);
     }
     BuildScreenTiles(panel, screen_y, width);
+    BuildBalance(panel, balance_y, width);
     auto* grip = Box(panel, (width - kGripW) / 2, grip_y, kGripW, kGripH);
     lv_obj_set_style_bg_color(grip, UiColorForeground(), 0);
     lv_obj_set_style_bg_opa(grip, LV_OPA_COVER, 0);

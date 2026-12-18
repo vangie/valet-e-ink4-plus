@@ -1315,7 +1315,8 @@ lv_obj_t* BuildAssistant(lv_obj_t* host, lv_coord_t top) {
     }
     Assistant_State().chrome.valet_body_top = header_h;
     const lv_coord_t body_h = view_h - header_h - kFooterH - kPageIndicatorH;
-    Assistant_State().layout.viewport_w = LV_HOR_RES - kContentPadX * 2;
+    const auto content_inset = ScreenPageInset(kContentPadX);
+    Assistant_State().layout.viewport_w = LV_HOR_RES - content_inset * 2;
     Assistant_State().layout.viewport_h = body_h - kContentPadY * 2;
     if (Assistant_State().layout.viewport_h < Assistant_FontLineHeight(ui_font)) {
         Assistant_State().layout.viewport_h = Assistant_FontLineHeight(ui_font);
@@ -1338,7 +1339,7 @@ lv_obj_t* BuildAssistant(lv_obj_t* host, lv_coord_t top) {
     lv_obj_set_width(content, LV_HOR_RES);
     lv_obj_set_height(content, body_h);
     lv_obj_set_style_radius(content, 0, 0);
-    lv_obj_set_style_pad_hor(content, kContentPadX, 0);
+    lv_obj_set_style_pad_hor(content, content_inset, 0);
     lv_obj_set_style_pad_ver(content, kContentPadY, 0);
     lv_obj_set_style_border_width(content, 0, 0);
     lv_obj_set_style_bg_color(content, UiColorBackground(), 0);

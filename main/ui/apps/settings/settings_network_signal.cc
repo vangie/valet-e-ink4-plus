@@ -57,6 +57,7 @@ static const char* ValetText(const char* zh, const char* en) {
 static bool IsCellularMode() {
     return NetworkSettingsSupportsSim();
 }
+static int s_sample_slot = -1;
 
 static void InvalidateSignalSession() {
     s_page.Unbind();
@@ -202,7 +203,7 @@ static void ShowIccid(const char* iccid) {
 
 static void KickSignalSample() {
     if (!s_request) {
-        s_request = NetworkSettingsSampleSignal();
+        s_request = NetworkSettingsSampleSignal(s_cellular);
         s_last_sample_ms = lv_tick_get();
     }
 }
@@ -210,6 +211,11 @@ static void KickSignalSample() {
 static void PollNetworkSignal() {
     if (s_card_mode) {
         // The card follows the board's status; the sampler adds the strength read from the modem.
+        const int slot = s_cellular ? NetworkSettingsSimSlot() : -1;
+        if (slot != s_sample_slot) {
+            s_sample_slot = slot;
+            s_request.reset();
+        }
         CardSample sample = SampleCard();
         if (s_request && s_request->completed.load(std::memory_order_acquire)) {
             auto result = std::move(s_request);
@@ -227,6 +233,23 @@ static void PollNetworkSignal() {
             KickSignalSample();
         }
         return;
+    }
+    const bool disabled = s_cellular && !NetworkCellularIsEnabled();
+    const int slot = s_cellular ? NetworkSettingsSimSlot() : -1;
+    if (disabled || slot != s_sample_slot) {
+        s_sample_slot = slot;
+        s_request.reset();
+        if (std::strcmp(lv_label_get_text(s_signal_value), "--") != 0) {
+            lv_label_set_text(s_signal_value, "--");
+        }
+        const char* unknown = LangString_SETTINGS_TEST_SIGNAL_ICCID_UNKNOWN;
+        if (s_iccid_value && std::strcmp(lv_label_get_text(s_iccid_value), unknown) != 0) {
+            lv_label_set_text(s_iccid_value, unknown);
+        }
+        if (disabled) {
+            return;
+        }
+        s_last_sample_ms = lv_tick_get() - kSignalPollMs;
     }
     if (s_request && s_request->completed.load(std::memory_order_acquire)) {
         auto result = std::move(s_request);

@@ -39,6 +39,8 @@
 #include "ui/apps/book/reader/book_reader_orient.h"
 #include "ui/apps/book/reader/book_reader_overlay.h"
 #include "ui/apps/book/reader/book_reader_select.h"
+#include "ui/apps/book/settings/book_audiobook_ctrl.h"
+#include "business/audiobook/audiobook_session.h"
 #include "business/reader/book_reader_prefs.h"
 #include "ui/apps/book/reader/book_toc_footer.h"
 #include "ui/apps/book/settings/book_font_multi.h"
@@ -469,6 +471,7 @@ void WarnReaderWorkersBusy(const char* where) {
 }
 
 void ReleaseReaderSessionForLeave() {
+    BookAudiobookLeaveReader();
     CancelReaderPageWork();
     EndReadingTimeTracking();
     StopReaderAutoOrient();
@@ -499,7 +502,7 @@ void ReleaseReaderSessionForLeave() {
     ClearSettingsSheetWidgetRefs();
     StopTtfPollTimer();
     st.ttf.ttf_mode = BookUiState::TtfMode::kNone;
-    st.ttf.ttf_pick.clear();
+    st.ttf.ttf_pick = {};
     st.ttf.ttf_page = 0;
     st.ttf.ttf_size_px = kTtfConvertSizeDefault;
     st.tap.tap_zone_pick_cell = -1;
@@ -760,6 +763,7 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
             ReaderAutoTurnPageMoved();
             pending_direction = moved;
             prefetch_direction = moved;
+            BookAudiobookNotifyPageChanged(AudiobookSessionWantsResume());
         }
         // 跨章更换分页文件；同章页面可以继续接管已有游标。
         if (result->kind == BookNavKind::kDelta && moved && old_position.chapter == position.chapter) {
@@ -836,6 +840,8 @@ static void PublishReaderPage(std::unique_ptr<ReaderPageResult> output) {
 }
 
 void PollReaderPageWork() {
+    BookAudiobookPoll();
+    PollReaderAutoTurn();
     static FirmwareCacheReclaimer reclaimer(ReclaimReaderPrefetch, nullptr);
     std::lock_guard<std::recursive_mutex> cache_lock(prefetch_mutex);
     if (prefetch_reclaim_pending.exchange(false)) {

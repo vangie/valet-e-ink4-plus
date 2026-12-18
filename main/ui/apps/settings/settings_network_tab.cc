@@ -46,8 +46,6 @@ struct SettingsNetworkTabNetworkUi {
     lv_obj_t* sim_box = nullptr;
     lv_obj_t* sim_ext_btn = nullptr;
     lv_obj_t* sim_int_btn = nullptr;
-    lv_obj_t* overlay = nullptr;
-    lv_obj_t* overlay_msg = nullptr;
     // Valet layout: segmented choices instead of stacked buttons.
     lv_obj_t* link_seg = nullptr;
     lv_obj_t* sim_seg = nullptr;
@@ -62,10 +60,8 @@ struct SettingsNetworkTabNetworkUi {
 static SettingsNetworkTabNetworkUi s_ui;
 static UiPageLifecycle s_page;
 static NetworkSettingsRequest s_request;
-static NetworkSettingsProgress s_shown_progress = NetworkSettingsProgress::Queued;
 static uint32_t s_wifi_update_ms = 0;
 
-static UiModal s_window_modal;
 static bool s_tab_alive = false;
 
 static bool IsCellNetwork() {
@@ -85,62 +81,6 @@ static NetworkMode CurrentNetworkMode() {
 
 static const char* SimSlotName(int slot) {
     return (slot == kSimSlotInternal) ? LangString_SETTINGS_NET_SIM_INT : LangString_SETTINGS_NET_SIM_EXT;
-}
-
-static void CloseOverlay() {
-    if (s_ui.overlay != nullptr) {
-        lv_obj_delete(s_ui.overlay);
-    }
-    s_ui.overlay = nullptr;
-    s_ui.overlay_msg = nullptr;
-}
-
-static void OpenOverlay(const char* msg) {
-    if (s_ui.root_scr == nullptr) {
-        return;
-    }
-    CloseOverlay();
-
-    lv_obj_t* mask = lv_obj_create(s_ui.root_scr);
-    lv_obj_remove_style_all(mask);
-    lv_obj_set_size(mask, LV_HOR_RES, LV_VER_RES);
-    lv_obj_set_pos(mask, 0, 0);
-    ScreenApplyPopupDots(mask);
-    lv_obj_set_style_border_width(mask, 0, 0);
-    lv_obj_clear_flag(mask, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(mask, LV_OBJ_FLAG_CLICKABLE);
-    s_ui.overlay = mask;
-    s_window_modal.Bind(mask, [](void*) { CloseOverlay(); });
-
-    lv_obj_t* card = lv_obj_create(mask);
-    lv_obj_remove_style_all(card);
-    lv_obj_set_size(card, LV_HOR_RES - UiSx(80), LV_SIZE_CONTENT);
-    lv_obj_set_style_min_height(card, UiSy(96), 0);
-    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(card, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_center(card);
-    lv_obj_set_style_bg_color(card, UiColorBackground(), 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_color(card, UiColorForeground(), 0);
-    lv_obj_set_style_border_width(card, 2, 0);
-    lv_obj_set_style_radius(card, 12, 0);
-    lv_obj_set_style_pad_all(card, UiSx(20), 0);
-    lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
-
-    lv_obj_t* lbl = lv_label_create(card);
-    s_ui.overlay_msg = lbl;
-    lv_label_set_text(lbl, msg != nullptr ? msg : "");
-    lv_obj_set_width(lbl, LV_PCT(100));
-    lv_label_set_long_mode(lbl, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_font(lbl, UiFont(), 0);
-    lv_obj_set_style_text_color(lbl, UiColorForeground(), 0);
-    lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
-}
-
-static void SetOverlayText(const char* msg) {
-    if (s_ui.overlay_msg != nullptr) {
-        lv_label_set_text(s_ui.overlay_msg, msg != nullptr ? msg : "");
-    }
 }
 
 // Valet layout
@@ -217,13 +157,19 @@ static void RefreshWifiPower(lv_timer_t* /*timer*/) {
         return;
     }
     s_ui.wifi_power_state = state;
-    const bool switching = phase == NetworkWifiSwitchState::kSwitching || !available;
+    const bool switching = NetworkSwitchBusy(phase) || !available;
     lv_obj_set_state(s_ui.wifi_power_btn, LV_STATE_CHECKED, enabled);
     lv_obj_set_state(s_ui.wifi_power_btn, LV_STATE_DISABLED, switching);
+    if (phase == NetworkSwitchState::kFailed) {
+        ScreenShowToast(LangString_QUICK_FAILED);
+    }
 }
 
 static void OnWifiPowerClicked(lv_event_t* /*event*/) {
-    if (IsCellNetwork()) {
+    // LVGL 已翻转开关，未提交的操作需还原当前状态。
+    s_ui.wifi_power_state = -1;
+    if (IsCellNetwork() || s_request || NetworkSwitchBusy(NetworkWifiGetSwitchState())) {
+        RefreshWifiPower(nullptr);
         return;
     }
     NetworkWifiToggle();
@@ -276,7 +222,6 @@ static void RebuildAfterSwitch(void* arg) {
     const bool done = result != 0;
     if (s_tab_alive && s_ui.page && lv_obj_is_valid(s_ui.page)) {
         lv_obj_t* page = s_ui.page;
-        CloseOverlay();
         if (s_ui.watch_timer) lv_timer_delete(s_ui.watch_timer);
         s_ui.watch_timer = nullptr;
         lv_obj_clean(page);
@@ -339,20 +284,21 @@ static void ScheduleSimSlotQuery() {
 }
 
 static void ScheduleSimSwitch(int target_slot) {
-    if (NetworkSettingsBusy() || NetworkSettingsSimSlot() == target_slot) {
+    if (NetworkSettingsBusy() || ScreenShowCellularBusy() || NetworkSettingsSimSlot() == target_slot) {
         return;
     }
     if (!IsCellNetwork() || !NetworkSettingsSupportsSim()) {
         ScreenShowToast(LangString_SETTINGS_NET_NOT_4G);
         return;
     }
+    if (!NetworkCellularIsEnabled()) {
+        ScreenShowToast(LangString_CELLULAR_DISABLED);
+        return;
+    }
     s_request = NetworkSettingsSwitchSim(target_slot);
     RefreshNetworkOptions();
     if (s_request) {
-        s_shown_progress = NetworkSettingsProgress::Queued;
-        char text[80];
-        std::snprintf(text, sizeof(text), LangString_SETTINGS_NET_SWITCH_SIM_CFUN0_FMT, SimSlotName(target_slot));
-        OpenOverlay(text);
+        ScreenShowSimToast(LangString_SETTINGS_NET_SWITCH_SIM_FMT, target_slot);
     } else {
         ScreenShowToast(LangString_SETTINGS_NET_SIM_TASK_FAIL);
     }
@@ -364,57 +310,28 @@ static void PollNetworkSettings() {
         s_wifi_update_ms = now;
         RefreshWifiPower(nullptr);
     }
-    if (!s_request) {
+    if (!s_request || s_request->Pending()) {
         return;
     }
-    if (s_request->completed.load(std::memory_order_acquire)) {
-        auto result = std::move(s_request);
-        if (result->operation == NetworkSettingsOperation::SwitchNetwork && result->ok) {
-            // Valet: the board switched live; rebuild the page for the network now in use.
-            RebuildAfterSwitch(reinterpret_cast<void*>(1));
-            return;
+    // Valet: the board switched live; rebuild the page for the network now in use.
+    if (s_request->operation == NetworkSettingsOperation::SwitchNetwork && s_request->ok) {
+        RebuildAfterSwitch(reinterpret_cast<void*>(1));
+        return;
+    }
+    auto result = std::move(s_request);
+    RefreshNetworkOptions();
+    if (!result->completed.load(std::memory_order_acquire)) {
+        ScreenShowToast(LangString_SIM_QUERY_FAILED);
+    } else if (!result->ok) {
+        ScreenShowToast(result->error);
+    } else if (result->operation == NetworkSettingsOperation::SwitchSim) {
+        if (!result->sim_reconnected) {
+            ScreenShowToast(ValetText("SIM 已切换，暂未连上 4G", "SIM switched. 4G is not connected yet"));
+        } else if (result->sim_preference_saved) {
+            ScreenShowSimToast(LangString_SETTINGS_NET_SWITCHED_FMT, result->target_slot);
+        } else {
+            ScreenShowToast(ValetText("SIM 已切换，但本机未能保存设置", "SIM switched, but the device could not save the setting"));
         }
-        RefreshNetworkOptions();
-        if (!result->ok) {
-            CloseOverlay();
-            ScreenShowToast(result->error);
-        } else if (result->operation == NetworkSettingsOperation::SwitchSim) {
-            CloseOverlay();
-            if (!result->sim_reconnected) {
-                ScreenShowToast(ValetText("SIM 已切换，暂未连上 4G", "SIM switched. 4G is not connected yet"));
-            } else if (result->sim_preference_saved) {
-                char text[64];
-                std::snprintf(text, sizeof(text), LangString_SETTINGS_NET_SWITCHED_FMT, SimSlotName(result->target_slot));
-                ScreenShowToast(text);
-            } else {
-                ScreenShowToast(ValetText("SIM 已切换，但本机未能保存设置", "SIM switched, but the device could not save the setting"));
-            }
-        }
-        return;
-    }
-    if (s_request->operation != NetworkSettingsOperation::SwitchSim) {
-        return;
-    }
-    const auto progress = s_request->progress.load(std::memory_order_acquire);
-    if (progress == s_shown_progress) {
-        return;
-    }
-    s_shown_progress = progress;
-    if (!s_ui.overlay) {
-        OpenOverlay(LangString_SETTINGS_NET_CFUN0);
-    }
-    char text[160];
-    if (progress == NetworkSettingsProgress::Select) {
-        char command[64];
-        std::snprintf(command, sizeof(command), "AT+ECSIMCFG=SimSlot,%d", s_request->target_slot);
-        std::snprintf(text, sizeof(text), LangString_SETTINGS_NET_SWITCH_SIM_FMT, SimSlotName(s_request->target_slot), command);
-        SetOverlayText(text);
-    } else if (progress == NetworkSettingsProgress::Online) {
-        SetOverlayText(LangString_SETTINGS_NET_CFUN1);
-    } else if (progress == NetworkSettingsProgress::Reconnecting) {
-        SetOverlayText(ValetText("SIM 已切换，正在重新连接 4G…", "SIM switched. Reconnecting to 4G…"));
-    } else {
-        SetOverlayText(LangString_SETTINGS_NET_CFUN0);
     }
 }
 
@@ -554,7 +471,6 @@ void SettingsNetworkTab_BuildWifi(lv_obj_t* page) {
 void SettingsNetworkTab_Reset() {
     s_page.Unbind();
     s_request.reset();
-    CloseOverlay();
     if (s_ui.watch_timer) lv_timer_delete(s_ui.watch_timer);
     s_tab_alive = false;
     s_ui = {};

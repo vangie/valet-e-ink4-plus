@@ -1,5 +1,5 @@
-#ifndef BQ27220_GAUGE_H
-#define BQ27220_GAUGE_H
+#ifndef BATTERY_GAUGE_H
+#define BATTERY_GAUGE_H
 
 #include <cstdint>
 #include <atomic>
@@ -7,27 +7,29 @@
 #include "boards/common/bus/i2c/power_i2c.h"
 #include "config.h"
 
-// BQ27220 电量计：单例封装，板级初始化后直接通过 GetInstance() 使用。
-// Begin() 做地址 ACK；设备未挂上只返回 false。GetBatteryLevel() 用电压曲线估算 + 单向步进。
-class Bq27220Gauge {
+// 共用电量计采样和电量显示，板级配置决定可识别的芯片。
+class BatteryGauge {
 public:
-    static constexpr uint8_t kDefaultAddr = 0x55;
-
     /** @brief 获取板级电量计的常驻实例 */
-    static Bq27220Gauge& GetInstance() {
-        static Bq27220Gauge instance;
+    static BatteryGauge& GetInstance() {
+        static BatteryGauge instance;
         return instance;
     }
 
     /**
-     * @brief 挂到已有旧版 I2C 总线；重复调用且已就绪时直接返回 true
-     * @note probe NACK 时返回 false；GetBatteryLevel 内会节流自愈重试
+     * @brief 绑定板级 I²C 总线并自动识别电量计，已就绪时不重复初始化
+     * @note 探测或初始化失败时暂不显示电量，后续采样限频重试
      */
-    bool Begin(const power_i2c_t* bus, uint8_t addr = kDefaultAddr);
+    bool Begin(const power_i2c_t* bus);
 
     /** @brief 是否已探测成功 */
     bool IsReady() const {
         return ready_;
+    }
+
+    /** @brief 返回已识别的芯片型号，尚未识别时返回空指针 */
+    const char* GetModelName() const {
+        return model_name_.load(std::memory_order_relaxed);
     }
 
     /** @brief 读取电池电压，单位 mV */
@@ -36,19 +38,25 @@ public:
     /** @brief 读取电池电流，单位 mA，正值为充电 */
     bool ReadCurrentMa(int16_t& current_ma);
 
-    /** @brief 读取电池电压，单位为 mV，底层读取失败时返回 false */
-    bool GetVoltageMv(uint16_t& mv) {
-        return ReadVoltageMv(mv);
-    }
+    struct Sample {
+        bool chip_soc = false;
+        uint16_t mv = 0;
+        int16_t ma = 0;
+        uint16_t percent = 0; // 芯片原始 SOC
+        uint16_t design_mah = 0;
+        uint16_t full_mah = 0;
+        uint16_t remaining_mah = 0;
+    };
 
     /**
      * @brief 电量与充放电状态（对齐 Board::GetBatteryLevel）
-     * @param level 0..100，步长与满电确认电压取自板级配置；持续满足阈值 30s 才允许 100%
+     * @param level 0..100，按实际启用的算法计算
      * @param charging 电流 > +5mA 且 level < 100
      * @param discharging 电流 < -5mA
-     * @return 开机或重置后未满 3s，或读取失败时返回 false
+     * @param sample 可选的同次采样，电量无效时仍可查看模式和有效电压
+     * @return 采样尚未就绪或读取失败时返回 false
      */
-    bool GetBatteryLevel(int& level, bool& charging, bool& discharging);
+    bool GetBatteryLevel(int& level, bool& charging, bool& discharging, Sample* sample = nullptr);
 
     /** @brief 返回后台最近一次采样结果，不等待 I²C 或采样锁；未就绪时返回 false。 */
     bool GetCachedBatteryLevel(int& level, bool& charging, bool& discharging) const;
@@ -56,15 +64,31 @@ public:
     /** @brief 按充放电状态换算瞬时电量，未做滤波、阶梯和满电确认 */
     static float VoltageToPercent(uint16_t mv, bool charging);
 
-    /** @brief 清除显示电量，等待 3s 后重新采样、校准并恢复步进 */
-    void ResetFilter();
+    /** @brief 唤醒时同步芯片电量，软件模式等待负载稳定后重新校准 */
+    void ResumeFromStandby();
 
 private:
-    Bq27220Gauge() = default;
-    Bq27220Gauge(const Bq27220Gauge&) = delete;
-    Bq27220Gauge& operator=(const Bq27220Gauge&) = delete;
+    BatteryGauge() = default;
+    BatteryGauge(const BatteryGauge&) = delete;
+    BatteryGauge& operator=(const BatteryGauge&) = delete;
 
+    #if BOARD_BATTERY_USE_CHIP_SOC
+    bool WriteWord(uint8_t reg, uint16_t value);
+    bool WaitOperationStatus(uint16_t mask, uint16_t expected, uint16_t& status);
+    bool UpdateDataWord(uint16_t address, uint16_t value);
+    bool ConfigureBq27220();
+    bool SampleBq27220();
+    #endif
+
+    void ResetDisplay();
+    void PublishLevel(int level);
+    bool SampleVoltageLevel();
     bool ReadU16(uint8_t reg, uint16_t* out);
+    bool EnsureReady();
+    bool ReadSample(bool voltage, int32_t& sample);
+    bool ReadMeasurement(bool voltage, int32_t& sample);
+    bool TransferRegister(uint8_t reg, uint8_t* data, size_t size, bool write = false);
+    bool ReportError(const char* stage, int code, uint8_t reg = 0);
     float FilterPush(float sample);
     int ApplyMonoStep(int target_pct, bool charging);
 
@@ -79,24 +103,29 @@ private:
                   "Full-display exit voltage must be positive and below the uint16_t confirmation voltage");
     static constexpr uint16_t kFullConfirmMv = BOARD_BATTERY_FULL_MV;  // 显示满电；充电截止见 CX25601N VREG
     static constexpr uint16_t kFullExitMv = BOARD_BATTERY_FULL_EXIT_MV;
+    #ifdef BOARD_CX2271_SENSE_MILLIOHM
+    static_assert(BOARD_CX2271_SENSE_MILLIOHM > 0, "CX2271 sense resistance must be positive");
+    #endif
 
+    Sample sample_{};
     power_i2c_t bus_{};
     bool bus_valid_ = false;
-    uint8_t addr_ = kDefaultAddr;
-    bool ready_ = false;
+    uint8_t addr_ = 0x55;
+    std::atomic<bool> ready_{false};
+    std::atomic<const char*> model_name_{nullptr}; // 仅发布已识别型号，界面读取无需等待采样锁
+    std::mutex mutex_; // 串行化初始化、采样及显示状态，锁顺序为状态锁 → I²C
+    int64_t retry_at_us_ = 0;
+    int64_t next_error_us_ = 0; // 连续故障按时间限频，避免多调用方重复输出
 
     int consecutive_err_ = 0;
-    int retry_counter_ = 0;
 
     float filter_buf_[kFilterSize] = {0};
     int filter_idx_ = 0;
-    int filter_count_ = 0;
     float filter_sum_ = 0.0f;
     bool filter_primed_ = false;
 
     int displayed_soc_ = -1;
     std::atomic<uint32_t> battery_snapshot_{0};  // 有效位、电量、充放电状态的原子快照
-    std::mutex soc_mutex_;                       // 串行化显示采样与待机重置
     int64_t last_sample_us_ = 0;
     int64_t last_filter_us_ = 0;
     int64_t sample_ready_at_us_ = kStartupDelayUs;
@@ -120,4 +149,4 @@ signed int battery_get_bat_current(void);
 }
 #endif
 
-#endif  // BQ27220_GAUGE_H
+#endif  // BATTERY_GAUGE_H

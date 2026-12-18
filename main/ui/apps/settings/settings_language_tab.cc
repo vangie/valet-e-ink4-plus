@@ -8,6 +8,7 @@
 #include "ui/common/drawing/font/fontpack_lvgl.h"
 #include "ui/common/drawing/ui_theme.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
+#include "ui/common/runtime/screen_common_nav.h"
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/screen_keyboard.h"
 #include <string>
@@ -180,7 +181,7 @@ static void OnLangOptionClicked(lv_event_t* e) {
     }
     // 内存先切；NVS 由 SetLanguage 异步落盘（勿在 LVGL 任务直接写 flash）
     LangSetLanguage(code, true);
-    SettingsScreen::ReloadAppearance();
+    ScreenNavigateReplace(SettingsScreen::CreateCurrent);
 }
 
 void SettingsLanguageTab_Build(lv_obj_t* page) {

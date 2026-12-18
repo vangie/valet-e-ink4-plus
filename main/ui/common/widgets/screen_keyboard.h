@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <lvgl.h>
 
 enum class ScreenKeyboardEvent {
@@ -22,6 +23,16 @@ lv_obj_t* ScreenKeyboardCardCreate(lv_obj_t* parent);
 /** @brief 恢复英文小写布局并重建按键 */
 void ScreenKeyboardReset(lv_obj_t* keyboard);
 
+/** @brief 创建与 Wi-Fi 输入一致的墨水屏键盘，失败返回空指针（直接在 parent 里建键盘） */
+lv_obj_t* ScreenKeyboardCreate(lv_obj_t* parent, ScreenKeyboardCallback callback, void* context = nullptr,
+                               bool embedded = false);
+
+/** @brief 创建公共键盘，失败返回空指针
+ *  @param input 需要编辑的输入框；非嵌入模式必须提供，创建时自动接管输入状态
+ *  @param embedded 为 true 时嵌入已有公共卡片，供拼音候选栏组合使用 */
+lv_obj_t* ScreenKeyboardCreate(lv_obj_t* parent, lv_obj_t* input, ScreenKeyboardCallback callback,
+                               void* context = nullptr, bool embedded = false);
+
 /**
  * @brief 启用中/英切换并默认进入中文拼音输入模式（用于搜书等中文输入场景）
  * @note 候选优先查 SD 卡 fonts_ime/zh-CN 词库；词库缺失或损坏时用内置字表。
@@ -33,6 +44,23 @@ void ScreenKeyboardSetUrlHintMode(lv_obj_t* keyboard, bool url_mode);
 void ScreenKeyboardSetContextText(lv_obj_t* keyboard, const char* current_text);
 /** @brief 当前键盘是否处于候选栏展开状态（中文或英文连续提示） */
 bool ScreenKeyboardHasCandidateBar(lv_obj_t* keyboard);
+
+/** @brief 绑定输入状态；指定 content 时收缩视口，让末尾输入栏位于键盘上方，收起时恢复视口高度。 */
+void ScreenKeyboardBindInput(lv_obj_t* keyboard, lv_obj_t* input,
+                             std::function<void()> dismiss = {}, lv_obj_t* field = nullptr,
+                             lv_obj_t* content = nullptr);
+
+/** @brief 创建自动换行、最多四行的输入栏，右侧为保持初始高度的黑底向上箭头。 */
+lv_obj_t* ScreenKeyboardCreateInputBar(lv_obj_t* parent, lv_obj_t* input, lv_coord_t height, lv_event_cb_t send);
+
+/** @brief 初始化输入框的未编辑状态，保留内容、占位提示和容器样式 */
+void ScreenKeyboardPrepareInput(lv_obj_t* input);
+
+/** @brief 显示已创建的键盘并恢复输入焦点 */
+void ScreenKeyboardShow(lv_obj_t* keyboard);
+
+/** @brief 收起最上层可见键盘，返回是否已消费；保留输入内容 */
+bool ScreenKeyboardDismiss();
 
 /** @brief 停止输入反馈并取消待处理确认，保留键盘对象 */
 void ScreenKeyboardPause(lv_obj_t* keyboard);

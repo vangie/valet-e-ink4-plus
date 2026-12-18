@@ -1,504 +1,518 @@
 {
- "release": "2.0.90",
+ "release": "2.0.93",
  "sourceAvailable": true,
  "defaultDecision": "accept-all-when-source-available",
  "items": [
   {
    "id": "diagnostics",
-   "change": "自动测试VCOM查询、蓝牙版本、SD容量、UI测试、Wi-Fi弹窗返回",
+   "change": "\u81ea\u52a8\u6d4b\u8bd5VCOM\u67e5\u8be2\u3001\u84dd\u7259\u7248\u672c\u3001SD\u5bb9\u91cf\u3001UI\u6d4b\u8bd5\u3001Wi-Fi\u5f39\u7a97\u8fd4\u56de",
    "firmware": "merged-2.0.82",
    "classic": "source-verified",
    "valet": "source-verified"
   },
   {
    "id": "power-actions",
-   "change": "测试页关机、重启",
+   "change": "\u6d4b\u8bd5\u9875\u5173\u673a\u3001\u91cd\u542f",
    "firmware": "merged-2.0.82",
    "classic": "source-verified",
    "valet": "source-verified"
   },
   {
    "id": "regional-providers",
-   "change": "按国内/国际固件隐藏官方云入口，Valet保留自建",
+   "change": "\u6309\u56fd\u5185/\u56fd\u9645\u56fa\u4ef6\u9690\u85cf\u5b98\u65b9\u4e91\u5165\u53e3\uff0cValet\u4fdd\u7559\u81ea\u5efa",
    "firmware": "merged-2.0.82",
    "classic": "source-verified",
    "valet": "source-verified"
   },
   {
    "id": "black-depth",
-   "change": "VCOM读取失败时提供黑色深度档位",
+   "change": "VCOM\u8bfb\u53d6\u5931\u8d25\u65f6\u63d0\u4f9b\u9ed1\u8272\u6df1\u5ea6\u6863\u4f4d",
    "firmware": "merged-2.0.82",
    "classic": "source-verified",
    "valet": "source-verified"
   },
   {
    "id": "recent-progress",
-   "change": "像素主题启动后显示已有阅读进度",
+   "change": "\u50cf\u7d20\u4e3b\u9898\u542f\u52a8\u540e\u663e\u793a\u5df2\u6709\u9605\u8bfb\u8fdb\u5ea6",
    "firmware": "merged-2.0.82",
    "classic": "source-verified",
    "valet": "source-verified"
   },
   {
    "id": "image-refresh",
-   "change": "封面及图片加载期间反复刷新",
+   "change": "\u5c01\u9762\u53ca\u56fe\u7247\u52a0\u8f7d\u671f\u95f4\u53cd\u590d\u5237\u65b0",
    "firmware": "merged-2.0.82",
    "classic": "source-verified",
    "valet": "hardware-validation-required"
   },
   {
    "id": "shelf-refresh",
-   "change": "书架翻页先出旧画面",
+   "change": "\u4e66\u67b6\u7ffb\u9875\u5148\u51fa\u65e7\u753b\u9762",
    "firmware": "merged-2.0.82",
    "classic": "source-verified",
    "valet": "hardware-validation-required"
   },
   {
    "id": "boot-refresh",
-   "change": "开机概率两次推白",
+   "change": "\u5f00\u673a\u6982\u7387\u4e24\u6b21\u63a8\u767d",
    "firmware": "merged-2.0.82",
    "classic": "source-verified",
    "valet": "hardware-validation-required"
   },
   {
    "id": "wallpaper-rotation",
-   "change": "横屏待机/关机透明壁纸方向",
+   "change": "\u6a2a\u5c4f\u5f85\u673a/\u5173\u673a\u900f\u660e\u58c1\u7eb8\u65b9\u5411",
    "firmware": "merged-2.0.82",
    "classic": "source-verified",
    "valet": "hardware-validation-required"
   },
   {
    "id": "ttf-resume",
-   "change": "快速进出待机后TTF/OTF右侧文字缺失",
+   "change": "\u5feb\u901f\u8fdb\u51fa\u5f85\u673a\u540eTTF/OTF\u53f3\u4fa7\u6587\u5b57\u7f3a\u5931",
    "firmware": "merged-2.0.82",
    "classic": "source-verified",
    "valet": "hardware-validation-required"
   },
   {
    "id": "shake-turn",
-   "change": "阅读设置增加晃动翻页开关和1至5级灵敏度",
+   "change": "\u9605\u8bfb\u8bbe\u7f6e\u589e\u52a0\u6643\u52a8\u7ffb\u9875\u5f00\u5173\u548c1\u81f35\u7ea7\u7075\u654f\u5ea6",
    "firmware": "merged-2.0.82",
    "classic": "source-verified",
    "valet": "source-verified"
   },
   {
    "id": "elf-host-capabilities",
-   "change": "ELF 应用增加绘图、加速度、震动、音频播放和录音宿主接口",
+   "change": "ELF \u5e94\u7528\u589e\u52a0\u7ed8\u56fe\u3001\u52a0\u901f\u5ea6\u3001\u9707\u52a8\u3001\u97f3\u9891\u64ad\u653e\u548c\u5f55\u97f3\u5bbf\u4e3b\u63a5\u53e3",
    "firmware": "merged-2.0.82",
    "classic": "source-verified",
    "valet": "hardware-validation-required"
   },
   {
    "id": "sd-robustness",
-   "change": "SD 卡初始化降频重试、DMA 错误与容量状态改进",
+   "change": "SD \u5361\u521d\u59cb\u5316\u964d\u9891\u91cd\u8bd5\u3001DMA \u9519\u8bef\u4e0e\u5bb9\u91cf\u72b6\u6001\u6539\u8fdb",
    "firmware": "merged-2.0.82",
    "classic": "source-verified",
    "valet": "hardware-validation-required"
   },
   {
    "id": "inline-image-switch",
-   "change": "文字排版增加页内插图开关，关闭后以居中的 [插图] 占位（2.0.83）",
+   "change": "\u6587\u5b57\u6392\u7248\u589e\u52a0\u9875\u5185\u63d2\u56fe\u5f00\u5173\uff0c\u5173\u95ed\u540e\u4ee5\u5c45\u4e2d\u7684 [\u63d2\u56fe] \u5360\u4f4d\uff082.0.83\uff09",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
    "valet": "firmware-merged; sim-v2-done"
   },
   {
    "id": "auto-off-levels",
-   "change": "自动关机 30 分钟 / 1 小时 / 3 小时 / 24 小时四档，默认 30 分钟（2.0.83）",
+   "change": "\u81ea\u52a8\u5173\u673a 30 \u5206\u949f / 1 \u5c0f\u65f6 / 3 \u5c0f\u65f6 / 24 \u5c0f\u65f6\u56db\u6863\uff0c\u9ed8\u8ba4 30 \u5206\u949f\uff082.0.83\uff09",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
    "valet": "firmware-merged; sim-v2-done"
   },
   {
    "id": "english-word-wrap",
-   "change": "英文整词换行、行尾连字符与行内间距（2.0.83 / 2.0.85）",
+   "change": "\u82f1\u6587\u6574\u8bcd\u6362\u884c\u3001\u884c\u5c3e\u8fde\u5b57\u7b26\u4e0e\u884c\u5185\u95f4\u8ddd\uff082.0.83 / 2.0.85\uff09",
    "firmware": "merged-2.0.85",
    "classic": "firmware-only",
    "valet": "hardware-validation-required"
   },
   {
    "id": "epub-large-collections",
-   "change": "移除 EPUB 目录与 OPF 读取上限，图片和封面读取跳过目录解析（2.0.83）",
+   "change": "\u79fb\u9664 EPUB \u76ee\u5f55\u4e0e OPF \u8bfb\u53d6\u4e0a\u9650\uff0c\u56fe\u7247\u548c\u5c01\u9762\u8bfb\u53d6\u8df3\u8fc7\u76ee\u5f55\u89e3\u6790\uff082.0.83\uff09",
    "firmware": "merged-2.0.85",
    "classic": "firmware-only",
    "valet": "hardware-validation-required"
   },
   {
    "id": "bluetooth-reset-logic",
-   "change": "开机不再蓝牙复位，设置-蓝牙复位和版本检测逻辑调整（2.0.83）",
+   "change": "\u5f00\u673a\u4e0d\u518d\u84dd\u7259\u590d\u4f4d\uff0c\u8bbe\u7f6e-\u84dd\u7259\u590d\u4f4d\u548c\u7248\u672c\u68c0\u6d4b\u903b\u8f91\u8c03\u6574\uff082.0.83\uff09",
    "firmware": "merged-2.0.85",
    "classic": "firmware-only",
    "valet": "hardware-validation-required"
   },
   {
    "id": "framework-restructure",
-   "change": "项目框架重构：ui / business / infra / sysmgmt 分层，统一 eink4 与 eink4 plus 硬件配置（2.0.84）",
+   "change": "\u9879\u76ee\u6846\u67b6\u91cd\u6784\uff1aui / business / infra / sysmgmt \u5206\u5c42\uff0c\u7edf\u4e00 eink4 \u4e0e eink4 plus \u786c\u4ef6\u914d\u7f6e\uff082.0.84\uff09",
    "firmware": "merged-2.0.85",
    "classic": "firmware-only",
    "valet": "device-seen"
   },
   {
    "id": "key-customisation",
-   "change": "设置增加按键自定义：短按、长按、恢复默认，全局与局部功能（2.0.84 / 2.0.85）",
+   "change": "\u8bbe\u7f6e\u589e\u52a0\u6309\u952e\u81ea\u5b9a\u4e49\uff1a\u77ed\u6309\u3001\u957f\u6309\u3001\u6062\u590d\u9ed8\u8ba4\uff0c\u5168\u5c40\u4e0e\u5c40\u90e8\u529f\u80fd\uff082.0.84 / 2.0.85\uff09",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
    "valet": "device-seen; sim-v2-done"
   },
   {
    "id": "gesture-switch",
-   "change": "设置增加手势识别开关，默认开，左右滑动翻页及返回（2.0.84）",
+   "change": "\u8bbe\u7f6e\u589e\u52a0\u624b\u52bf\u8bc6\u522b\u5f00\u5173\uff0c\u9ed8\u8ba4\u5f00\uff0c\u5de6\u53f3\u6ed1\u52a8\u7ffb\u9875\u53ca\u8fd4\u56de\uff082.0.84\uff09",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
    "valet": "device-seen; sim-v2-done"
   },
   {
    "id": "shelf-search-ime",
-   "change": "书架全书库文件名搜索，SD 卡 fonts_ime 词库的拼音输入与英文补全（2.0.84）",
+   "change": "\u4e66\u67b6\u5168\u4e66\u5e93\u6587\u4ef6\u540d\u641c\u7d22\uff0cSD \u5361 fonts_ime \u8bcd\u5e93\u7684\u62fc\u97f3\u8f93\u5165\u4e0e\u82f1\u6587\u8865\u5168\uff082.0.84\uff09",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
    "valet": "firmware-merged; sim-v2-done"
   },
   {
    "id": "system-font",
-   "change": "设置增加系统字体切换，预览并应用 SD 卡 TTF（2.0.84）",
+   "change": "\u8bbe\u7f6e\u589e\u52a0\u7cfb\u7edf\u5b57\u4f53\u5207\u6362\uff0c\u9884\u89c8\u5e76\u5e94\u7528 SD \u5361 TTF\uff082.0.84\uff09",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
    "valet": "firmware-merged; sim-v2-done"
   },
   {
    "id": "footer-layout",
-   "change": "阅读底栏信息增加上下分栏布局选项（2.0.84）",
+   "change": "\u9605\u8bfb\u5e95\u680f\u4fe1\u606f\u589e\u52a0\u4e0a\u4e0b\u5206\u680f\u5e03\u5c40\u9009\u9879\uff082.0.84\uff09",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
    "valet": "device-seen; sim-v2-done"
   },
   {
    "id": "settings-regroup",
-   "change": "设置应用布局调整、部分功能重新分组（2.0.84）",
+   "change": "\u8bbe\u7f6e\u5e94\u7528\u5e03\u5c40\u8c03\u6574\u3001\u90e8\u5206\u529f\u80fd\u91cd\u65b0\u5206\u7ec4\uff082.0.84\uff09",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
    "valet": "hardware-validation-required"
   },
   {
    "id": "chapter-page-numbers",
-   "change": "页码改为当前章节的当前页 / 总页数，移除「编排中」（2.0.84）",
+   "change": "\u9875\u7801\u6539\u4e3a\u5f53\u524d\u7ae0\u8282\u7684\u5f53\u524d\u9875 / \u603b\u9875\u6570\uff0c\u79fb\u9664\u300c\u7f16\u6392\u4e2d\u300d\uff082.0.84\uff09",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
    "valet": "device-seen"
   },
   {
    "id": "scrollbar-autohide",
-   "change": "滚动条静止时自动隐藏（2.0.84）",
+   "change": "\u6eda\u52a8\u6761\u9759\u6b62\u65f6\u81ea\u52a8\u9690\u85cf\uff082.0.84\uff09",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
    "valet": "hardware-validation-required"
   },
   {
    "id": "prefetch-memory",
-   "change": "统一资源预取，按可用内存动态调整（2.0.84）",
+   "change": "\u7edf\u4e00\u8d44\u6e90\u9884\u53d6\uff0c\u6309\u53ef\u7528\u5185\u5b58\u52a8\u6001\u8c03\u6574\uff082.0.84\uff09",
    "firmware": "merged-2.0.85",
    "classic": "firmware-only",
    "valet": "hardware-validation-required"
   },
   {
    "id": "pager-low-memory",
-   "change": "蓝牙翻页器低内存时释放协议栈（2.0.84）",
+   "change": "\u84dd\u7259\u7ffb\u9875\u5668\u4f4e\u5185\u5b58\u65f6\u91ca\u653e\u534f\u8bae\u6808\uff082.0.84\uff09",
    "firmware": "merged-2.0.85",
    "classic": "firmware-only",
    "valet": "hardware-validation-required"
   },
   {
    "id": "shelf-home-parent",
-   "change": "书架子目录中按 Home 返回父目录（2.0.84）",
+   "change": "\u4e66\u67b6\u5b50\u76ee\u5f55\u4e2d\u6309 Home \u8fd4\u56de\u7236\u76ee\u5f55\uff082.0.84\uff09",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
    "valet": "hardware-validation-required"
   },
   {
    "id": "text-alignment",
-   "change": "文字排版新增对齐方式：左对齐 / 两端对齐，默认两端对齐（2.0.85）",
+   "change": "\u6587\u5b57\u6392\u7248\u65b0\u589e\u5bf9\u9f50\u65b9\u5f0f\uff1a\u5de6\u5bf9\u9f50 / \u4e24\u7aef\u5bf9\u9f50\uff0c\u9ed8\u8ba4\u4e24\u7aef\u5bf9\u9f50\uff082.0.85\uff09",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
    "valet": "firmware-merged; sim-v2-done"
   },
   {
    "id": "elf-media-network",
-   "change": "ELF 应用新增图片、摄像头、全刷与 HTTP/WS/TCP/UDP/DNS/Ping 联网能力（2.0.85）",
+   "change": "ELF \u5e94\u7528\u65b0\u589e\u56fe\u7247\u3001\u6444\u50cf\u5934\u3001\u5168\u5237\u4e0e HTTP/WS/TCP/UDP/DNS/Ping \u8054\u7f51\u80fd\u529b\uff082.0.85\uff09",
    "firmware": "merged-2.0.85",
    "classic": "firmware-only",
    "valet": "hardware-validation-required"
   },
   {
    "id": "status-bar-symmetric",
-   "change": "顶部状态栏两侧图标对称（2.0.85）",
+   "change": "\u9876\u90e8\u72b6\u6001\u680f\u4e24\u4fa7\u56fe\u6807\u5bf9\u79f0\uff082.0.85\uff09",
    "firmware": "merged-2.0.85",
    "classic": "source-verified",
    "valet": "device-seen"
   },
   {
    "id": "wifi-dialog-fix",
-   "change": "Wi-Fi 连接提示窗口背景遮挡与居中修复（2.0.85）",
+   "change": "Wi-Fi \u8fde\u63a5\u63d0\u793a\u7a97\u53e3\u80cc\u666f\u906e\u6321\u4e0e\u5c45\u4e2d\u4fee\u590d\uff082.0.85\uff09",
    "firmware": "merged-2.0.85",
    "classic": "firmware-only",
    "valet": "hardware-validation-required"
   },
   {
    "id": "cellular-phone",
-   "change": "国内 4G 版电话、外置 SIM 拨号、联系人及呼出记录",
-   "firmware": "main/business/telephony; 板级识别及音频选路待真机",
-   "classic": "拨号、联系人及记录交互",
-   "valet": "两种设计可操作，实机 IMS/通话音频未验收"
+   "change": "\u56fd\u5185 4G \u7248\u7535\u8bdd\u3001\u5916\u7f6e SIM \u62e8\u53f7\u3001\u8054\u7cfb\u4eba\u53ca\u547c\u51fa\u8bb0\u5f55",
+   "firmware": "main/business/telephony; \u677f\u7ea7\u8bc6\u522b\u53ca\u97f3\u9891\u9009\u8def\u5f85\u771f\u673a",
+   "classic": "\u62e8\u53f7\u3001\u8054\u7cfb\u4eba\u53ca\u8bb0\u5f55\u4ea4\u4e92",
+   "valet": "\u4e24\u79cd\u8bbe\u8ba1\u53ef\u64cd\u4f5c\uff0c\u5b9e\u673a IMS/\u901a\u8bdd\u97f3\u9891\u672a\u9a8c\u6536"
   },
   {
    "id": "cellular-settings",
-   "change": "蜂窝硬件识别、独立开关及 SIM 设置",
-   "firmware": "保留硬件识别和调制解调器操作；Valet 保留不重启切网和代理",
-   "classic": "蜂窝网络入口与重启确认",
-   "valet": "沿用联网方式入口，测试设备未验证"
+   "change": "\u8702\u7a9d\u786c\u4ef6\u8bc6\u522b\u3001\u72ec\u7acb\u5f00\u5173\u53ca SIM \u8bbe\u7f6e",
+   "firmware": "\u4fdd\u7559\u786c\u4ef6\u8bc6\u522b\u548c\u8c03\u5236\u89e3\u8c03\u5668\u64cd\u4f5c\uff1bValet \u4fdd\u7559\u4e0d\u91cd\u542f\u5207\u7f51\u548c\u4ee3\u7406",
+   "classic": "\u8702\u7a9d\u7f51\u7edc\u5165\u53e3\u4e0e\u91cd\u542f\u786e\u8ba4",
+   "valet": "\u6cbf\u7528\u8054\u7f51\u65b9\u5f0f\u5165\u53e3\uff0c\u6d4b\u8bd5\u8bbe\u5907\u672a\u9a8c\u8bc1"
   },
   {
    "id": "refresh-settings",
-   "change": "均衡默认、10/15/20 次阈值、界面直接刷新和推白",
-   "firmware": "显示设置与 EPD 路径；小更新累计到 96 次且间隔至少 60 秒",
-   "classic": "浏览器验证阈值与选项",
-   "valet": "保持原页减少全刷策略，物理刷新待验收"
+   "change": "\u5747\u8861\u9ed8\u8ba4\u300110/15/20 \u6b21\u9608\u503c\u3001\u754c\u9762\u76f4\u63a5\u5237\u65b0\u548c\u63a8\u767d",
+   "firmware": "\u663e\u793a\u8bbe\u7f6e\u4e0e EPD \u8def\u5f84\uff1b\u5c0f\u66f4\u65b0\u7d2f\u8ba1\u5230 96 \u6b21\u4e14\u95f4\u9694\u81f3\u5c11 60 \u79d2",
+   "classic": "\u6d4f\u89c8\u5668\u9a8c\u8bc1\u9608\u503c\u4e0e\u9009\u9879",
+   "valet": "\u4fdd\u6301\u539f\u9875\u51cf\u5c11\u5168\u5237\u7b56\u7565\uff0c\u7269\u7406\u5237\u65b0\u5f85\u9a8c\u6536"
   },
   {
    "id": "reader-layout-2089",
-   "change": "边距上限 128，直接刷新，自定义阅读信息位置",
-   "firmware": "阅读偏好及信息栏布局；保留 Valet 默认页眉",
-   "classic": "独立进度、页码和位置选择",
-   "valet": "自定义布局渲染，物理屏及横屏待验收"
+   "change": "\u8fb9\u8ddd\u4e0a\u9650 128\uff0c\u76f4\u63a5\u5237\u65b0\uff0c\u81ea\u5b9a\u4e49\u9605\u8bfb\u4fe1\u606f\u4f4d\u7f6e",
+   "firmware": "\u9605\u8bfb\u504f\u597d\u53ca\u4fe1\u606f\u680f\u5e03\u5c40\uff1b\u4fdd\u7559 Valet \u9ed8\u8ba4\u9875\u7709",
+   "classic": "\u72ec\u7acb\u8fdb\u5ea6\u3001\u9875\u7801\u548c\u4f4d\u7f6e\u9009\u62e9",
+   "valet": "\u81ea\u5b9a\u4e49\u5e03\u5c40\u6e32\u67d3\uff0c\u7269\u7406\u5c4f\u53ca\u6a2a\u5c4f\u5f85\u9a8c\u6536"
   },
   {
    "id": "cpu-modes-2089",
-   "change": "省电、正常、性能模式",
-   "firmware": "采用上游三组时钟策略，保留插电不自动待机",
-   "classic": "三档设置",
-   "valet": "三档设置，实机耗电待验收"
+   "change": "\u7701\u7535\u3001\u6b63\u5e38\u3001\u6027\u80fd\u6a21\u5f0f",
+   "firmware": "\u91c7\u7528\u4e0a\u6e38\u4e09\u7ec4\u65f6\u949f\u7b56\u7565\uff0c\u4fdd\u7559\u63d2\u7535\u4e0d\u81ea\u52a8\u5f85\u673a",
+   "classic": "\u4e09\u6863\u8bbe\u7f6e",
+   "valet": "\u4e09\u6863\u8bbe\u7f6e\uff0c\u5b9e\u673a\u8017\u7535\u5f85\u9a8c\u6536"
   },
   {
    "id": "wifi-keyboard-2089",
-   "change": "Wi-Fi 与搜索共用键盘，键盘内横滑由键盘消费",
-   "firmware": "Wi-Fi 共用 ScreenKeyboardCreate；保留 Valet 输入补全",
-   "classic": "Wi-Fi 密码页与书架共享键盘布局",
-   "valet": "真机键盘触控待验收"
+   "change": "Wi-Fi \u4e0e\u641c\u7d22\u5171\u7528\u952e\u76d8\uff0c\u952e\u76d8\u5185\u6a2a\u6ed1\u7531\u952e\u76d8\u6d88\u8d39",
+   "firmware": "Wi-Fi \u5171\u7528 ScreenKeyboardCreate\uff1b\u4fdd\u7559 Valet \u8f93\u5165\u8865\u5168",
+   "classic": "Wi-Fi \u5bc6\u7801\u9875\u4e0e\u4e66\u67b6\u5171\u4eab\u952e\u76d8\u5e03\u5c40",
+   "valet": "\u771f\u673a\u952e\u76d8\u89e6\u63a7\u5f85\u9a8c\u6536"
   },
   {
    "id": "keykey-2089",
-   "change": "KeyKey Mini / Pro HID 翻页器",
-   "firmware": "keykey_buttons.h 和 ble_page_turner.cc",
-   "classic": "固件能力",
-   "valet": "蓝牙连接和并发待真机"
+   "change": "KeyKey Mini / Pro HID \u7ffb\u9875\u5668",
+   "firmware": "keykey_buttons.h \u548c ble_page_turner.cc",
+   "classic": "\u56fa\u4ef6\u80fd\u529b",
+   "valet": "\u84dd\u7259\u8fde\u63a5\u548c\u5e76\u53d1\u5f85\u771f\u673a"
   },
   {
    "id": "elf-2089",
-   "change": "E-Ink 4 应用商店，以及 ELF 旋转、SD 管理、下载与流式音频",
-   "firmware": "主机接口和 minimp3 已合入，ESP32-S31 构建通过",
-   "classic": "仅展示应用商店",
-   "valet": "运行 ELF、音频、397 板型待真机"
+   "change": "E-Ink 4 \u5e94\u7528\u5546\u5e97\uff0c\u4ee5\u53ca ELF \u65cb\u8f6c\u3001SD \u7ba1\u7406\u3001\u4e0b\u8f7d\u4e0e\u6d41\u5f0f\u97f3\u9891",
+   "firmware": "\u4e3b\u673a\u63a5\u53e3\u548c minimp3 \u5df2\u5408\u5165\uff0cESP32-S31 \u6784\u5efa\u901a\u8fc7",
+   "classic": "\u4ec5\u5c55\u793a\u5e94\u7528\u5546\u5e97",
+   "valet": "\u8fd0\u884c ELF\u3001\u97f3\u9891\u3001397 \u677f\u578b\u5f85\u771f\u673a"
   },
   {
    "id": "platform-fixes-2089",
-   "change": "触摸震动、阅读翻页、Wi-Fi 启停与内存优化",
-   "firmware": "合入驱动、事件生命周期和内存优化；渲染器 LTO 通过分区构建检查",
-   "classic": "固件能力",
-   "valet": "硬件时序、并发和残影待真机"
+   "change": "\u89e6\u6478\u9707\u52a8\u3001\u9605\u8bfb\u7ffb\u9875\u3001Wi-Fi \u542f\u505c\u4e0e\u5185\u5b58\u4f18\u5316",
+   "firmware": "\u5408\u5165\u9a71\u52a8\u3001\u4e8b\u4ef6\u751f\u547d\u5468\u671f\u548c\u5185\u5b58\u4f18\u5316\uff1b\u6e32\u67d3\u5668 LTO \u901a\u8fc7\u5206\u533a\u6784\u5efa\u68c0\u67e5",
+   "classic": "\u56fa\u4ef6\u80fd\u529b",
+   "valet": "\u786c\u4ef6\u65f6\u5e8f\u3001\u5e76\u53d1\u548c\u6b8b\u5f71\u5f85\u771f\u673a"
   },
   {
    "id": "official-ui-2089",
-   "change": "官方蓝牙管理及文件传输改版",
-   "firmware": "采用新蓝牙管理和下载队列；旧云端壁纸预览及蓝牙芯片改名入口随上游移除",
-   "classic": "现有模拟蓝牙和传输页面覆盖部分交互",
-   "valet": "保留本地壁纸、传输及 U 盘入口，未复刻全部改版"
+   "change": "\u5b98\u65b9\u84dd\u7259\u7ba1\u7406\u53ca\u6587\u4ef6\u4f20\u8f93\u6539\u7248",
+   "firmware": "\u91c7\u7528\u65b0\u84dd\u7259\u7ba1\u7406\u548c\u4e0b\u8f7d\u961f\u5217\uff1b\u65e7\u4e91\u7aef\u58c1\u7eb8\u9884\u89c8\u53ca\u84dd\u7259\u82af\u7247\u6539\u540d\u5165\u53e3\u968f\u4e0a\u6e38\u79fb\u9664",
+   "classic": "\u73b0\u6709\u6a21\u62df\u84dd\u7259\u548c\u4f20\u8f93\u9875\u9762\u8986\u76d6\u90e8\u5206\u4ea4\u4e92",
+   "valet": "\u4fdd\u7559\u672c\u5730\u58c1\u7eb8\u3001\u4f20\u8f93\u53ca U \u76d8\u5165\u53e3\uff0c\u672a\u590d\u523b\u5168\u90e8\u6539\u7248"
   },
   {
    "id": "reader-raster-role-2089",
-   "change": "正文图与正文框同一内容用途（黑夜反色、含插图页按黑白画）",
-   "firmware": "merged-2.0.89（2026-12-09 补上合并时漏掉的一行）",
+   "change": "\u6b63\u6587\u56fe\u4e0e\u6b63\u6587\u6846\u540c\u4e00\u5185\u5bb9\u7528\u9014\uff08\u9ed1\u591c\u53cd\u8272\u3001\u542b\u63d2\u56fe\u9875\u6309\u9ed1\u767d\u753b\uff09",
+   "firmware": "merged-2.0.89\uff082026-12-09 \u8865\u4e0a\u5408\u5e76\u65f6\u6f0f\u6389\u7684\u4e00\u884c\uff09",
    "classic": "firmware-only",
-   "valet": "device-seen：黑夜模式下正文白字黑底"
+   "valet": "device-seen\uff1a\u9ed1\u591c\u6a21\u5f0f\u4e0b\u6b63\u6587\u767d\u5b57\u9ed1\u5e95"
   },
   {
    "id": "night-mode-2089",
-   "change": "白天 / 黑夜显示模式",
-   "firmware": "UiThemeSetDark；Valet 自画页面改用主题前景 / 背景色",
-   "classic": "官方主题页",
-   "valet": "设置 → 显示 → 显示模式和快捷面板；首页、全部应用、设置、电话、书架、阅读、清单、待机页、提问页、通话页（未接通）真机已看；助手回答内容因自建助理入口握手失败未看到"
+   "change": "\u767d\u5929 / \u9ed1\u591c\u663e\u793a\u6a21\u5f0f",
+   "firmware": "UiThemeSetDark\uff1bValet \u81ea\u753b\u9875\u9762\u6539\u7528\u4e3b\u9898\u524d\u666f / \u80cc\u666f\u8272",
+   "classic": "\u5b98\u65b9\u4e3b\u9898\u9875",
+   "valet": "\u8bbe\u7f6e \u2192 \u663e\u793a \u2192 \u663e\u793a\u6a21\u5f0f\u548c\u5feb\u6377\u9762\u677f\uff1b\u9996\u9875\u3001\u5168\u90e8\u5e94\u7528\u3001\u8bbe\u7f6e\u3001\u7535\u8bdd\u3001\u4e66\u67b6\u3001\u9605\u8bfb\u3001\u6e05\u5355\u3001\u5f85\u673a\u9875\u3001\u63d0\u95ee\u9875\u3001\u901a\u8bdd\u9875\uff08\u672a\u63a5\u901a\uff09\u771f\u673a\u5df2\u770b\uff1b\u52a9\u624b\u56de\u7b54\u5185\u5bb9\u56e0\u81ea\u5efa\u52a9\u7406\u5165\u53e3\u63e1\u624b\u5931\u8d25\u672a\u770b\u5230"
   },
   {
    "id": "quick-screen-2089",
-   "change": "快捷面板加刷新模式、全刷间隔、白天 / 黑夜",
-   "firmware": "screen_frontlight.cc 最下面一排三块，点一下换下一档",
-   "classic": "官方快捷面板",
+   "change": "\u5feb\u6377\u9762\u677f\u52a0\u5237\u65b0\u6a21\u5f0f\u3001\u5168\u5237\u95f4\u9694\u3001\u767d\u5929 / \u9ed1\u591c",
+   "firmware": "screen_frontlight.cc \u6700\u4e0b\u9762\u4e00\u6392\u4e09\u5757\uff0c\u70b9\u4e00\u4e0b\u6362\u4e0b\u4e00\u6863",
+   "classic": "\u5b98\u65b9\u5feb\u6377\u9762\u677f",
    "valet": "device-seen; sim-v2-done"
   },
   {
    "id": "datetime-2090",
-   "change": "日期与时间设置：自动校准、手动改日期时间、时区（2.0.90）",
-   "firmware": "merged-2.0.90：settings_datetime_tab.cc、time_service；Valet 入口在 设置 → 设备",
-   "classic": "source-verified：系统组第一项，主页 / 改时间 / 选时区三个视图",
-   "valet": "device-seen（2026-12-14：主页、时区列表、逐级返回）; sim-v2-done；页面内容是官方圆角分组和开关，还没改成 Valet 斜切控件"
+   "change": "\u65e5\u671f\u4e0e\u65f6\u95f4\u8bbe\u7f6e\uff1a\u81ea\u52a8\u6821\u51c6\u3001\u624b\u52a8\u6539\u65e5\u671f\u65f6\u95f4\u3001\u65f6\u533a\uff082.0.90\uff09",
+   "firmware": "merged-2.0.90\uff1asettings_datetime_tab.cc\u3001time_service\uff1bValet \u5165\u53e3\u5728 \u8bbe\u7f6e \u2192 \u8bbe\u5907",
+   "classic": "source-verified\uff1a\u7cfb\u7edf\u7ec4\u7b2c\u4e00\u9879\uff0c\u4e3b\u9875 / \u6539\u65f6\u95f4 / \u9009\u65f6\u533a\u4e09\u4e2a\u89c6\u56fe",
+   "valet": "device-seen\uff082026-12-14\uff1a\u4e3b\u9875\u3001\u65f6\u533a\u5217\u8868\u3001\u9010\u7ea7\u8fd4\u56de\uff09; sim-v2-done\uff1b\u9875\u9762\u5185\u5bb9\u662f\u5b98\u65b9\u5706\u89d2\u5206\u7ec4\u548c\u5f00\u5173\uff0c\u8fd8\u6ca1\u6539\u6210 Valet \u659c\u5207\u63a7\u4ef6"
   },
   {
    "id": "incoming-call-2090",
-   "change": "来电响应：整屏通话页，接听 / 拒接，通话中拨号键盘（2.0.90）",
-   "firmware": "merged-2.0.90：RunIncoming、AnswerAndMonitor、PhoneRinger、incoming_view.cc；Valet 只有来电用整屏页，去电保留自己的拨号页",
-   "classic": "source-verified：来电、去电、通话中都是整屏通话页",
-   "valet": "sim-v2-done；真机未验证：没有打进来的电话可测，外呼接通后无声（CloudZao#7）也还没解决"
+   "change": "\u6765\u7535\u54cd\u5e94\uff1a\u6574\u5c4f\u901a\u8bdd\u9875\uff0c\u63a5\u542c / \u62d2\u63a5\uff0c\u901a\u8bdd\u4e2d\u62e8\u53f7\u952e\u76d8\uff082.0.90\uff09",
+   "firmware": "merged-2.0.90\uff1aRunIncoming\u3001AnswerAndMonitor\u3001PhoneRinger\u3001incoming_view.cc\uff1bValet \u53ea\u6709\u6765\u7535\u7528\u6574\u5c4f\u9875\uff0c\u53bb\u7535\u4fdd\u7559\u81ea\u5df1\u7684\u62e8\u53f7\u9875",
+   "classic": "source-verified\uff1a\u6765\u7535\u3001\u53bb\u7535\u3001\u901a\u8bdd\u4e2d\u90fd\u662f\u6574\u5c4f\u901a\u8bdd\u9875",
+   "valet": "sim-v2-done\uff1b\u771f\u673a\u672a\u9a8c\u8bc1\uff1a\u6ca1\u6709\u6253\u8fdb\u6765\u7684\u7535\u8bdd\u53ef\u6d4b\uff0c\u5916\u547c\u63a5\u901a\u540e\u65e0\u58f0\uff08CloudZao#7\uff09\u4e5f\u8fd8\u6ca1\u89e3\u51b3"
   },
   {
    "id": "incoming-settings-2090",
-   "change": "来电设置：拒接后保持唤醒、来电震动、自定义铃声（2.0.90）",
-   "firmware": "merged-2.0.90：settings_incoming_tab.cc、ringtone_preferences；Valet 入口在 设置 → 声音与蓝牙，行内写当前铃声和振动",
-   "classic": "source-verified：使用偏好组「来电」，首页右侧写当前铃声",
-   "valet": "device-seen（2026-12-14：主页、铃声列表）; sim-v2-done；铃声试听和真实响铃未验证"
+   "change": "\u6765\u7535\u8bbe\u7f6e\uff1a\u62d2\u63a5\u540e\u4fdd\u6301\u5524\u9192\u3001\u6765\u7535\u9707\u52a8\u3001\u81ea\u5b9a\u4e49\u94c3\u58f0\uff082.0.90\uff09",
+   "firmware": "merged-2.0.90\uff1asettings_incoming_tab.cc\u3001ringtone_preferences\uff1bValet \u5165\u53e3\u5728 \u8bbe\u7f6e \u2192 \u58f0\u97f3\u4e0e\u84dd\u7259\uff0c\u884c\u5185\u5199\u5f53\u524d\u94c3\u58f0\u548c\u632f\u52a8",
+   "classic": "source-verified\uff1a\u4f7f\u7528\u504f\u597d\u7ec4\u300c\u6765\u7535\u300d\uff0c\u9996\u9875\u53f3\u4fa7\u5199\u5f53\u524d\u94c3\u58f0",
+   "valet": "device-seen\uff082026-12-14\uff1a\u4e3b\u9875\u3001\u94c3\u58f0\u5217\u8868\uff09; sim-v2-done\uff1b\u94c3\u58f0\u8bd5\u542c\u548c\u771f\u5b9e\u54cd\u94c3\u672a\u9a8c\u8bc1"
   },
   {
    "id": "reject-key-2090",
-   "change": "按键新增局部功能「拒接来电」，默认绑在电源键短按（2.0.90）",
-   "firmware": "merged-2.0.90：key_bindings、binding_dispatch",
-   "classic": "source-verified：按键编辑页局部功能多一项，振铃时按键拒接",
-   "valet": "沿用同一份绑定；模拟器两个设计都能按键拒接；真机未验证"
+   "change": "\u6309\u952e\u65b0\u589e\u5c40\u90e8\u529f\u80fd\u300c\u62d2\u63a5\u6765\u7535\u300d\uff0c\u9ed8\u8ba4\u7ed1\u5728\u7535\u6e90\u952e\u77ed\u6309\uff082.0.90\uff09",
+   "firmware": "merged-2.0.90\uff1akey_bindings\u3001binding_dispatch",
+   "classic": "source-verified\uff1a\u6309\u952e\u7f16\u8f91\u9875\u5c40\u90e8\u529f\u80fd\u591a\u4e00\u9879\uff0c\u632f\u94c3\u65f6\u6309\u952e\u62d2\u63a5",
+   "valet": "\u6cbf\u7528\u540c\u4e00\u4efd\u7ed1\u5b9a\uff1b\u6a21\u62df\u5668\u4e24\u4e2a\u8bbe\u8ba1\u90fd\u80fd\u6309\u952e\u62d2\u63a5\uff1b\u771f\u673a\u672a\u9a8c\u8bc1"
   },
   {
    "id": "reading-sync-2090",
-   "change": "阅读首页上传阅读进度：手动按钮 + 开机自动上传（2.0.90）",
-   "firmware": "merged-2.0.90：book_reading_sync、book_shelf_sync.cc，开机自动上传已接上；Valet 阅读首页没有放手动按钮",
-   "classic": "source-verified：「最近阅读」一行的「上传进度」，上传中可取消",
-   "valet": "deferred：Valet 阅读首页结构不同，手动入口还没定放哪里；开机自动上传未在真机确认"
+   "change": "\u9605\u8bfb\u9996\u9875\u4e0a\u4f20\u9605\u8bfb\u8fdb\u5ea6\uff1a\u624b\u52a8\u6309\u94ae + \u5f00\u673a\u81ea\u52a8\u4e0a\u4f20\uff082.0.90\uff09",
+   "firmware": "merged-2.0.90\uff1abook_reading_sync\u3001book_shelf_sync.cc\uff0c\u5f00\u673a\u81ea\u52a8\u4e0a\u4f20\u5df2\u63a5\u4e0a\uff1bValet \u9605\u8bfb\u9996\u9875\u6ca1\u6709\u653e\u624b\u52a8\u6309\u94ae",
+   "classic": "source-verified\uff1a\u300c\u6700\u8fd1\u9605\u8bfb\u300d\u4e00\u884c\u7684\u300c\u4e0a\u4f20\u8fdb\u5ea6\u300d\uff0c\u4e0a\u4f20\u4e2d\u53ef\u53d6\u6d88",
+   "valet": "deferred\uff1aValet \u9605\u8bfb\u9996\u9875\u7ed3\u6784\u4e0d\u540c\uff0c\u624b\u52a8\u5165\u53e3\u8fd8\u6ca1\u5b9a\u653e\u54ea\u91cc\uff1b\u5f00\u673a\u81ea\u52a8\u4e0a\u4f20\u672a\u5728\u771f\u673a\u786e\u8ba4"
   },
   {
    "id": "store-update-feedback-2090",
-   "change": "应用商店：更新已装应用、问题反馈（2.0.90）",
-   "firmware": "merged-2.0.90：app_store_screen.cc；反馈输入框接 Valet 键盘",
-   "classic": "source-verified（详情和反馈在模拟器里画成弹层，真机是整页）",
-   "valet": "sim-v2-done；真机未验证"
+   "change": "\u5e94\u7528\u5546\u5e97\uff1a\u66f4\u65b0\u5df2\u88c5\u5e94\u7528\u3001\u95ee\u9898\u53cd\u9988\uff082.0.90\uff09",
+   "firmware": "merged-2.0.90\uff1aapp_store_screen.cc\uff1b\u53cd\u9988\u8f93\u5165\u6846\u63a5 Valet \u952e\u76d8",
+   "classic": "source-verified\uff08\u8be6\u60c5\u548c\u53cd\u9988\u5728\u6a21\u62df\u5668\u91cc\u753b\u6210\u5f39\u5c42\uff0c\u771f\u673a\u662f\u6574\u9875\uff09",
+   "valet": "sim-v2-done\uff1b\u771f\u673a\u672a\u9a8c\u8bc1"
   },
   {
    "id": "font-missing-hint-2090",
-   "change": "系统字体缺字提示，以及补全官方字体的说明入口（2.0.90）",
-   "firmware": "merged-2.0.90：book_reader_body.cc 缺字提示条、settings_font_tab.cc 说明页",
-   "classic": "source-verified：系统字体页「补全官方字体说明」；正文里的缺字提示条没有模拟",
-   "valet": "sim-v2-done：系统字体页同一份说明；真机未看"
+   "change": "\u7cfb\u7edf\u5b57\u4f53\u7f3a\u5b57\u63d0\u793a\uff0c\u4ee5\u53ca\u8865\u5168\u5b98\u65b9\u5b57\u4f53\u7684\u8bf4\u660e\u5165\u53e3\uff082.0.90\uff09",
+   "firmware": "merged-2.0.90\uff1abook_reader_body.cc \u7f3a\u5b57\u63d0\u793a\u6761\u3001settings_font_tab.cc \u8bf4\u660e\u9875",
+   "classic": "source-verified\uff1a\u7cfb\u7edf\u5b57\u4f53\u9875\u300c\u8865\u5168\u5b98\u65b9\u5b57\u4f53\u8bf4\u660e\u300d\uff1b\u6b63\u6587\u91cc\u7684\u7f3a\u5b57\u63d0\u793a\u6761\u6ca1\u6709\u6a21\u62df",
+   "valet": "sim-v2-done\uff1a\u7cfb\u7edf\u5b57\u4f53\u9875\u540c\u4e00\u4efd\u8bf4\u660e\uff1b\u771f\u673a\u672a\u770b"
   },
   {
    "id": "keyboard-return-2090",
-   "change": "官方键盘加回车键；ELF 应用可用中英文键盘（2.0.90）",
-   "firmware": "merged-2.0.90：ELF 键盘接口合入；Valet 键盘只收下 kReturn 枚举值，键面不加回车",
-   "classic": "source-verified：勾左边多一个回车键，单行输入框不收换行",
-   "valet": "不适用：Valet 键盘保留自己的布局；ELF 应用里的输入未在真机验证"
+   "change": "\u5b98\u65b9\u952e\u76d8\u52a0\u56de\u8f66\u952e\uff1bELF \u5e94\u7528\u53ef\u7528\u4e2d\u82f1\u6587\u952e\u76d8\uff082.0.90\uff09",
+   "firmware": "merged-2.0.90\uff1aELF \u952e\u76d8\u63a5\u53e3\u5408\u5165\uff1bValet \u952e\u76d8\u53ea\u6536\u4e0b kReturn \u679a\u4e3e\u503c\uff0c\u952e\u9762\u4e0d\u52a0\u56de\u8f66",
+   "classic": "source-verified\uff1a\u52fe\u5de6\u8fb9\u591a\u4e00\u4e2a\u56de\u8f66\u952e\uff0c\u5355\u884c\u8f93\u5165\u6846\u4e0d\u6536\u6362\u884c",
+   "valet": "\u4e0d\u9002\u7528\uff1aValet \u952e\u76d8\u4fdd\u7559\u81ea\u5df1\u7684\u5e03\u5c40\uff1bELF \u5e94\u7528\u91cc\u7684\u8f93\u5165\u672a\u5728\u771f\u673a\u9a8c\u8bc1"
   },
   {
    "id": "shelf-back-2090",
-   "change": "书架标题左侧加返回按钮（2.0.90）",
-   "firmware": "merged-2.0.90；Valet 书架去掉官方这个箭头（页脚已有返回，避免两个）",
-   "classic": "source-verified：箭头等同 Home 键，子目录里回上一级",
-   "valet": "不适用：保留 Valet 页脚返回"
+   "change": "\u4e66\u67b6\u6807\u9898\u5de6\u4fa7\u52a0\u8fd4\u56de\u6309\u94ae\uff082.0.90\uff09",
+   "firmware": "merged-2.0.90\uff1bValet \u4e66\u67b6\u53bb\u6389\u5b98\u65b9\u8fd9\u4e2a\u7bad\u5934\uff08\u9875\u811a\u5df2\u6709\u8fd4\u56de\uff0c\u907f\u514d\u4e24\u4e2a\uff09",
+   "classic": "source-verified\uff1a\u7bad\u5934\u7b49\u540c Home \u952e\uff0c\u5b50\u76ee\u5f55\u91cc\u56de\u4e0a\u4e00\u7ea7",
+   "valet": "\u4e0d\u9002\u7528\uff1a\u4fdd\u7559 Valet \u9875\u811a\u8fd4\u56de"
   },
   {
    "id": "night-quick-toggle-2090",
-   "change": "快捷面板的白天 / 黑夜切换（2.0.90）",
-   "firmware": "merged-2.0.90：官方图标资源合入；下拉栏保留 Valet 版，2.0.89 同步时已有白天 / 黑夜一格",
-   "classic": "官方快捷面板",
-   "valet": "device-seen（2.0.89 起）; sim-v2-done"
+   "change": "\u5feb\u6377\u9762\u677f\u7684\u767d\u5929 / \u9ed1\u591c\u5207\u6362\uff082.0.90\uff09",
+   "firmware": "merged-2.0.90\uff1a\u5b98\u65b9\u56fe\u6807\u8d44\u6e90\u5408\u5165\uff1b\u4e0b\u62c9\u680f\u4fdd\u7559 Valet \u7248\uff0c2.0.89 \u540c\u6b65\u65f6\u5df2\u6709\u767d\u5929 / \u9ed1\u591c\u4e00\u683c",
+   "classic": "\u5b98\u65b9\u5feb\u6377\u9762\u677f",
+   "valet": "device-seen\uff082.0.89 \u8d77\uff09; sim-v2-done"
   },
   {
    "id": "cloud-provider-2090",
-   "change": "云服务去掉小智，只剩百问 / 网易（2.0.90）",
-   "firmware": "merged-2.0.90：ChatCloudProvider 为 百问 / 网易 / 自建（Valet 附加）",
-   "classic": "source-verified：对话页只显示当前官方那一家",
-   "valet": "不变：谁来回答 = 官方 + 自建"
+   "change": "\u4e91\u670d\u52a1\u53bb\u6389\u5c0f\u667a\uff0c\u53ea\u5269\u767e\u95ee / \u7f51\u6613\uff082.0.90\uff09",
+   "firmware": "merged-2.0.90\uff1aChatCloudProvider \u4e3a \u767e\u95ee / \u7f51\u6613 / \u81ea\u5efa\uff08Valet \u9644\u52a0\uff09",
+   "classic": "source-verified\uff1a\u5bf9\u8bdd\u9875\u53ea\u663e\u793a\u5f53\u524d\u5b98\u65b9\u90a3\u4e00\u5bb6",
+   "valet": "\u4e0d\u53d8\uff1a\u8c01\u6765\u56de\u7b54 = \u5b98\u65b9 + \u81ea\u5efa"
   },
   {
    "id": "phone-layout-2090",
-   "change": "电话：返回行为与联系人布局优化（2.0.90）",
-   "firmware": "merged-2.0.90：call_log_view、contacts_view；Valet 电话外壳保留",
-   "classic": "现有通话记录 / 通讯录交互覆盖，未逐像素复核",
-   "valet": "device-seen（2026-12-11 电话页）"
+   "change": "\u7535\u8bdd\uff1a\u8fd4\u56de\u884c\u4e3a\u4e0e\u8054\u7cfb\u4eba\u5e03\u5c40\u4f18\u5316\uff082.0.90\uff09",
+   "firmware": "merged-2.0.90\uff1acall_log_view\u3001contacts_view\uff1bValet \u7535\u8bdd\u5916\u58f3\u4fdd\u7559",
+   "classic": "\u73b0\u6709\u901a\u8bdd\u8bb0\u5f55 / \u901a\u8baf\u5f55\u4ea4\u4e92\u8986\u76d6\uff0c\u672a\u9010\u50cf\u7d20\u590d\u6838",
+   "valet": "device-seen\uff082026-12-11 \u7535\u8bdd\u9875\uff09"
   },
   {
    "id": "platform-2090",
-   "change": "交互响应、插图加载、ELF 大小限制与音频、USB 传输状态与卡容量、状态栏图标高度、4G 检测等待；修复本周阅读时长、国际版 APP 推送、USB 端口识别（2.0.90）",
-   "firmware": "merged-2.0.90；例外：状态栏图标高度自适应（ScreenStatusFitIcon）没有挂上，它在绘制中改样式，和 Valet 状态栏一起会让开机卡在 LVGL 断言，Valet 用固定比例图标",
+   "change": "\u4ea4\u4e92\u54cd\u5e94\u3001\u63d2\u56fe\u52a0\u8f7d\u3001ELF \u5927\u5c0f\u9650\u5236\u4e0e\u97f3\u9891\u3001USB \u4f20\u8f93\u72b6\u6001\u4e0e\u5361\u5bb9\u91cf\u3001\u72b6\u6001\u680f\u56fe\u6807\u9ad8\u5ea6\u30014G \u68c0\u6d4b\u7b49\u5f85\uff1b\u4fee\u590d\u672c\u5468\u9605\u8bfb\u65f6\u957f\u3001\u56fd\u9645\u7248 APP \u63a8\u9001\u3001USB \u7aef\u53e3\u8bc6\u522b\uff082.0.90\uff09",
+   "firmware": "merged-2.0.90\uff1b\u4f8b\u5916\uff1a\u72b6\u6001\u680f\u56fe\u6807\u9ad8\u5ea6\u81ea\u9002\u5e94\uff08ScreenStatusFitIcon\uff09\u6ca1\u6709\u6302\u4e0a\uff0c\u5b83\u5728\u7ed8\u5236\u4e2d\u6539\u6837\u5f0f\uff0c\u548c Valet \u72b6\u6001\u680f\u4e00\u8d77\u4f1a\u8ba9\u5f00\u673a\u5361\u5728 LVGL \u65ad\u8a00\uff0cValet \u7528\u56fa\u5b9a\u6bd4\u4f8b\u56fe\u6807",
    "classic": "firmware-only",
-   "valet": "hardware-validation-required；外呼通话 2026-12-11 实测仍失败（CloudZao#7）"
-  }
- ],
- "awaitingSource": [
-  {
-   "release": "2.0.91",
-   "published": "2026-12-11",
-   "items": [
-    {
-     "id": "sms-2091",
-     "change": "短信应用：收发短信；设置「来电」改为「来电与通知」，可自定义来信震动",
-     "firmware": "awaiting-source",
-     "classic": "未画：只有更新说明，没有界面依据",
-     "valet": "未画：只有更新说明，没有界面依据"
-    },
-    {
-     "id": "keyboard-input-2091",
-     "change": "键盘增加输入框部件（ELF 应用同步）；统一可输入区域的光标与占位提示；键盘显示时返回先收起键盘",
-     "firmware": "awaiting-source",
-     "classic": "未画：只有更新说明，没有界面依据",
-     "valet": "未画：只有更新说明，没有界面依据；Valet 键盘是自己的，源码出来后要对一遍返回行为"
-    },
-    {
-     "id": "bt-chip-sd-upgrade-2091",
-     "change": "蓝牙芯片固件可放入 SD 卡升级",
-     "firmware": "awaiting-source",
-     "classic": "未画：只有更新说明，没有界面依据",
-     "valet": "未画：只有更新说明，没有界面依据"
-    },
-    {
-     "id": "platform-2091",
-     "change": "Plus 开机自适应屏幕电源芯片和电量计芯片；自动测试固定连测试 Wi-Fi 并支持手动重连；字库下载说明加二维码；优化固件体积；修复 E-Ink4 设置无法滚动 / 首次进入不显示滚动条、退出待机后再次进入待机",
-     "firmware": "awaiting-source",
-     "classic": "未画：只有更新说明，没有界面依据",
-     "valet": "未画：只有更新说明，没有界面依据；固件体积优化对 Valet 有用：devtest 应用分区现在只剩约 3.9 KB"
-    }
-   ]
+   "valet": "hardware-validation-required\uff1b\u5916\u547c\u901a\u8bdd 2026-12-11 \u5b9e\u6d4b\u4ecd\u5931\u8d25\uff08CloudZao#7\uff09"
   },
   {
-   "release": "2.0.92",
-   "published": "2026-12-14",
-   "items": [
-    {
-     "id": "audiobook-2092",
-     "change": "阅读应用听书：77 种音色、语速调节、定时播放",
-     "firmware": "awaiting-source",
-     "classic": "未画：只有更新说明，没有界面依据",
-     "valet": "未画：只有更新说明，没有界面依据；Valet 正文已有「朗读」开关，源码出来后再定两者怎么并"
-    },
-    {
-     "id": "file-manager-2092",
-     "change": "文件管理应用：搜索、排序、移动、删除、新建目录、重命名",
-     "firmware": "awaiting-source",
-     "classic": "未画：只有更新说明，没有界面依据",
-     "valet": "未画：只有更新说明，没有界面依据"
-    },
-    {
-     "id": "eink4-lite-2092",
-     "change": "适配 E-Ink4 Lite",
-     "firmware": "awaiting-source",
-     "classic": "未画：只有更新说明，没有界面依据",
-     "valet": "未画：只有更新说明，没有界面依据"
-    },
-    {
-     "id": "shelf-path-nav-2092",
-     "change": "我的书架路径导航可点击逐级返回；电量显示优化",
-     "firmware": "awaiting-source",
-     "classic": "未画：只有更新说明，没有界面依据",
-     "valet": "未画：只有更新说明，没有界面依据"
-    },
-    {
-     "id": "fixes-2092",
-     "change": "修复自动翻页不翻页；修复自定义按键退出待机时无法退出",
-     "firmware": "awaiting-source",
-     "classic": "未画：只有更新说明，没有界面依据",
-     "valet": "未画：只有更新说明，没有界面依据"
-    }
-   ]
+   "id": "sms-2091",
+   "change": "\u77ed\u4fe1\u5e94\u7528\uff08\u6536\u53d1\u77ed\u4fe1\uff1b2.0.93\u300c\u6765\u7535\u300d\u6539\u4e3a\u300c\u6765\u7535\u4e0e\u901a\u77e5\u300d\uff0c\u53ef\u81ea\u5b9a\u4e49\u6765\u4fe1\u9707\u52a8\uff09",
+   "firmware": "merged-2.0.93\uff1asms_codec/sms_modem/sms_store + sms_thread_view.cc + sms_incoming_notify.cc\uff1b\u6765\u7535\u6807\u7b7e\u6539\u540d\u3001\u77ed\u4fe1\u9707\u52a8\u5f00\u5173\u52a0\u5230\u6765\u7535\u8bbe\u7f6e\u9875",
+   "classic": "\u53d1\u73b0\u77ed\u4fe1\u4f1a\u8bdd + \u6536\u53d1\u77ed\u4fe1\u4ea4\u4e92\uff08\u6a21\u62df\u5668\u4e24\u4e2a Tab \u5747\u6709\u8def\u7531 \u2192 \u300c\u76f4\u63a5\u8df3\u5230 \u2192 \u77ed\u4fe1\u300d\uff09",
+   "valet": "\u65b0\u5e94\u7528\uff0c\u4ec5\u9700\u5916\u7f6e SIM\uff1b\u6a21\u62df\u5668\u4e24\u4e2a Tab \u65b0\u589e\u77ed\u4fe1\u5165\u53e3\uff1b\u771f\u673a\u672a\u9a8c\u8bc1\uff08\u65e0\u6765\u81ea SMS \u7684\u6d4b\u8bd5\u53f7\u7801\uff09"
+  },
+  {
+   "id": "files-2092",
+   "change": "\u6587\u4ef6\u7ba1\u7406\u5e94\u7528\uff08\u641c\u7d22\u3001\u6392\u5e8f\u3001\u79fb\u52a8\u3001\u5220\u9664\u786e\u8ba4\u3001\u65b0\u5efa\u76ee\u5f55\u3001\u91cd\u547d\u540d\uff1b\u9002\u914d E-Ink4 Lite\uff09",
+   "firmware": "merged-2.0.93\uff1afiles_screen.cc + sd_files.cc\uff1bScreenBreadcrumb + ScreenSearchField \u65b0\u7ec4\u4ef6",
+   "classic": "\u76ee\u5f55\u6d4f\u89c8 + \u6587\u4ef6\u884c\uff08\u6a21\u62df\u5668\u4e24\u4e2a Tab \u5747\u6709\u8def\u7531 \u2192 \u300c\u76f4\u63a5\u8df3\u5230 \u2192 \u6587\u4ef6\u7ba1\u7406\u300d\uff09",
+   "valet": "\u65b0\u5e94\u7528\uff0c\u76f4\u63a5\u7528\u4e0a\u6e38\uff1b\u6a21\u62df\u5668\u4e24\u4e2a Tab \u65b0\u589e\u6587\u4ef6\u7ba1\u7406\u5165\u53e3\uff1b\u771f\u673a\u672a\u9a8c\u8bc1"
+  },
+  {
+   "id": "audiobook-2092",
+   "change": "\u9605\u8bfb\u542c\u4e66\uff0877 \u79cd\u97f3\u8272\u3001\u8bed\u901f\u8c03\u8282\u3001\u5b9a\u65f6\u64ad\u653e\uff09\u2014\u2014\u9605\u8bfb\u8bbe\u7f6e\u9762\u677f\u65b0\u589e\u300c\u542c\u4e66\u300dtab\uff08index 2\uff09\uff0c\u4e66\u7b7e\u53f3\u79fb\u5230 3",
+   "firmware": "merged-2.0.93\uff1abook_audiobook_ctrl.cc + audiobook_session/prefs/voices/preview\uff1btab \u987a\u5e8f\u6539\u53d8",
+   "classic": "\u9605\u8bfb\u5361\u7247\u9762\u677f\u65b0\u589e\u542c\u4e66 tab\uff08\u5f00\u5173 / \u8bed\u901f / \u97f3\u8272 / \u5b9a\u65f6\uff0c\u6a21\u62df\u5668\u4e24\u4e2a Tab \u5747\u5df2\u66f4\u65b0 sheetTabs\uff09",
+   "valet": "tabs \u987a\u5e8f\u548c\u5b98\u65b9\u540c\u6b65\uff08Valet \u9605\u8bfb\u5361\u7247\u548c\u5b98\u65b9\u5171\u7528 sheetTabs\uff09\uff1b\u771f\u673a\u672a\u9a8c\u8bc1"
+  },
+  {
+   "id": "reading-theme-2093",
+   "change": "\u65b0\u589e\u300c\u9605\u8bfb\u4e3b\u9898\u300d\uff08Plus \u4e13\u6709\uff09\u2014\u2014\u72ec\u7acb\u7684\u9996\u9875\u5e03\u5c40\u4f53\u7cfb\uff0c\u4e66\u67b6\u6539\u4e3a\u9762\u5305\u5c51\u5bfc\u822a\uff0c\u4e66\u67b6\u6807\u9898\u6539\u4e3a\u9605\u8bfb\u4e3b\u9898\u4e13\u7528\u6837\u5f0f",
+   "firmware": "merged-2.0.93\uff1asettings_theme_tab.cc kHomeStyleReading + home_reading.cc + reading_nav/apps; book_bookshelf.cc \u91cd\u6784\u4e3a ScreenBreadcrumb + ScreenSearchField",
+   "classic": "\u4e3b\u9898\u9009\u62e9\u91cc\u65b0\u589e\u300c\u9605\u8bfb\u4e3b\u9898\u300d\u9009\u9879\uff0c\u5206\u6790\u5b8c\u6210\uff1b\u6a21\u62df\u5668\u539f\u578b\u6807\u8bb0\u4e3a release-notes-based\uff08\u9605\u8bfb\u4e3b\u9898\u4e3b\u9875\u5e03\u5c40\u672a\u5b8c\u6574\u753b\u51fa\uff09",
+   "valet": "deferred\uff1aValet \u65b0\u8bbe\u8ba1\u9996\u9875\u7ed3\u6784\u4e0d\u540c\uff1b\u56fa\u4ef6\u8bbe\u8ba1\u53ef\u501f\u9274\uff08UiThemeIsReading \u5206\u652f\u5e72\u51c0\uff09\uff1b\u771f\u673a\u672a\u770b"
+  },
+  {
+   "id": "quick-balance-2093",
+   "change": "\u4e0b\u62c9\u9762\u677f\u5957\u9910\u4f59\u989d\u8fdb\u5ea6\u6761\uff084G \u5df2\u8fde\u63a5\u65f6\u663e\u793a\uff09",
+   "firmware": "merged-2.0.93\uff1ascreen_frontlight.cc QUICK_BALANCE + FetchPlanBalance \u5f02\u6b65\u62c9\u53d6 ApiPlanBalanceUrl",
+   "classic": "\u4e0b\u62c9\u9762\u677f\u65b0\u589e\u4f59\u989d\u8fdb\u5ea6\u6761\uff08\u6a21\u62df\u5668\u4e24\u4e2a Tab \u4e2d state.planBalance\uff0c4G \u65f6\u6e32\u67d3 q-balance div\uff09",
+   "valet": "sim-v2-done\uff1b\u771f\u673a\u672a\u9a8c\u8bc1\uff08\u9700\u8981 4G \u8fde\u63a5 + \u5b98\u65b9 API endpoint\uff09"
+  },
+  {
+   "id": "sim-no-restart-2093",
+   "change": "SIM \u5207\u5361\u65e0\u9700\u91cd\u542f\uff0c\u540e\u53f0\u5f02\u6b65\u5207\u6362\uff0ctoast \u53cd\u9988\uff1b4G \u5173\u95ed\u4e0e\u672a\u8fde\u63a5\u7684\u56fe\u6807\u6709\u533a\u5206",
+   "firmware": "merged-2.0.93\uff1aNetworkSettingsSwitchSim \u5f02\u6b65 + NetworkModemSession \u9501 + NetworkSettingsOperation \u679a\u4e3e\uff1b\u7f51\u7edc\u5207\u6362\u5f39\u7a97\u6539\u7528 ScreenShowChoiceDialog",
+   "classic": "source-verified\uff1a\u8bbe\u7f6e \u2192 \u8702\u7a9d\u7f51\u7edc \u2192 SIM \u5361\uff0c\u5207\u6362\u671f\u95f4\u6309\u94ae disabled\uff0ctoast \u53cd\u9988\uff08\u5b98\u65b9\u8bbe\u8ba1\u6a21\u62df\u5668\u8bf4\u660e\u5df2\u66f4\u65b0\uff09",
+   "valet": "sim-v2-done\uff1aValet \u7f51\u7edc\u9875\u5207\u6362\u8bf4\u660e\u5df2\u66f4\u65b0\uff0ccellOn=false \u5bf9\u5e94\u300c\u5df2\u5173\u95ed\u300dvs \u672a\u8fde\u63a5\uff1b\u771f\u673a\u672a\u9a8c\u8bc1"
+  },
+  {
+   "id": "pager-models-2093",
+   "change": "\u7ffb\u9875\u5668\u8bbe\u7f6e\u65b0\u589e\u300c\u8bbe\u5907\u652f\u6301\u300d\u5165\u53e3\uff0c\u5217\u51fa\u652f\u6301\u7684\u578b\u53f7\uff08HBTR002XT \u4e3a 2.0.93 \u65b0\u589e\uff09",
+   "firmware": "merged-2.0.93\uff1asettings_pager_tab.cc + SettingsShowFunctionHelp + BlePageTurnerModel",
+   "classic": "\u5b98\u65b9\u8bbe\u8ba1\u8bbe\u7f6e \u2192 \u7ffb\u9875\u5668 \u2192 \u300c\u8bbe\u5907\u652f\u6301\u300d\uff08\u70b9\u51fb\u5c55\u5f00\u5217\u8868\uff0c\u6a21\u62df\u5668\u5df2\u52a0 data-pager-support\uff09",
+   "valet": "\u65b0\u8bbe\u8ba1\u7ffb\u9875\u5668\u9875\u9762 pager \u6761\u76ee\u5df2\u5b58\u5728\uff0c\u578b\u53f7\u5217\u8868\u53ef\u53c2\u8003\u540c\u4e00\u6570\u636e\uff1b\u771f\u673a\u672a\u9a8c\u8bc1"
+  },
+  {
+   "id": "delete-confirm-2093",
+   "change": "\u5220\u9664\u6216\u6e05\u9664\u64cd\u4f5c\u65f6\u589e\u52a0\u786e\u8ba4\u5f39\u7a97\uff08\u901a\u8bdd\u8bb0\u5f55\u957f\u6309\u5220\u9664\u3001Wi-Fi \u5fd8\u8bb0/\u6e05\u7a7a\u786e\u8ba4\u3001\u5de5\u5382\u91cd\u7f6e\u786e\u8ba4\uff09",
+   "firmware": "merged-2.0.93\uff1acall_log_view.cc \u957f\u6309 CallLogPress + ScreenShowChoiceDialog\uff1bnetwork_*.cc NETWORK_FORGET/CLEAR_ALL_CONFIRM\uff1buser_config.cc \u5de5\u5382\u91cd\u7f6e\u4e24\u6b65\u786e\u8ba4",
+   "classic": "firmware-only",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "gray-depth-2093",
+   "change": "\u4f18\u5316 Plus \u7070\u5ea6\u6548\u679c\uff0c\u63d0\u5347\u7070\u8272\u6df1\u5ea6",
+   "firmware": "merged-2.0.93\uff1aepd_refresh.cc / epd_content_policy.cc \u8c03\u6574\uff08\u4e66\u67b6 book_bookshelf.cc EpdContentRole::UiMonochrome \u662f 2.0.90 \u6539\u7684\uff09",
+   "classic": "firmware-only",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "language-tab-2093",
+   "change": "\u8bbe\u7f6e\u300c\u8bed\u8a00\u4e0e\u57ce\u5e02\u300d\u6807\u7b7e\u6539\u4e3a\u300c\u8bed\u8a00\u300d\uff1b\u57ce\u5e02\u8bbe\u7f6e\u4ecd\u5728\u8bed\u8a00\u9875\u5185",
+   "firmware": "merged-2.0.93\uff1alang_home.cc SETTINGS_TAB_LANGUAGE \u6539\u4e3a\u300c\u8bed\u8a00\u300d\uff1bsettings_language_tab.cc \u4fdd\u7559\u57ce\u5e02\u8bbe\u7f6e",
+   "classic": "source-verified\uff1a\u8bbe\u7f6e\u9996\u9875\u4f7f\u7528\u504f\u597d\u7ec4\u300c\u8bed\u8a00\u300d\uff08\u6a21\u62df\u5668 sim/ai.js \u5df2\u66f4\u65b0\uff09",
+   "valet": "settings_screen.cc \u6458\u8981\u683c\u5f0f\u5df2\u662f\u300c\u8bed\u8a00 \u00b7 \u4e0a\u6d77\u300d\uff08\u65e0\u9700\u6539\u52a8\uff09"
+  },
+  {
+   "id": "wallet-restore-2093",
+   "change": "\u6062\u590d\u51fa\u5382\u8bbe\u7f6e\u6539\u8fdb\uff08\u65e0 SD \u5361\u964d\u7ea7\u786e\u8ba4 + \u5931\u8d25\u91cd\u8bd5\uff09",
+   "firmware": "merged-2.0.93\uff1asettings_about_tab.cc + user_config.cc",
+   "classic": "firmware-only",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "bt-chip-ota-2091",
+   "change": "\u84dd\u7259\u82af\u7247\u56fa\u4ef6\u53ef\u653e SD \u5361\u5347\u7ea7\uff08BT_OTA_* \u5b57\u7b26\u4e32\uff09",
+   "firmware": "merged-2.0.93\uff1abt_chip_ota.cc + bt_chip_update.cc + BT_OTA_SD_CONFIRM_FMT",
+   "classic": "firmware-only",
+   "valet": "hardware-validation-required"
+  },
+  {
+   "id": "platform-2091-2093",
+   "change": "\u4ea4\u4e92\u54cd\u5e94\u4f18\u5316\uff08\u6765\u7535\u6807\u7b7e\u540d\u6539\u3001CFUN \u5207\u5361\u7b80\u5316\u3001Wi-Fi \u6d4b\u8bd5\u6539\u7248\u3001\u4f53\u79ef\u4f18\u5316\u3001E-Ink4 \u6587\u4ef6\u7ba1\u7406\u56fe\u6807\u4fee\u590d\u7b49\uff09",
+   "firmware": "merged-2.0.93",
+   "classic": "firmware-only",
+   "valet": "hardware-validation-required"
   }
  ]
 }

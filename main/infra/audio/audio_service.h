@@ -30,9 +30,9 @@
 
 #define MAX_ENCODE_TASKS_IN_QUEUE 2
 // Valet：解好的 PCM 在播放前最多排几段。墨水屏每刷新一次约 0.4 秒，解码这段时间抢不到 CPU，
-// 只排 2 段时扬声器会空掉断音；多排几段（放在 PSRAM 里），解码有空时先解到前面去。
-#define MAX_PLAYBACK_TASKS_IN_QUEUE 12
-#define MAX_DECODE_PACKETS_IN_QUEUE (2400 / kOpusFrameDurationMs)
+// 只排 2 段时扬声器会空掉断音；官方 2.0.93 又加大了缓冲，直接沿用。
+#define MAX_PLAYBACK_TASKS_IN_QUEUE 20 // 缓冲约 1.2 秒 PCM
+#define MAX_DECODE_PACKETS_IN_QUEUE (6000 / kOpusFrameDurationMs) // 缓冲约 6 秒 Opus
 #define MAX_SEND_PACKETS_IN_QUEUE (2400 / kOpusFrameDurationMs)
 #define AUDIO_TESTING_MAX_DURATION_MS 10000
 
@@ -62,6 +62,8 @@ struct AudioTask {
     AudioTaskType type;               // 处理方式及输出归属。
     uint32_t send_generation = 0;     // 所属发送队列代号，清队列后丢弃迟到编码结果。
     uint32_t capture_generation = 0;  // 独占 Opus 采集轮次，避免迟到结果串轮。
+    std::shared_ptr<AudioPlaybackContext> playback;
+    size_t text_offset = 0;
     std::vector<int16_t> pcm;         // 待处理的 PCM 采样。
 };
 

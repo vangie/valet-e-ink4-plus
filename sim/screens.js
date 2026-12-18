@@ -265,7 +265,8 @@ function book() {
 // ── 正文和阅读卡片（官方设计，官方 2.0.85）────────────────────────────────
 // book_settings_sheet.cc：卡片顶上是标题（设置的子页有返回箭头，设置首页和字体页右边「恢复默认」），
 // 底部四个页签：目录、字体、书签、设置。设置首页是 3×3 的卡片，每张写着现在的值，点进去才是那一项。
-function sheetTabs() { return [L("目录", "Contents"), L("字体", "Font"), L("书签", "Bookmarks"), L("设置", "Settings")]; }
+// 2.0.93 听书：tab 顺序改为 目录(0) / 字体(1) / 听书(2) / 书签(3) / 设置(4)
+function sheetTabs() { return [L("目录", "Contents"), L("字体", "Font"), L("听书", "Listen"), L("书签", "Bookmarks"), L("设置", "Settings")]; }
 
 function pick(items, current, attr) {
   return `<div class="choices">${items.map(([id, name]) =>
@@ -354,6 +355,17 @@ function sheetBody() {
     return `<div class="row-btns"><button data-size="-">${L("减小字号", "Smaller text")}</button><b class="rs-size">${state.fontSize}</b><button data-size="+">${L("增加字号", "Larger text")}</button></div>${fonts}`;
   }
   if (state.sheetTab === 2) {
+    // 2.0.93 听书 tab：开关、语速、音色（演示用假数据）、定时
+    const voices = ["云希", "云扬", "晓晓", "晓伊", "晓悠", "晓墨"];
+    const voiceList = state.audiobookVoicePicker
+      ? `<div class="mask"><div class="dialog"><b>${L("选择音色", "Choose voice")}</b><p class="note">${L("共 77 种", "77 voices")}</p>${voices.map((v) => `<button class="rs-row${state.audiobookVoice === v ? " on" : ""}" data-ab-voice="${v}">${v}</button>`).join("")}<button data-ab-voice-close>${L("取消", "Cancel")}</button></div></div>`
+      : "";
+    return `<label class="rs-row"><span class="rs-cap">${L("听书", "Narration")}</span><input type="checkbox" data-ab-toggle${state.audiobookOn ? " checked" : ""}></label>
+      <label class="rs-row"><span class="rs-cap">${L("语速", "Speed")}</span><div class="rs-step"><button data-ab-speed="-">−</button><b>${state.audiobookSpeed || 1.0}×</b><button data-ab-speed="+">＋</button></div></label>
+      <button class="rs-row" data-ab-voice-open><span class="rs-cap">${L("音色", "Voice")}</span><span>${esc(state.audiobookVoice || L("云希", "Yunxi"))}</span></button>
+      <button class="rs-row" data-ab-timer><span class="rs-cap">${L("定时", "Timer")}</span><span>${state.audiobookTimer ? `${state.audiobookTimer}${L("分钟", "min")}` : L("关", "Off")}</span></button>${voiceList}`;
+  }
+  if (state.sheetTab === 3) {
     const rows = state.bookmarks.length
       ? state.bookmarks.map((p, i) => `<button class="row" data-mark="${i}">${t("book")} ${p + 1}</button>`).join("")
       : `<p class="note">${L("暂无书签", "No bookmarks")}</p>`;
@@ -363,11 +375,11 @@ function sheetBody() {
 }
 
 function sheetTitle() {
-  if (state.sheetTab === 3) {
+  if (state.sheetTab === 4) {
     const p = RS_PAGES.find(([id]) => id === state.readerSettingsPage);
     return p ? L(p[1], p[2]) : L("阅读设置", "Reading settings");
   }
-  return [L("目录", "Contents"), L("选择字体", "Choose font"), L("书签", "Bookmarks")][state.sheetTab];
+  return [L("目录", "Contents"), L("选择字体", "Choose font"), L("听书", "Listen"), L("书签", "Bookmarks")][state.sheetTab];
 }
 
 // 底栏：照 book_toc_footer.cc UpdateReadFooter。页码是本章的第几页 / 本章总页数，进度一位小数。
@@ -423,8 +435,8 @@ function reader() {
   if (state.page === 0) paras.splice(1, 0, readFigure());
   const tabs = sheetTabs().map((name, i) =>
     `<button data-sheet="${i}" class="${state.sheetTab === i ? "on" : ""}"><i class="rs-ic rs-ic-${i}"></i>${name}</button>`).join("");
-  const sub = state.sheetTab === 3 && state.readerSettingsPage !== "home";
-  const reset = state.sheetTab === 1 || (state.sheetTab === 3 && !sub) ? `<button class="rs-reset" data-rs-reset>${L("恢复默认", "Reset")}</button>` : "";
+  const sub = state.sheetTab === 4 && state.readerSettingsPage !== "home";
+  const reset = state.sheetTab === 1 || (state.sheetTab === 4 && !sub) ? `<button class="rs-reset" data-rs-reset>${L("恢复默认", "Reset")}</button>` : "";
   const sheet = state.sheet ? `<div class="sheet rs-sheet"><div class="rs-head">${sub ? '<button class="rs-back" data-rs-back aria-label="返回"><i></i></button>' : ""}<b>${sheetTitle()}</b>${reset}</div>
     <div class="rs-body">${sheetBody()}</div><nav class="rs-nav">${tabs}</nav></div>` : "";
   const f = readerFooter();
@@ -445,6 +457,21 @@ panel.addEventListener("click", (e) => {
   const r = state.rs;
   if ((el = t.closest("[data-rs-page]"))) { state.readerSettingsPage = el.dataset.rsPage; return done(); }
   if (t.closest("[data-rs-back]")) { state.readerSettingsPage = "home"; return done(); }
+  // 2.0.93 听书 tab 控件
+  if (t.closest("[data-ab-toggle]")) { state.audiobookOn = !state.audiobookOn; log(state.audiobookOn ? "听书：开启。" : "听书：关闭。"); return done(); }
+  if ((el = t.closest("[data-ab-speed]"))) {
+    const spd = Math.round(((state.audiobookSpeed || 1.0) + (el.dataset.abSpeed === "+" ? 0.1 : -0.1)) * 10) / 10;
+    state.audiobookSpeed = Math.max(0.5, Math.min(2.0, spd));
+    log(`语速：${state.audiobookSpeed}×`); return done();
+  }
+  if (t.closest("[data-ab-voice-open]")) { state.audiobookVoicePicker = true; return done(); }
+  if (t.closest("[data-ab-voice-close]")) { state.audiobookVoicePicker = false; return done(); }
+  if ((el = t.closest("[data-ab-voice]"))) { state.audiobookVoice = el.dataset.abVoice; state.audiobookVoicePicker = false; log(`音色：${state.audiobookVoice}。`); return done(); }
+  if (t.closest("[data-ab-timer]")) {
+    const opts = [0, 15, 30, 60]; const i = opts.indexOf(state.audiobookTimer || 0);
+    state.audiobookTimer = opts[(i + 1) % opts.length];
+    log(state.audiobookTimer ? `定时 ${state.audiobookTimer} 分钟后停止。` : "定时关闭。"); return done();
+  }
   if (t.closest("[data-rs-reset]")) {
     if (state.sheetTab === 1) { state.fontName = "MiSans"; state.fontSize = 30; }
     else {

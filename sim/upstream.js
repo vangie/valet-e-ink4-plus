@@ -1,12 +1,12 @@
 // Generated baseline identity is checked by tools/upstream/validate.py.
 const UPSTREAM = Object.freeze({
-  sourceVersion: "2.0.90",
-  sourceCommit: "6ef40d7c06bffb79fd2571eb8b856accc6781ba4",
-  releaseVersion: "2.0.92",
-  prototypeVersion: "2.0.90",
+  sourceVersion: "2.0.93",
+  sourceCommit: "72f5531fdd5e9a30fecb3559c438a1bcbcf5b03d",
+  releaseVersion: "2.0.93",
+  prototypeVersion: "2.0.93",
   prototypeBasis: "source-verified",
-  // 官方已发固件、还没公开源码的版本：只记更新说明，不画原型、不算已合入（coverage.json awaitingSource）。
-  awaitingSource: Object.freeze(["2.0.91", "2.0.92"]),
+  // 2.0.91–2.0.93 合入同一个源码提交（72f5531f）；awaitingSource 现在为空。
+  awaitingSource: Object.freeze([]),
 });
 // 官方设计里的云服务：官方固件只有官方那一家（百问 / 网易，看版本），没有自建。
 // 新设计里选了自建再切回官方设计，按百问画。
@@ -233,7 +233,9 @@ function bindingDispatch(simKey, long) {
 // 时间是演示值：只在这一页里变，不改状态栏上的 10:48。
 const DT_DEMO_UTC = Date.UTC(2026, 10, 17, 2, 48);
 Object.assign(state, { autoTime: true, tzMin: 480, dtView: "", dtUtc: DT_DEMO_UTC,
-  rejectAwake: true, ringVibe: true, ringtone: "", ringList: false });
+  rejectAwake: true, ringVibe: true, ringtone: "", ringList: false,
+  planBalance: 72,  // 2.0.93 下拉面板套餐余额（百分比，0–100）
+});
 // kTzOffsetsMinutes
 const TZ_MINUTES = [-720, -660, -600, -570, -540, -480, -420, -360, -300, -240, -210, -180, -120, -60, 0, 60, 120, 180, 210, 240, 270,
   300, 330, 345, 360, 390, 420, 480, 525, 540, 570, 600, 630, 660, 720, 765, 780, 840];
@@ -452,7 +454,10 @@ panel.addEventListener("click", (e) => {
 
 // ── 官方 2.0.90：应用商店「更新 / 反馈」、阅读首页「上传进度」、补全官方字体说明 ──────────
 // 应用商店整页在固件里两个设计都是官方那一份（app_store_screen.cc），所以更新和反馈两个页签都有。
-Object.assign(state, { storeUpdates: { "天气": "1.3.0" }, storeUpdated: {}, storeFeedback: "", readSync: false, recentProgress: false, uFontGuide: false });
+Object.assign(state, { storeUpdates: { "天气": "1.3.0" }, storeUpdated: {}, storeFeedback: "", readSync: false, recentProgress: false, uFontGuide: false,
+  pagerSupport: false,  // 官方设计翻页器「设备支持」展开状态
+  audiobookOn: false, audiobookSpeed: 1.0, audiobookVoice: "", audiobookVoicePicker: false, audiobookTimer: 0,  // 2.0.93 听书
+});
 function storeInstalledButtons(name) {
   const update = state.storeUpdates[name];
   const cls = isV2() ? ['class="v-line wide"', 'class="v-block"'] : ["", ""];
