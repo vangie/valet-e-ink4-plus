@@ -522,3 +522,14 @@ div.wifi, .pager-page { height: calc(100% - 26px); padding: 8px 10px; box-sizing
 .sim-feedback textarea { width: 100%; height: 70px; margin: 6px 0 2px; padding: 4px; box-sizing: border-box; border: 1px solid; border-radius: 3px; background: transparent; color: inherit; font: inherit; font-size: 10px; resize: none; }
 .sim-feedback textarea:focus { outline: none; box-shadow: inset 0 0 0 1px currentColor; }
 .panel.v2 .u-help-body { overflow-y: auto; scrollbar-width: none; }
+
+.sim-phone-row .sim-phone-row-label { text-decoration: none; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.sim-sms-thread-list { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; padding-bottom: 8px; }
+.sim-sms-msg { max-width: 78%; display: flex; flex-direction: column; gap: 2px; }
+.sim-sms-msg p { margin: 0; padding: 5px 8px; border: 1px solid; border-radius: 8px; font-size: 12px; line-height: 1.4; }
+.sim-sms-msg small { font-size: 8px; opacity: .6; padding: 0 3px; }
+.sim-sms-msg.me { align-self: flex-end; align-items: flex-end; }
+.sim-sms-msg.me p { color: var(--paper); background: var(--ink); }
+.sim-sms-bar { flex: none; display: flex; gap: 6px; padding: 6px var(--phone-inset) 8px; border-top: 1px solid rgb(0 0 0 / .4); }
+.sim-sms-bar input { flex: 1; min-width: 0; height: 26px; border: 1px solid; border-radius: 6px; padding: 0 8px; font: inherit; font-size: 11px; background: none; }
+.sim-sms-bar button { flex: none; height: 26px; padding: 0 10px; border: 1px solid; border-radius: 6px; background: var(--ink); color: var(--paper); font-size: 10px; font-weight: 650; }

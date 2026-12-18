@@ -583,6 +583,7 @@ const V2_PARENT = { keys: "device", keyedit: "keys", power: "device", storage: "
 // 返回 true = 这次返回已经在设置里往上走了一级。
 function v2Back() {
   if (state.screen === "sms" && state.smsCompose) { state.smsCompose = false; render(); return true; }
+  if (state.screen === "sms" && state.smsThread) { state.smsThread = null; render(); return true; }
   if (state.screen === "tasks" && state.taskOpen >= 0) { state.taskOpen = -1; render(); return true; }
   if (state.screen === "wgen" && state.wgen.checking) { state.wgen.checking = false; render(); return true; }
   if (state.screen === "wgen" && state.wgen.picking) { state.wgen.picking = false; render(); return true; }
@@ -2005,13 +2006,35 @@ function wgenSave() {
 // ── 2.0.91 短信应用（sms_thread_view.cc）
 // 功能：会话列表、会话详情/收发、搜索（姓名/号码/内容）、新建短信、来电通知浮层
 // Valet 适配：斜切 tab 筛选（全部/未读），会话行用 v-row 风格，头像用斜切色块，未读用实心方块角标
+const V2_SMS_THREADS = [
+  {name: "张明", number: "13812345678", last: "明天见，别忘了带那份材料", time: "10:48", unread: 2,
+   messages: [{me: true, text: "明天开会几点？", time: "10:41"}, {me: false, text: "十点，老地方", time: "10:44"}, {me: false, text: "明天见，别忘了带那份材料", time: "10:48"}]},
+  {name: "李欣", number: "13900000001", last: "好的，收到！", time: "昨天", unread: 0,
+   messages: [{me: true, text: "文件收到了吗？", time: "昨天 14:02"}, {me: false, text: "好的，收到！", time: "昨天 14:05"}]},
+  {name: "快递通知", number: "10000", last: "您的快递已派送至丰巢快递柜", time: "周一", unread: 0,
+   messages: [{me: false, text: "您的快递已派送至丰巢快递柜", time: "周一 09:12"}]},
+  {name: "王建国", number: "13600000002", last: "到了叫我", time: "周日", unread: 0,
+   messages: [{me: false, text: "到了叫我", time: "周日 18:30"}]},
+];
+
+function smsThreadView() {
+  const thread = V2_SMS_THREADS.find(t => t.number === state.smsThread);
+  if (!thread) { state.smsThread = null; return smsList(); }
+  thread.unread = 0;
+  const msgs = thread.messages.map(m => `<div class="v-sms-msg ${m.me ? "me" : "them"}">
+      <p>${esc(m.text)}</p><small>${esc(m.time)}</small></div>`).join("");
+  const sub = thread.name ? thread.number : "";
+  return `${bar()}<main class="v-page v-sms-thread">${v2Head(esc(thread.name || thread.number), sub, "", true)}
+    <div class="v-pane v-sms-msgs">${msgs}</div>
+    <form class="v-sms-bar" data-sms-form>
+      <input type="text" data-sms-input placeholder="${L("短信", "Message")}" autocomplete="off">
+      <button type="submit" class="v-sms-send">${L("发送", "Send")}</button>
+    </form></main>`;
+}
+
 function smsList() {
-  const SMS_THREADS = [
-    {name: "张明", number: "13812345678", last: "明天见，别忘了带那份材料", time: "10:48", unread: 2},
-    {name: "李欣", number: "13900000001", last: "好的，收到！", time: "昨天", unread: 0},
-    {name: "快递通知", number: "10000", last: "您的快递已派送至丰巢快递柜", time: "周一", unread: 0},
-    {name: "王建国", number: "13600000002", last: "到了叫我", time: "周日", unread: 0},
-  ];
+  if (state.smsThread) return smsThreadView();
+  const SMS_THREADS = V2_SMS_THREADS;
   if (state.smsCompose) {
     return `${bar()}<main class="v-page">${v2Head(L("新信息", "New message"), "", `<button class="v-back" data-sms-compose-close aria-label="${L("取消", "Cancel")}">${ic("x")}</button>`)}
       <div class="v-pane v-sms-compose">
@@ -2111,6 +2134,17 @@ function v2Store() {
 }
 
 
+panel.addEventListener("submit", (e) => {
+  if (!isV2() || !e.target.matches("[data-sms-form]")) return;
+  e.preventDefault();
+  const input = e.target.querySelector("[data-sms-input]");
+  const text = (input.value || "").trim();
+  const thread = V2_SMS_THREADS.find(t => t.number === state.smsThread);
+  if (!text || !thread) return;
+  thread.messages.push({me: true, text, time: L("刚刚", "just now")});
+  thread.last = text; thread.time = L("刚刚", "now");
+  render();
+});
 panel.addEventListener("click", (e) => {
   if (!isV2() || blocked()) return;
   const hit = (sel) => e.target.closest(sel);
@@ -2254,6 +2288,7 @@ panel.addEventListener("click", (e) => {
   if ((el = hit("[data-xfer]"))) { state.xferView = el.dataset.xfer; return render(); }
   if ((el = hit("[data-store-tab]"))) { state.storeTab = el.dataset.storeTab; return render(); }
   if ((el = hit("[data-sms-tab]"))) { state.smsTab = el.dataset.smsTab; return render(); }
+  if ((el = hit("[data-sms-thread]"))) { state.smsThread = el.dataset.smsThread; return render(); }
   if (hit("[data-sms-new]")) { state.smsCompose = true; return render(); }
   if (hit("[data-sms-compose-close]")) { state.smsCompose = false; return render(); }
   if (hit("[data-sms-send]")) { state.smsCompose = false; toast(L("短信已发送（演示）", "Message sent (demo)")); return render(); }

@@ -1515,3 +1515,18 @@ div.v-row { box-sizing: border-box; }
 .v-file-copy b { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v-file-copy em { font-style: normal; font-size: 9px; color: var(--g1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v-file-go { flex: none; width: 10px; height: 10px; opacity: .55; }
+
+.v-sms-thread .v-head .v-title span { font-size: 9px; color: var(--g1); }
+.v-sms-msgs { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; padding-bottom: 8px; overflow-y: auto; }
+.v-sms-msg { max-width: 78%; display: flex; flex-direction: column; gap: 2px; }
+.v-sms-msg p { margin: 0; padding: 6px 9px; font-size: 12px; line-height: 1.4; }
+.v-sms-msg small { font-size: 8.5px; color: var(--g1); }
+.v-sms-msg.them { align-self: flex-start; }
+.v-sms-msg.them p { border: 1.2px solid var(--ink); background: var(--paper); }
+.v-sms-msg.them small { padding-left: 2px; }
+.v-sms-msg.me { align-self: flex-end; align-items: flex-end; }
+.v-sms-msg.me p { background: var(--ink); color: var(--paper); clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); padding-left: 13px; }
+.v-sms-msg.me small { padding-right: 2px; }
+.v-sms-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 12px 10px; border-top: 1.2px solid var(--ink); }
+.v-sms-bar input { flex: 1; min-width: 0; height: 30px; box-sizing: border-box; border: 1.2px solid var(--ink); background: none; padding: 0 8px; font: inherit; font-size: 12px; }
+.v-sms-send { flex: none; height: 30px; padding: 0 8px 0 14px; border: 0; background: var(--ink); color: var(--paper); font-size: 11px; font-weight: 600; clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); }

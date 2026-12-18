@@ -63,7 +63,7 @@ function leave(from, deeper = false) {
   }
   if (from === "shelf" && typeof closeShelfSearch === "function") closeShelfSearch(false, true);
   if (from === "store") { state.storeFeedback = ""; state.appName = ""; }
-  if (from === "sms") { state.smsQuery = ""; }
+  if (from === "sms") { state.smsQuery = ""; state.smsThread = null; state.smsCompose = false; }
   if (from === "files") { state.filesPath = []; }
   if (from === "detail") { cancel("read-sync"); state.readSync = false; }
 }
@@ -106,6 +106,7 @@ function back() {
   if (state.wifiPasswordSsid) return void closeWifiPassword();
   if (closeDiagnosticOverlay()) return;
   if (state.screen === "phone" && phoneBack()) return;
+  if (state.screen === "sms" && state.smsThread) { state.smsThread = null; render(); return; }
   if (state.storeFeedback) { state.storeFeedback = ""; return render(); }   // 应用反馈页：返回回到应用商店
   if (state.readSync) { cancel("read-sync"); state.readSync = false; return render(); }
   if (isV2() && v2Back()) return;

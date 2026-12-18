@@ -147,7 +147,7 @@ const state = {
   wallUse: "",
   wallIndex: 0,
   appName: "",
-  smsQuery: "", smsTab: "all", filesPath: [],  // 2.0.91 短信 / 2.0.92 文件管理
+  smsQuery: "", smsTab: "all", smsThread: null, filesPath: [],  // 2.0.91 短信 / 2.0.92 文件管理
   buddyBound: false,
   buddyMenu: false,
   pagerOn: false,

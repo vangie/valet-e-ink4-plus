@@ -687,20 +687,35 @@ function standbyScreen() {
 
 // ── 官方 2.0.93：短信（record_list_view.cc CellularListMode::Messages）
 const OFFICIAL_SMS = [
-  {name: "张明", number: "13812345678", last: "明天见，别忘了带那份材料", time: "10:48", unread: 2},
-  {name: "李欣", number: "13900000001", last: "好的，收到！", time: "昨天", unread: 0},
-  {name: "快递通知", number: "10000", last: "您的快递已派送至丰巢快递柜", time: "周一", unread: 0},
-  {name: "王建国", number: "13600000002", last: "到了叫我", time: "周日", unread: 1},
+  {name: "张明", number: "13812345678", last: "明天见，别忘了带那份材料", time: "10:48", unread: 2,
+   messages: [{me: true, text: "明天开会几点？", time: "10:41"}, {me: false, text: "十点，老地方", time: "10:44"}, {me: false, text: "明天见，别忘了带那份材料", time: "10:48"}]},
+  {name: "李欣", number: "13900000001", last: "好的，收到！", time: "昨天", unread: 0,
+   messages: [{me: true, text: "文件收到了吗？", time: "14:02"}, {me: false, text: "好的，收到！", time: "14:05"}]},
+  {name: "快递通知", number: "10000", last: "您的快递已派送至丰巢快递柜", time: "周一", unread: 0,
+   messages: [{me: false, text: "您的快递已派送至丰巢快递柜", time: "09:12"}]},
+  {name: "王建国", number: "13600000002", last: "到了叫我", time: "周日", unread: 1,
+   messages: [{me: false, text: "到了叫我", time: "18:30"}]},
 ];
 function sms() {
+  if (state.smsThread) {
+    const thread = OFFICIAL_SMS.find(t => t.number === state.smsThread);
+    if (!thread) { state.smsThread = null; return sms(); }
+    thread.unread = 0;
+    const msgs = thread.messages.map(m => `<div class="sim-sms-msg${m.me ? " me" : ""}"><p>${esc(m.text)}</p><small>${esc(m.time)}</small></div>`).join("");
+    return `${bar()}<main class="sim-phone" aria-label="${L("短信", "SMS")}">
+      <header class="sim-phone-heading"><button class="sim-phone-icon-button" data-sms-thread-close aria-label="${L("返回", "Back")}">${ic("back")}</button><b>${esc(thread.name || thread.number)}</b></header>
+      <div class="sim-phone-list sim-sms-thread-list">${msgs}</div>
+      <form class="sim-sms-bar" data-official-sms-form><input type="text" data-official-sms-input placeholder="${L("输入短信", "Type a message")}" autocomplete="off"><button type="submit">${L("发送", "Send")}</button></form>
+    </main>`;
+  }
   const filter = state.smsTab === "unread" || state.smsTab === "read" ? state.smsTab : "all";
   const q = state.smsQuery || "";
   const list = OFFICIAL_SMS.filter(({name, number, last, unread}) =>
     (filter === "all" || (filter === "unread" ? unread > 0 : unread === 0)) &&
     (!q || name.includes(q) || number.includes(q) || last.includes(q)));
   const rows = list.map(({name, number, last, time, unread}) => `<div class="sim-phone-row" data-sms-row="${esc(name)}|${esc(number)}|${esc(last)}">
-      <span class="sim-phone-avatar">${esc(Array.from(name)[0])}</span>
-      <span class="sim-phone-row-copy"><b>${esc(name)}</b><small>${esc(last)}</small></span>
+      <button class="sim-phone-row-label" data-sms-thread="${esc(number)}"><span class="sim-phone-avatar">${esc(Array.from(name)[0])}</span>
+      <span class="sim-phone-row-copy"><b>${esc(name)}</b><small>${esc(last)}</small></span></button>
       <small class="sim-phone-day">${unread ? "• " : ""}${esc(time)}</small>
     </div>`).join("");
   const filters = [["all", L("全部", "All")], ["unread", L("未读", "Unread")], ["read", L("已读", "Read")]]
@@ -973,6 +988,9 @@ panel.addEventListener("click", (event) => {
     const filter = event.target.closest("[data-sms-filter]");
     if (filter) { state.smsTab = filter.dataset.smsFilter; return render(); }
     if (event.target.closest("[data-sms-new]")) { log("官方短信：+”新建短信“进入会话编辑页。"); return; }
+    const thread = event.target.closest("[data-sms-thread]");
+    if (thread) { state.smsThread = thread.dataset.smsThread; return render(); }
+    if (event.target.closest("[data-sms-thread-close]")) { state.smsThread = null; return render(); }
   }
   if (state.screen === "files") {
     const file = event.target.closest("[data-file]");
@@ -997,4 +1015,16 @@ panel.addEventListener("input", (event) => {
   });
   const empty = panel.querySelector(".sim-phone-empty");
   if (empty) empty.style.display = found ? "none" : "";
+});
+
+panel.addEventListener("submit", (event) => {
+  if (isV2() || state.screen !== "sms" || !event.target.matches("[data-official-sms-form]")) return;
+  event.preventDefault();
+  const input = event.target.querySelector("[data-official-sms-input]");
+  const text = (input.value || "").trim();
+  const thread = OFFICIAL_SMS.find(t => t.number === state.smsThread);
+  if (!text || !thread) return;
+  thread.messages.push({me: true, text, time: "刚刚"});
+  thread.last = text; thread.time = "刚刚";
+  render();
 });
