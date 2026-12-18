@@ -2,7 +2,7 @@
 // 文案和结构对齐官方固件 2.0.90（6ef40d7c），视觉按官方设计的风格画。
 function names() {
   return {
-    home: t("home"), phone: L("电话", "Phone"), detail: t("detail"), reader: t("reader"), ai: t("ai"),
+    home: t("home"), phone: L("电话", "Phone"), sms: L("短信", "SMS"), files: L("文件管理", "Files"), detail: t("detail"), reader: t("reader"), ai: t("ai"),
     settings: t("settings"), wallpaper: t("wallpaper"), tasks: t("tasks"),
     transfer: t("transfer"), store: t("store"), shelf: t("shelf"), book: t("book"),
     wall: t("wall"), cwall: L("社区壁纸", "Community"), wgen: state.wgen.mode === "picture" ? L("以图改图", "Picture to picture") : L("以文生图", "Words to picture"), buddy: "workbuddy", wifi: t("wifi"), pager: t("pager"), keyedit: L("按键编辑", "Key editor"),
@@ -685,6 +685,69 @@ function standbyScreen() {
   </div>`;
 }
 
+// ── 官方 2.0.93：短信（record_list_view.cc CellularListMode::Messages）
+const OFFICIAL_SMS = [
+  {name: "张明", number: "13812345678", last: "明天见，别忘了带那份材料", time: "10:48", unread: 2},
+  {name: "李欣", number: "13900000001", last: "好的，收到！", time: "昨天", unread: 0},
+  {name: "快递通知", number: "10000", last: "您的快递已派送至丰巢快递柜", time: "周一", unread: 0},
+  {name: "王建国", number: "13600000002", last: "到了叫我", time: "周日", unread: 1},
+];
+function sms() {
+  const filter = state.smsTab === "unread" || state.smsTab === "read" ? state.smsTab : "all";
+  const q = state.smsQuery || "";
+  const list = OFFICIAL_SMS.filter(({name, number, last, unread}) =>
+    (filter === "all" || (filter === "unread" ? unread > 0 : unread === 0)) &&
+    (!q || name.includes(q) || number.includes(q) || last.includes(q)));
+  const rows = list.map(({name, number, last, time, unread}) => `<div class="sim-phone-row" data-sms-row="${esc(name)}|${esc(number)}|${esc(last)}">
+      <span class="sim-phone-avatar">${esc(Array.from(name)[0])}</span>
+      <span class="sim-phone-row-copy"><b>${esc(name)}</b><small>${esc(last)}</small></span>
+      <small class="sim-phone-day">${unread ? "• " : ""}${esc(time)}</small>
+    </div>`).join("");
+  const filters = [["all", L("全部", "All")], ["unread", L("未读", "Unread")], ["read", L("已读", "Read")]]
+    .map(([id, label]) => `<button data-sms-filter="${id}" aria-pressed="${(state.smsTab || "all") === id}">${label}</button>`).join("");
+  return `${bar()}<main class="sim-phone" aria-label="${L("短信", "SMS")}">
+    <header class="sim-phone-heading"><button class="sim-phone-icon-button" data-back aria-label="${L("返回", "Back")}">${ic("back")}</button><b>${L("短信", "SMS")}</b></header>
+    <div class="sim-phone-search"><label>${ic("search")}<input type="search" data-sms-search aria-label="${L("搜索短信", "Search messages")}" placeholder="${L("搜索短信", "Search messages")}" value="${esc(q)}"></label><button data-sms-new><span aria-hidden="true">+</span>${L("新建短信", "New message")}</button></div>
+    <div class="sim-phone-filters">${filters}</div>
+    <div class="sim-phone-list">${rows || `<p class="sim-phone-empty">${L("暂无短信", "No messages")}</p>`}</div>
+  </main>`;
+}
+
+// ── 官方 2.0.93：文件管理（files_screen.cc）
+const OFFICIAL_FILES = {
+  "": [
+    {name: "阅读字体", dir: true},
+    {name: "壁纸", dir: true},
+    {name: "阅读计时.elf", dir: false, size: "128 KB"},
+    {name: "extended-fonts.fontpack", dir: false, size: "12.4 MB"},
+  ],
+  "阅读字体": [
+    {name: "MiSans-Regular.ttf", dir: false, size: "4.2 MB"},
+    {name: "MiSans-Bold.ttf", dir: false, size: "4.1 MB"},
+  ],
+  "壁纸": [
+    {name: "山水.png", dir: false, size: "1.1 MB"},
+    {name: "水墨.png", dir: false, size: "0.9 MB"},
+  ],
+};
+function files() {
+  const path = state.filesPath || [];
+  const cur = path[path.length - 1] || "";
+  const entries = OFFICIAL_FILES[cur] || [];
+  const crumbs = ["存储卡", "根目录", ...path].join(" / ");
+  const parentRow = path.length ? `<div class="sim-phone-row"><button class="sim-phone-row-label" data-file-up><span class="sim-phone-row-copy"><b>${L("上一级", "Parent folder")}</b></span></button></div>` : "";
+  const rows = entries.map(({name, dir, size}) => `<div class="sim-phone-row" data-file-row="${esc(name)}">
+      <button class="sim-phone-row-label" data-file="${esc(name)}"><span class="sim-phone-avatar">${dir ? ic("folder") : ic("file")}</span><span class="sim-phone-row-copy"><b>${esc(name)}</b></span></button>
+      ${dir ? `<small class="sim-phone-day">⋯</small>` : `<small class="sim-phone-day">${esc(size)}</small>`}
+    </div>`).join("");
+  return `${bar()}<main class="sim-phone" aria-label="${L("文件管理", "Files")}">
+    <header class="sim-phone-heading"><button class="sim-phone-icon-button" data-back aria-label="${L("返回", "Back")}">${ic("back")}</button><b>${esc(crumbs)}</b><button class="sim-phone-icon-button" data-file-menu aria-label="${L("更多", "More")}">⋯</button></header>
+    <div class="sim-phone-search"><label>${ic("search")}<input type="search" data-files-search aria-label="${L("搜索文件", "Search files")}" placeholder="${L("搜索文件", "Search files")}"></label></div>
+    <div class="sim-phone-list">${parentRow}${rows || `<p class="sim-phone-empty">${L("空文件夹", "Empty folder")}</p>`}</div>
+    <footer class="sim-phone-filters"><span class="sim-phone-day">1 / 1</span><span class="sim-phone-day">${L("已用 1.2 GB / 32 GB", "1.2 GB of 32 GB used")}</span></footer>
+  </main>`;
+}
+
 // The official and Valet views share demo contacts and outgoing calls. No call leaves the browser.
 const phoneDemo = {tab: "dial", number: "", calling: false, connected: false, switching: false, restoreWifi: false, ended: false, history: [], contacts: [], missed: false, edit: null,
   incoming: false, ringing: false, answering: false, keypad: false, dtmf: "", elapsed: 0};
@@ -902,4 +965,36 @@ panel.addEventListener("submit", (event) => {
   else phoneDemo.contacts[phoneDemo.edit] = contact;
   phoneDemo.tab = "contacts";
   render();
+});
+
+panel.addEventListener("click", (event) => {
+  if (isV2()) return;
+  if (state.screen === "sms") {
+    const filter = event.target.closest("[data-sms-filter]");
+    if (filter) { state.smsTab = filter.dataset.smsFilter; return render(); }
+    if (event.target.closest("[data-sms-new]")) { log("官方短信：+”新建短信“进入会话编辑页。"); return; }
+  }
+  if (state.screen === "files") {
+    const file = event.target.closest("[data-file]");
+    if (file) {
+      const entry = Object.values(OFFICIAL_FILES).flat().find(e => e.name === file.dataset.file);
+      if (entry && entry.dir) { state.filesPath = [...(state.filesPath || []), entry.name]; return render(); }
+      log(`官方文件管理：${entry ? "打开 " + entry.name : "点 " + file.dataset.file}。`);
+      return;
+    }
+    if (event.target.closest("[data-file-up]")) { state.filesPath = (state.filesPath || []).slice(0, -1); return render(); }
+  }
+});
+panel.addEventListener("input", (event) => {
+  if (isV2() || state.screen !== "sms" || !event.target.matches("[data-sms-search]")) return;
+  const q = event.target.value.trim().toLowerCase();
+  let found = false;
+  panel.querySelectorAll("[data-sms-row]").forEach(row => {
+    const hay = row.dataset.smsRow.toLowerCase();
+    const match = !q || hay.includes(q);
+    row.hidden = !match;
+    found ||= match;
+  });
+  const empty = panel.querySelector(".sim-phone-empty");
+  if (empty) empty.style.display = found ? "none" : "";
 });

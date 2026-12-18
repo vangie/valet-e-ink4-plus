@@ -45,7 +45,7 @@
 | 文件 | 改动 |
 |------|------|
 | `sim/upstream.js` | UPSTREAM 更新至 2.0.93；新增 `planBalance`、`audiobookOn/Speed/Voice/VoicePicker/Timer`、`pagerSupport` 状态 |
-| `sim/screens.js` | 阅读面板加入听书 tab，书签/设置右移；听书控件事件处理 |
+| `sim/screens.js` | 阅读面板加入听书 tab，书签/设置右移；听书控件事件处理；原版 Tab 补官方短信列表（搜索框+新建/全部·未读·已读筛选+会话行）和文件管理（面包屑+搜索+目录行+容量栏） |
 | `sim/design.js` | 快捷面板余额栏；短信列表；文件管理；`来电与通知` 重命名；SIM 切换无需重启提示 |
 | `sim/sim.js` | 跳转列表加 `sms` / `files`；阅读设置面包屑条件 `sheetTab===3→4` |
 | `sim/keys2.js` | `menuClick` 阅读设置返回条件 `sheetTab===3→4` |

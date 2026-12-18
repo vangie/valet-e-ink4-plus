@@ -130,7 +130,7 @@ function screenHtml() {
   if (state.booting) return `<div class="boot">Metalio</div>`;
   if (state.standby) return isV2() ? v2Standby() : standbyScreen();
   if (isV2()) return v2Screen() + (state.quick ? v2QuickPanel() : "");
-  return { home, detail, reader, ai, settings, keyedit, wallpaper, wall, tasks, transfer, store, shelf, book, buddy, wifi, pager, phone }[state.screen]();
+  return { home, detail, reader, ai, settings, keyedit, wallpaper, wall, tasks, transfer, store, shelf, book, buddy, wifi, pager, phone, sms, files }[state.screen]();
 }
 
 let _applyingHash = false;
