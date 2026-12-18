@@ -8,6 +8,7 @@
 #include "src/misc/lv_area_private.h"
 #include "epd_content_policy.h"
 #include "ui/common/drawing/ui_theme.h"
+#include "infra/image/image_tone.h"
 
 static EpdContentRole ContentRole(lv_obj_t* object);
 
@@ -255,6 +256,24 @@ static void Blend(lv_draw_task_t* task, const lv_draw_sw_blend_dsc_t* dsc) {
         }
         return;
     }
+    lv_draw_sw_blend_image_dsc_t image{};
+    image.dest_w = width;
+    image.dest_stride = dest_stride;
+    image.relative_area = relative;
+    image.opa = preserve ? dsc->opa : static_cast<lv_opa_t>(LV_OPA_COVER);
+    image.blend_mode = preserve ? dsc->blend_mode : LV_BLEND_MODE_NORMAL;
+    const auto blend_image = [&] {
+        if (binary) {
+            lv_draw_sw_blend_image_to_i1(&image);
+        } else if (argb) {
+            lv_draw_sw_blend_image_to_argb8888(&image);
+        } else {
+            lv_draw_sw_blend_image_to_l8(&image);
+        }
+    };
+    const int sx = area.x1 - dsc->src_area->x1;
+    const int sy = area.y1 - dsc->src_area->y1;
+    const auto* source = static_cast<const uint8_t*>(dsc->src_buf) + size_t(sy) * dsc->src_stride;
     if (preserve && !invert && !darken && !lift) {
         image.dest_buf = dest;
         image.dest_h = height;

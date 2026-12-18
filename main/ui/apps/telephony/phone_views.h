@@ -93,8 +93,9 @@ std::string PhoneFormatNumber(std::string_view raw);
 /** @brief 创建内容区居中的空状态提示。 */
 void PhoneCreateEmptyHint(lv_obj_t* parent, const char* text);
 
-/** @brief 创建文字垂直居中的单行输入框，支持横向滚动，光标默认隐藏。 */
-lv_obj_t* PhoneCreateSingleLineInput(lv_obj_t* parent, const char* hint, lv_coord_t width, lv_coord_t height);
+/** @brief 创建文字垂直居中的单行输入框，支持横向滚动；cursor_width>0 时画一条不闪的竖光标（Valet）。 */
+lv_obj_t* PhoneCreateSingleLineInput(lv_obj_t* parent, const char* hint, lv_coord_t width, lv_coord_t height,
+                                    lv_coord_t cursor_width = 2);
 
 /** @brief 创建页面键盘浮层，点击输入区外部时调用 dismiss，键盘确认时调用 confirm；chinese=false 时是拨号键盘（号码）。 */
 lv_obj_t* PhoneCreateKeyboardOverlay(lv_obj_t* input, lv_obj_t* field, lv_event_cb_t dismiss, void (*confirm)(),

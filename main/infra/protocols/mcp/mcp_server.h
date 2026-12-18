@@ -2,6 +2,7 @@
 #define MCP_SERVER_H
 
 #include <memory>
+#include "infra/platform/valet_exceptions.h"
 #include <new>
 #include <type_traits>
 #include <utility>
@@ -21,7 +22,7 @@ using McpJson = std::unique_ptr<cJSON, decltype(&cJSON_Delete)>;
 
 static inline cJSON* McpRequireJson(cJSON* value) {
     if (value == nullptr) {
-        throw std::bad_alloc();
+        VALET_THROW(std::bad_alloc());
     }
     return value;
 }
@@ -32,14 +33,14 @@ static inline McpJson McpOwnJson(cJSON* value) {
 
 static inline void McpAttachObject(cJSON* parent, const char* key, McpJson child) {
     if (!cJSON_AddItemToObject(parent, key, child.get())) {
-        throw std::bad_alloc();
+        VALET_THROW(std::bad_alloc());
     }
     child.release();
 }
 
 static inline void McpAttachArray(cJSON* parent, McpJson child) {
     if (!cJSON_AddItemToArray(parent, child.get())) {
-        throw std::bad_alloc();
+        VALET_THROW(std::bad_alloc());
     }
     child.release();
 }
@@ -47,7 +48,7 @@ static inline void McpAttachArray(cJSON* parent, McpJson child) {
 static inline std::string McpPrintJson(const cJSON* value) {
     std::unique_ptr<char, decltype(&cJSON_free)> text(cJSON_PrintUnformatted(value), cJSON_free);
     if (!text) {
-        throw std::bad_alloc();
+        VALET_THROW(std::bad_alloc());
     }
     return std::string(text.get());
 }
@@ -65,13 +66,13 @@ private:
         const auto* input = reinterpret_cast<const unsigned char*>(data.data());
         const int size_result = mbedtls_base64_encode(nullptr, 0, &capacity, input, data.size());
         if (size_result != MBEDTLS_ERR_BASE64_BUFFER_TOO_SMALL) {
-            throw std::runtime_error("Base64 size calculation failed");
+            VALET_THROW(std::runtime_error("Base64 size calculation failed"));
         }
         std::string result(capacity, '\0');
         size_t length = 0;
         if (mbedtls_base64_encode(reinterpret_cast<unsigned char*>(result.data()), result.size(), &length, input,
                                   data.size()) != 0) {
-            throw std::runtime_error("Base64 encoding failed");
+            VALET_THROW(std::runtime_error("Base64 encoding failed"));
         }
         result.resize(length);
         return result;
@@ -127,7 +128,7 @@ public:
     Property(const std::string& name, PropertyType type, int min_value, int max_value)
         : name_(name), type_(type), has_default_value_(false), min_value_(min_value), max_value_(max_value) {
         if (type != kPropertyTypeInteger) {
-            throw std::invalid_argument("Range limits only apply to integer properties");
+            VALET_THROW(std::invalid_argument("Range limits only apply to integer properties"));
         }
     }
 
@@ -135,10 +136,10 @@ public:
     Property(const std::string& name, PropertyType type, int default_value, int min_value, int max_value)
         : name_(name), type_(type), has_default_value_(true), min_value_(min_value), max_value_(max_value) {
         if (type != kPropertyTypeInteger) {
-            throw std::invalid_argument("Range limits only apply to integer properties");
+            VALET_THROW(std::invalid_argument("Range limits only apply to integer properties"));
         }
         if (default_value < min_value || default_value > max_value) {
-            throw std::invalid_argument("Default value must be within the specified range");
+            VALET_THROW(std::invalid_argument("Default value must be within the specified range"));
         }
         value_ = default_value;
     }
@@ -169,10 +170,10 @@ public:
         // 添加对设置的整数值进行范围检查
         if constexpr (std::is_same_v<T, int>) {
             if (min_value_.has_value() && value < min_value_.value()) {
-                throw std::invalid_argument("Value is below minimum allowed: " + std::to_string(min_value_.value()));
+                VALET_THROW(std::invalid_argument("Value is below minimum allowed: " + std::to_string(min_value_.value())));
             }
             if (max_value_.has_value() && value > max_value_.value()) {
-                throw std::invalid_argument("Value exceeds maximum allowed: " + std::to_string(max_value_.value()));
+                VALET_THROW(std::invalid_argument("Value exceeds maximum allowed: " + std::to_string(max_value_.value())));
             }
         }
         value_ = value;
@@ -220,7 +221,7 @@ public:
                 return property;
             }
         }
-        throw std::runtime_error("Property not found: " + name);
+        VALET_THROW(std::runtime_error("Property not found: " + name));
     }
 
     auto begin() {
@@ -326,7 +327,7 @@ public:
         auto item = McpOwnJson(cJSON_CreateObject());
         if (std::holds_alternative<ImageContent*>(return_value)) {
             if (!image_content) {
-                throw std::runtime_error("Empty tool image result");
+                VALET_THROW(std::runtime_error("Empty tool image result"));
             }
             McpRequireJson(cJSON_AddStringToObject(item.get(), "type", "image"));
             McpRequireJson(cJSON_AddStringToObject(item.get(), "image", image_content->to_json().c_str()));
@@ -343,7 +344,7 @@ public:
                     cJSON_AddStringToObject(item.get(), "text", std::to_string(std::get<int>(return_value)).c_str()));
             } else if (std::holds_alternative<cJSON*>(return_value)) {
                 if (!json_content) {
-                    throw std::runtime_error("Empty tool JSON result");
+                    VALET_THROW(std::runtime_error("Empty tool JSON result"));
                 }
                 McpRequireJson(cJSON_AddStringToObject(item.get(), "text", McpPrintJson(json_content.get()).c_str()));
             }

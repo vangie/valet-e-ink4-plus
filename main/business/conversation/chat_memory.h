@@ -1,6 +1,7 @@
 #pragma once
 
 #include <limits>
+#include "infra/platform/valet_exceptions.h"
 #include <new>
 #include <string>
 #include <vector>
@@ -22,12 +23,12 @@ struct ChatAllocator {
     /** @brief 分配指定元素数的 PSRAM，容量溢出或内存不足时抛出 bad_alloc */
     T* allocate(size_t n) {
         if (n > std::numeric_limits<size_t>::max() / sizeof(T)) {
-            throw std::bad_alloc();
+            VALET_THROW(std::bad_alloc());
         }
         const size_t bytes = n * sizeof(T);
         auto* p = FirmwareAllocatePsram(bytes);
         if (!p) {
-            throw std::bad_alloc();
+            VALET_THROW(std::bad_alloc());
         }
         return static_cast<T*>(p);
     }

@@ -1,3 +1,4 @@
+#include <cstring>
 #include <esp_log.h>
 #include <lvgl.h>
 #include "infra/storage/valet_nvs.h"

@@ -288,7 +288,7 @@ void CoverTask(void* arg) {
             // 先用旁路封面（快）；没有再从书里抽，抽出来会写回旁路，下次就快了
             load->ok = BookCoverLoader_TryLoadBookSidecarPreview(info, kCoverW, kCoverH, load->image) ||
                        (!s_cover_abort.load() &&
-                        BookCoverLoader_LoadBookDetailCover(info, kCoverW, kCoverH, load->image, &s_cover_abort));
+                        BookCoverLoader_LoadBookDetailCover(info, kCoverW, kCoverH, load->image, ThumbnailFit::Contain, &s_cover_abort));
             if (!load->ok) load->image.Reset();
         }
     } catch (const std::bad_alloc&) {

@@ -23,10 +23,6 @@ lv_obj_t* ScreenKeyboardCardCreate(lv_obj_t* parent);
 /** @brief 恢复英文小写布局并重建按键 */
 void ScreenKeyboardReset(lv_obj_t* keyboard);
 
-/** @brief 创建与 Wi-Fi 输入一致的墨水屏键盘，失败返回空指针（直接在 parent 里建键盘） */
-lv_obj_t* ScreenKeyboardCreate(lv_obj_t* parent, ScreenKeyboardCallback callback, void* context = nullptr,
-                               bool embedded = false);
-
 /** @brief 创建公共键盘，失败返回空指针
  *  @param input 需要编辑的输入框；非嵌入模式必须提供，创建时自动接管输入状态
  *  @param embedded 为 true 时嵌入已有公共卡片，供拼音候选栏组合使用 */

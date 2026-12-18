@@ -614,12 +614,12 @@ void AudioService::OpusCodecTask() {
                             opus_decoder_->ResetState();
                         }
                         if (opus_decoder_->Decode(std::move(packet->payload), task->pcm)) {
-                        if (opus_decoder_->sample_rate() != codec_->output_sample_rate()) {
-                            const int target_size = output_resampler_.GetOutputSamples(task->pcm.size());
-                            std::vector<int16_t> resampled(target_size);
-                            output_resampler_.Process(task->pcm.data(), task->pcm.size(), resampled.data());
-                            task->pcm = std::move(resampled);
-                        }
+                            if (opus_decoder_->sample_rate() != codec_->output_sample_rate()) {
+                                const int target_size = output_resampler_.GetOutputSamples(task->pcm.size());
+                                std::vector<int16_t> resampled(target_size);
+                                output_resampler_.Process(task->pcm.data(), task->pcm.size(), resampled.data());
+                                task->pcm = std::move(resampled);
+                            }
                             decoded = true;
                         }
                     }
@@ -632,7 +632,6 @@ void AudioService::OpusCodecTask() {
                         audio_playback_queue_.push_back(std::move(task));
                         audio_queue_cv_.notify_all();
                         pushed = true;
-                    }
                     }
                 }
             } catch (const std::bad_alloc&) {
@@ -791,7 +790,7 @@ bool AudioService::PushPacketToDecodeQueue(std::unique_ptr<AudioStreamPacket> pa
         if (wait) {
             // 输出卡住时不能无限期拖住协议的接收任务（Valet）；每 50ms 看一眼播放上下文是否已取消
             const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
-            while (!service_stopped_ && playback_generation == generation &&
+            while (!service_stopped_ && generation == playback_generation_ &&
                    audio_decode_queue_.size() >= MAX_DECODE_PACKETS_IN_QUEUE) {
                 if (packet->playback && !packet->playback->active.load()) {
                     return false;

@@ -34,7 +34,7 @@ ESP-IDF v6.1 安装于 `~/esp/valet-idf-v6.1`，不覆盖原有 5.5 环境。资
 idf.py -B build-valet build
 ```
 
-应用镜像位于 `build-valet/Metalio-E-Ink4-Plus.bin`。正式版和桌面测试版均用 Log v2、Warn 日志，关闭未使用的 LVGL 控件、示例和演示；保留二维码及 WorkBuddy。两个 5 MiB OTA 槽不变，正式版构建时每槽至少保留 24 KiB 余量，桌面测试版只要放得进分区（2.0.85 起上游开了 C++ 异常，镜像变大；省空间的做法：`-msave-restore`、Valet 自己的文件不带异常表、首页字库压缩，见 `main/CMakeLists.txt` 的 `VALET_NO_EXCEPTION_SOURCES`）。实际剩余空间见构建日志中的 `OTA headroom`。
+应用镜像位于 `build-valet/Metalio-E-Ink4-Plus.bin`。正式版和桌面测试版均用 Log v2、Warn 日志，关闭未使用的 LVGL 控件、示例和演示；保留二维码及 WorkBuddy。两个 5 MiB OTA 槽不变，正式版构建时每槽至少保留 24 KiB 余量，桌面测试版只要放得进分区（2.0.85 起上游开了 C++ 异常，镜像变大；省空间的做法：`-msave-restore`、`main` 组件统一 `-fno-exceptions` 并在配置阶段用 `tools/firmware/strip_exceptions.py` 生成去掉 try/catch 的源码副本（仓库里的上游源码不动），只有 `VALET_EXCEPTION_OK_SOURCES`（MCP 工具参数校验）保留异常；另有首页字库压缩，见 `main/CMakeLists.txt`）。实际剩余空间见构建日志中的 `OTA headroom`。
 
 书架搜索：现成的 EPUB/TXT 直接下载。只有 PDF 的书若在 OPDS 条目中显式提供 `urn:valet:opds:convert-pdf` JSON 链接，设备会向已配置的同源书库发起转换，轮询后下载 EPUB，再显示「已在本机」。设备不解码 PDF；没有文字层的扫描版不支持 OCR。关闭详情会停止设备端等待和下载，已启动的服务器任务可继续完成。
 

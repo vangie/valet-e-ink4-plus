@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include "infra/platform/valet_exceptions.h"
 #include "business/conversation/chat_memory.h"
 
 inline size_t& PagedChatHistoryUsedBytes() {
@@ -29,19 +30,19 @@ struct PagedChatHistoryAllocator : ChatAllocator<T> {
         const size_t limit = PagedChatHistoryLimitBytes();
         const size_t available = PagedChatHistoryUsedBytes() < limit ? limit - PagedChatHistoryUsedBytes() : 0;
         if (n > available / sizeof(T)) {
-            throw std::bad_alloc();
+            VALET_THROW(std::bad_alloc());
         }
         const size_t reserve = PagedChatHistoryReserveBytes();
         FirmwareMemoryDemand demand(n * sizeof(T) + reserve - kFirmwarePsramReserveBytes);
         const size_t free = heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
         if (free < reserve || n > (free - reserve) / sizeof(T)) {
-            throw std::bad_alloc();
+            VALET_THROW(std::bad_alloc());
         }
         T* p = ChatAllocator<T>::allocate(n);
         const size_t actual = heap_caps_get_allocated_size(p);
         if (actual > available || heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) < reserve) {
             ChatAllocator<T>::deallocate(p, n);
-            throw std::bad_alloc();
+            VALET_THROW(std::bad_alloc());
         }
         PagedChatHistoryUsedBytes() += actual;
         return p;

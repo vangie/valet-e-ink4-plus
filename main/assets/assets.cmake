@@ -20,7 +20,9 @@ add_custom_command(OUTPUT "${_home_icon_pixels}"
     DEPENDS ${_home_icon_pngs} ${_home_icon_overrides} ${_pixel_icon_pngs} "${CMAKE_CURRENT_SOURCE_DIR}/../tools/assets/generate_home_icon_pixels.py"
         "${BOARD_ASSET_DIR}" "${PROJECT_DIR}/main/assets/embedded" "${_pixel_icon_dir}"
     VERBATIM)
-target_sources(${COMPONENT_LIB} PRIVATE "${_home_icon_pixels}" "${CMAKE_CURRENT_SOURCE_DIR}/ui/common/drawing/rendering/home_icon_decoder.cc")
+set(_home_icon_srcs "${_home_icon_pixels}" "${CMAKE_CURRENT_SOURCE_DIR}/ui/common/drawing/rendering/home_icon_decoder.cc")
+valet_strip_exception_sources(_home_icon_srcs ${_home_icon_srcs})
+target_sources(${COMPONENT_LIB} PRIVATE ${_home_icon_srcs})
 
 target_add_binary_data(${COMPONENT_LIB} "${PROJECT_DIR}/main/assets/embedded/margin_calibration.png" BINARY)
 

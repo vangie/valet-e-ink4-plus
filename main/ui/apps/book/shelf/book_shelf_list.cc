@@ -80,7 +80,7 @@ void RefreshShelfViewToggleUi() {
     const auto& shelf = Book_State().shelf;
     const bool cover = shelf.shelf_view != kBookReaderShelfViewList;
     const bool managing = shelf.reading_layout && shelf.shelf_multi;
-    auto paint = [&shelf](lv_obj_t* btn, bool on) {
+    auto paint = [&shelf](lv_obj_t* btn, lv_obj_t* lbl, bool on) {
         if (btn == nullptr || !lv_obj_is_valid(btn)) {
             return;
         }
@@ -93,7 +93,7 @@ void RefreshShelfViewToggleUi() {
             lv_obj_set_style_bg_color(btn, on ? UiColorForeground() : UiColorBackground(), 0);
             lv_obj_set_style_bg_opa(btn, on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
         }
-        if (auto* lbl = lv_obj_get_child(btn, 0)) {
+        if (lbl != nullptr && lv_obj_is_valid(lbl)) {
             lv_obj_set_style_text_color(lbl, on ? UiColorBackground() : UiColorForeground(), 0);
         }
     };
@@ -103,7 +103,7 @@ void RefreshShelfViewToggleUi() {
         (shelf.shelf_view_list_btn != nullptr) ? lv_obj_get_child(shelf.shelf_view_list_btn, 0) : nullptr;
     paint(shelf.shelf_view_cover_btn, cover_lbl, !managing && cover);
     paint(shelf.shelf_view_list_btn, list_lbl, !managing && !cover);
-    paint(shelf.shelf_manage_btn, managing);
+    paint(shelf.shelf_manage_btn, nullptr, managing);
 }
 
 static SdDirectoryPage s_shelf_directory;

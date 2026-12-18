@@ -457,6 +457,21 @@ void BookCoverLoader_PeekBookMetadata(BookInfo& info) {
 }
 
 // Valet：阅读卡片先出旁路封面（详情页在 2.0.90 已删，这两个函数留给 Valet）
+static bool LoadSidecarScaled(const BookInfo& info, int max_w, int max_h, RasterImage& out,
+                              const std::atomic<bool>* abort = nullptr) {
+    out.Reset();
+    char sidecar[SD_FILE_PATH_CAPACITY];
+    if (!BookCoverSidecarPath(info.path.c_str(), sidecar, sizeof(sidecar))) {
+        return false;
+    }
+    if (!DecodeImageFileToL8(sidecar, max_w, max_h, out, CoverLoadCancelled,
+                             const_cast<std::atomic<bool>*>(abort)) || out.empty()) {
+        out.Reset();
+        return false;
+    }
+    return true;
+}
+
 bool BookCoverLoader_TryLoadBookDetailSidecar(const BookInfo& info, int max_w, int max_h, RasterImage& out) {
     out.Reset();
     if (max_w <= 0 || max_h <= 0 || info.path.empty()) {

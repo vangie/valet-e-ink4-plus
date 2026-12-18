@@ -22,7 +22,7 @@
 #include "reader_sync.h"
 #include "business/reader/book_library.h"
 #include "infra/network/http/download_gate.h"
-#include "business/reader/file_size.h"
+#include "infra/storage/file_size.h"
 #include "infra/storage/sd_paths.h"
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/screen_keyboard.h"

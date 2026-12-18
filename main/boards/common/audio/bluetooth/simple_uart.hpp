@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include "infra/platform/valet_exceptions.h"
 #include <cstring>
 #include <functional>
 #include <mutex>
@@ -175,7 +176,9 @@ private:
                 }
             }
             if (length > 0) {
+#if VALET_HAS_EXCEPTIONS
                 try {
+#endif
                     std::function<void(const uint8_t*, size_t)> raw_sink;
                     std::function<void(const std::vector<uint8_t>&)> callback;
                     void (*filter)(std::vector<uint8_t>&);
@@ -204,6 +207,7 @@ private:
                     if (callback) {
                         callback(data);
                     }
+#if VALET_HAS_EXCEPTIONS
                 } catch (const std::bad_alloc&) {
                     ++allocation_failures;
                     if (allocation_failures == 1 || allocation_failures % 64 == 0) {
@@ -217,6 +221,7 @@ private:
                                  length, static_cast<unsigned long>(callback_failures));
                     }
                 }
+#endif
             }
         }
     }

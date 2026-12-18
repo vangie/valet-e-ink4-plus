@@ -414,8 +414,78 @@ else()
     set(VALET_STATUS_ICONS_SOURCE "ui/common/drawing/icons/status_icons.c")
 endif()
 
-idf_component_register(
-    SRCS
+# 上游 2.0.93 靠 C++ 异常从内存不足中恢复。异常展开表和类型信息让 5 MiB OTA 槽放不下，
+# 所以 main 组件统一 -fno-exceptions；含 try/catch/throw 的源码在配置阶段用
+# tools/firmware/strip_exceptions.py 生成去掉异常语法的副本再编译，仓库里的上游源码
+# 保持原样便于后续合并。只有把异常当作正常控制流用的文件保留 -fexceptions。
+set(VALET_EXCEPTION_OK_SOURCES
+    "infra/protocols/mcp/mcp_server.cc"
+)
+
+set(VALET_NOEXC_DIR "${CMAKE_CURRENT_BINARY_DIR}/noexc")
+function(valet_strip_exception_sources out_var)
+    set(_kept)
+    foreach(_s IN LISTS VALET_EXCEPTION_OK_SOURCES)
+        list(APPEND _kept "${CMAKE_CURRENT_SOURCE_DIR}/${_s}")
+    endforeach()
+    set(_candidates)
+    foreach(_item IN LISTS ARGN)
+        if(IS_ABSOLUTE "${_item}")
+            set(_abs "${_item}")
+        else()
+            set(_abs "${CMAKE_CURRENT_SOURCE_DIR}/${_item}")
+        endif()
+        if("${_abs}" MATCHES "\\.(cc|cpp)$" AND EXISTS "${_abs}" AND NOT "${_abs}" IN_LIST _kept)
+            file(RELATIVE_PATH _rel "${CMAKE_CURRENT_SOURCE_DIR}" "${_abs}")
+            if(NOT _rel MATCHES "^\\.\\.")
+                list(APPEND _candidates "${_rel}")
+            endif()
+        endif()
+    endforeach()
+    set(_stripped)
+    if(_candidates)
+        execute_process(
+            COMMAND "${PYTHON}" "${PROJECT_DIR}/tools/firmware/strip_exceptions.py"
+                    --source-root "${CMAKE_CURRENT_SOURCE_DIR}"
+                    --output-root "${VALET_NOEXC_DIR}"
+                    ${_candidates}
+            OUTPUT_VARIABLE _stripped_out
+            RESULT_VARIABLE _rc
+            OUTPUT_STRIP_TRAILING_WHITESPACE)
+        if(NOT _rc EQUAL 0)
+            message(FATAL_ERROR "strip_exceptions.py failed (${_rc})")
+        endif()
+        if(_stripped_out)
+            string(REPLACE "\n" ";" _stripped "${_stripped_out}")
+        endif()
+        foreach(_rel IN LISTS _candidates)
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${_rel}")
+        endforeach()
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_DIR}/tools/firmware/strip_exceptions.py")
+    endif()
+    set(_out)
+    foreach(_item IN LISTS ARGN)
+        if(IS_ABSOLUTE "${_item}")
+            set(_abs "${_item}")
+        else()
+            set(_abs "${CMAKE_CURRENT_SOURCE_DIR}/${_item}")
+        endif()
+        set(_replaced FALSE)
+        if(_stripped)
+            file(RELATIVE_PATH _rel "${CMAKE_CURRENT_SOURCE_DIR}" "${_abs}")
+            if(NOT _rel MATCHES "^\\.\\." AND _rel IN_LIST _stripped)
+                list(APPEND _out "${VALET_NOEXC_DIR}/${_rel}")
+                set(_replaced TRUE)
+            endif()
+        endif()
+        if(NOT _replaced)
+            list(APPEND _out "${_item}")
+        endif()
+    endforeach()
+    set(${out_var} "${_out}" PARENT_SCOPE)
+endfunction()
+
+set(VALET_APP_SRCS
         "app_main.cc"
         "infra/diagnostics/firmware_memory.cc"
         "ui/application_ui.cc"
@@ -556,6 +626,10 @@ idf_component_register(
         ${NETWORK_SCREEN_SRCS}
         ${BOARD_COMMON_SRCS}
         ${BOARD_SRCS}
+)
+valet_strip_exception_sources(VALET_APP_SRCS ${VALET_APP_SRCS})
+idf_component_register(
+    SRCS ${VALET_APP_SRCS}
 
     EMBED_FILES
         "${PROJECT_DIR}/main/assets/factory-test/factory_test_audio.ogg"
@@ -613,84 +687,15 @@ idf_component_register(
         passport_muse
 )
 
-# Valet 自己的文件不用异常（合并前整个 Valet 都关着异常）：省下展开表，内存不足时照旧中止。
-# 上游代码保留异常（内存不足时的恢复靠它）。含 try/catch 或包含带 try 的头文件的 Valet 文件不在此列。
-set(VALET_NO_EXCEPTION_SOURCES
-    "business/muse/muse_store.cc"
-    "business/muse/muse_ble.cc"
-    "business/muse/muse_protocol.cc"
-    "app_main.cc"
-    "assistant_profiles.cc"
-    "assistant_profiles_model.cc"
-    "business/diagnostics/panel_vcom.cc"
-    "business/conversation/valet_protocol.cc"
-    "business/yunxin_binding/yunxin_binding.cc"
-    "infra/audio/processors/pcm_audio_processor.cc"
-    "infra/audio/voice_engine.cc"
-    "infra/diagnostics/firmware_memory.cc"
-    "infra/image/image_geometry.cc"
-    "infra/image/image_process.cc"
-    "infra/image/image_tone.cc"
-    "infra/image/jpeg/jpeg_memory.cc"
-    "infra/image/jpeg/progressive_jpeg_paged.cc"
-    "infra/network/time/ntp_server.cc"
-    "infra/network/wifi_radio.cc"
-    "infra/ota/firmware_ignore.cc"
-    "infra/ota/firmware_image.cc"
-    "infra/ota/resources_upgrade.cc"
-    "infra/platform/system_info.cc"
-    "infra/protocols/valet_wire.cc"
-    "infra/storage/file_write.cc"
-    "infra/storage/sd_file_commit.cc"
-    "infra/storage/sd_layout.cc"
-    "infra/storage/settings.cc"
-    "infra/storage/storage_error.cc"
-    "infra/storage/valet_nvs.cc"
-    "infra/tasks/task_create.cc"
-    "infra/time/time_service.cc"
-    "library_sources.cc"
-    "opds_client.cc"
-    "opds_fetch.cc"
-    "reader_sync.cc"
-    "ui/application_ui.cc"
-    "ui/apps/book/reader/book_reader_select.cc"
-    "ui/apps/book/reader/book_reader_sync.cc"
-    "ui/apps/book/shelf/book_opds.cc"
-    "ui/apps/settings/settings_proxy_page.cc"
-    "ui/apps/settings/settings_shelf_page.cc"
-    "ui/apps/settings/settings_storage_page.cc"
-    "ui/common/drawing/adapter/ssd1677/lv_adapter_ssd1677.cc"
-    "ui/common/drawing/display.cc"
-    "ui/common/drawing/display_orient.cc"
-    "ui/common/drawing/font/epdfont.cc"
-    "ui/common/drawing/font/fontpack_lvgl.cc"
-    "ui/common/drawing/rendering/epd_content_policy.cc"
-    "ui/common/drawing/rendering/epd_reader_aa.cc"
-    "ui/common/drawing/rendering/network_status.cc"
-    "ui/common/drawing/rendering/panel_vcom_notice.cc"
-    "ui/common/drawing/rendering/system_notice.cc"
-    "ui/common/drawing/rendering/wallpaper_frame.cc"
-    "ui/common/runtime/haptic_feedback.cc"
-    "ui/common/widgets/status_bar_icons.cc"
-    "ui/common/widgets/storage_error_text.cc"
-    "ui/home/home_valet.cc"
-    "ui/common/drawing/font/valet_fonts.cc"
-    "ui/home/valet_page.cc"
-    "valet_book_search.cc"
-    "valet_book_tools.cc"
-    "valet_dev/audio_probe.cc"
-    "valet_dev/dev_link.cc"
-    "valet_fonts/extended_fonts.cc"
-    "valet_net/auto_link.cc"
-    "valet_net/proxy.cc"
-    "valet_net/shadowsocks.cc"
-    "valet_net/trojan.cc"
-    "valet_reading_context.cc"
-    "valet_setup/pairing.cc"
-    "valet_setup/server.cc"
-    "weread_client.cc"
-)
-set_source_files_properties(${VALET_NO_EXCEPTION_SOURCES} PROPERTIES COMPILE_OPTIONS "-fno-exceptions")
+# 全局关异常（见 valet_strip_exception_sources 处的说明）；把异常当控制流用的文件单独开回来。
+target_compile_options(${COMPONENT_LIB} PRIVATE -fno-exceptions)
+set(VALET_EXCEPTION_OK_ABS)
+foreach(_ok_src IN LISTS VALET_EXCEPTION_OK_SOURCES)
+    list(APPEND VALET_EXCEPTION_OK_ABS "${CMAKE_CURRENT_SOURCE_DIR}/${_ok_src}")
+endforeach()
+if(VALET_EXCEPTION_OK_ABS)
+    set_source_files_properties(${VALET_EXCEPTION_OK_ABS} PROPERTIES COMPILE_OPTIONS "-fexceptions")
+endif()
 
 idf_component_get_property(_wifi_connect_lib esp-wifi-connect COMPONENT_LIB)
 target_include_directories(${_wifi_connect_lib} PRIVATE "${BOARD_CONFIG_DIR}")

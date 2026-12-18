@@ -885,7 +885,8 @@ void PhoneCreateEmptyHint(lv_obj_t* parent, const char* text) {
     lv_obj_set_pos(label, kPad, 56);
 }
 
-lv_obj_t* PhoneCreateSingleLineInput(lv_obj_t* parent, const char* hint, lv_coord_t width, lv_coord_t height) {
+lv_obj_t* PhoneCreateSingleLineInput(lv_obj_t* parent, const char* hint, lv_coord_t width, lv_coord_t height,
+                                    lv_coord_t cursor_width) {
     lv_obj_t* input = lv_textarea_create(parent);
     lv_obj_remove_style_all(input);
     const lv_font_t* font = UiFont();
@@ -899,6 +900,12 @@ lv_obj_t* PhoneCreateSingleLineInput(lv_obj_t* parent, const char* hint, lv_coor
     lv_obj_set_scroll_dir(input, LV_DIR_HOR);
     lv_textarea_set_placeholder_text(input, hint);
     ScreenKeyboardPrepareInput(input);
+    if (cursor_width > 0) {
+        lv_obj_set_style_border_color(input, UiColorForeground(), LV_PART_CURSOR);
+        lv_obj_set_style_border_width(input, cursor_width, LV_PART_CURSOR);
+        lv_obj_set_style_border_side(input, LV_BORDER_SIDE_LEFT, LV_PART_CURSOR);
+        lv_obj_set_style_opa(input, LV_OPA_COVER, LV_PART_CURSOR);
+    }
     return input;
 }
 
@@ -1080,6 +1087,9 @@ lv_obj_t* PhoneCreateKeyboardOverlay(lv_obj_t* input, lv_obj_t* field, lv_event_
     if (keyboard == nullptr) {
         lv_obj_delete(panel);
         return nullptr;
+    }
+    return panel;
+}
 
 static lv_obj_t* PhoneCreateListFilter(lv_obj_t* parent, const char* text, lv_coord_t x, lv_coord_t y,
                                  lv_event_cb_t callback, void* data) {

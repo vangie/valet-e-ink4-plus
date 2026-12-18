@@ -119,7 +119,7 @@ static void LoadRecentProgress(void* arg) {
                     if (!GetListThumbnail(info.path.c_str(), work->cover_w, work->cover_h, info.file_size,
                                                   info.mtime, work->top_cover) || work->top_cover.empty()) {
                         work->top_cover.Reset();
-                        if (BookCoverLoader_LoadBookDetailCover(info, work->cover_w, work->cover_h, work->top_cover) &&
+                        if (BookCoverLoader_LoadBookDetailCover(info, work->cover_w, work->cover_h, work->top_cover, ThumbnailFit::Contain) &&
                             !work->top_cover.empty()) {
                             CacheListThumbnail(info.path.c_str(), work->cover_w, work->cover_h, info.file_size,
                                                        info.mtime, work->top_cover);

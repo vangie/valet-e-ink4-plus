@@ -58,6 +58,15 @@
 | `tools/upstream/coverage.json` | 加入 13 条 2.0.91–2.0.93 覆盖项 |
 | `tools/tests/sim_upstream.cjs` | UPSTREAM 断言更新；听书 tab / SMS / 文件管理 / 余额栏断言 |
 
+## 固件合并与体积
+
+- 合并后 app 一度超出 5 MiB OTA 槽 145,120 字节（2.0.93 官方镜像本身也几乎占满）。
+- `main` 组件改为统一 `-fno-exceptions`：配置阶段由 `tools/firmware/strip_exceptions.py` 在 `build/.../noexc/` 生成去掉 try/catch/throw 的源码副本（头文件用符号链接镜像，保证 `#pragma once` 同一文件身份），仓库里的上游源码保持原样，后续合并冲突最小。
+- 上游头文件里用 `throw` 表达错误的地方改为 `VALET_THROW`（`main/infra/platform/valet_exceptions.h`）：保留异常的源文件照旧 `throw`，其余展开为 `__builtin_trap()`。
+- `VALET_EXCEPTION_OK_SOURCES` 目前只有 `infra/protocols/mcp/mcp_server.cc`（MCP 工具参数校验靠异常返回错误，不保留会直接把坏参数变成设备崩溃）。
+- 结果：`Metalio-E-Ink4-Plus.bin` 0x4b98d0 字节，`OTA headroom` 288,560 字节（ota_0 / ota_1），满足 ≥ 24 KiB 检查。其余路径内存不足时从上游的「提示并恢复」变为中止重启，与 Valet 自己的文件原有行为一致。
+- 内核：上游 2.0.93 仍未修复 4G 去电断线（CloudZao#7），该问题与本轮合入无关，待单独排查。
+
 ---
 
 ## 验证

@@ -67,6 +67,7 @@ struct BookUiState {
         std::string shelf_dir;  // 当前浏览目录，搜索期间保留
         int page_before_search = 0;  // 阅读主题关闭搜索时恢复的目录页码
         std::vector<BookDirEntry> shelf_entries;
+        lv_obj_t* shelf_title_lbl = nullptr; // Valet 书架标题（非阅读主题）
         lv_obj_t* shelf_back_btn = nullptr; // 阅读主题书架的上级目录入口
         lv_obj_t* shelf_view_cover_btn = nullptr;
         lv_obj_t* shelf_view_list_btn = nullptr;

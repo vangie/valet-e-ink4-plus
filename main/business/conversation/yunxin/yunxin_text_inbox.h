@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include "infra/platform/valet_exceptions.h"
 #include <cstdint>
 #include <cstring>
 #include <functional>
@@ -79,10 +80,14 @@ public:
             snapshot.after = {};
         }
         if (!latest_.empty()) {
+#if VALET_HAS_EXCEPTIONS
             try {
                 result.push_back(Snapshot{std::move(latest_), generation, true});
             } catch (const std::bad_alloc&) { /* 内存不足时仍保留已经缓存的句尾。 */
             }
+#else
+            result.push_back(Snapshot{std::move(latest_), generation, true});
+#endif
         }
         latest_.clear();
         dirty_ = false;
