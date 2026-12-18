@@ -2013,7 +2013,7 @@ function smsList() {
     {name: "王建国", number: "13600000002", last: "到了叫我", time: "周日", unread: 0},
   ];
   if (state.smsCompose) {
-    return `${bar()}<main class="v-page">${v2Head(L("新建短信", "New message"), "", `<button class="v-back" data-sms-compose-close aria-label="${L("取消", "Cancel")}">${ic("x")}</button>`)}
+    return `${bar()}<main class="v-page">${v2Head(L("新信息", "New message"), "", `<button class="v-back" data-sms-compose-close aria-label="${L("取消", "Cancel")}">${ic("x")}</button>`)}
       <div class="v-pane v-sms-compose">
         <label class="v-fld"><span>${L("收件人", "To")}</span><input type="tel" data-sms-to placeholder="${L("手机号码", "Phone number")}" value="${esc(state.smsDraftTo || "")}"></label>
         <label class="v-fld"><span>${L("内容", "Message")}</span><textarea data-sms-body rows="4" placeholder="${L("输入短信内容", "Type a message")}"></textarea></label>
@@ -2042,7 +2042,7 @@ function smsList() {
   }).join("");
   const tabBar = v2Pick([["all", L("全部", "All")], ["unread", L("未读", "Unread")]], tab, "data-sms-tab");
   const unreadTotal = SMS_THREADS.filter(t => t.unread).length;
-  const headRight = `${unreadTotal ? `<span class="v-sms-count">${unreadTotal}</span>` : ""}<button class="v-sms-add" data-sms-new>${L("＋ 新建", "+ New")}</button>`;
+  const headRight = `${unreadTotal ? `<span class="v-sms-count">${unreadTotal}</span>` : ""}<button class="v-sms-add" data-sms-new>${L("＋ 新信息", "+ New")}</button>`;
   return `${bar()}<main class="v-page">${v2Head(L("短信", "SMS"), "", headRight)}
     ${tabBar}
     <div class="v-pane"><nav class="v-sms-list">${rows || `<p class="v-tip">${L("暂无短信", "No messages")}</p>`}</nav></div>
