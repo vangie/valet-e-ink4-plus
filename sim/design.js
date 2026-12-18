@@ -2042,10 +2042,9 @@ function smsList() {
   }).join("");
   const tabBar = v2Pick([["all", L("全部", "All")], ["unread", L("未读", "Unread")]], tab, "data-sms-tab");
   const unreadTotal = SMS_THREADS.filter(t => t.unread).length;
-  const headRight = unreadTotal ? `<span class="v-sms-count">${unreadTotal}</span>` : "";
+  const headRight = `${unreadTotal ? `<span class="v-sms-count">${unreadTotal}</span>` : ""}<button class="v-sms-add" data-sms-new>${L("＋ 新建", "+ New")}</button>`;
   return `${bar()}<main class="v-page">${v2Head(L("短信", "SMS"), "", headRight)}
     ${tabBar}
-    <button class="v-block v-sms-new" data-sms-new>${L("＋ 新建短信", "+ New message")}</button>
     <div class="v-pane"><nav class="v-sms-list">${rows || `<p class="v-tip">${L("暂无短信", "No messages")}</p>`}</nav></div>
     <footer class="v-foot v-pfoot">
       <button data-back>${ic("back")}${v2BackName()}</button>
