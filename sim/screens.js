@@ -756,24 +756,36 @@ const OFFICIAL_FILES = {
 };
 function officialFilesCrumb(path) {
   const all = ["存储卡", ...path];
-  if (all.length <= 3) return all.join(" / ");
-  return `${all[0]} / … / ${all[all.length - 1]}`;
+  const seg = (i, text) => `<button class="sim-crumb" data-file-jump="${i - 1}">${esc(text)}</button>`;
+  const hidden = [];
+  if (all.length > 3) {
+    // 根目录 + … + 当前目录；中间折进 … 菜单
+    let keepStart = all.length - 1;
+    const hiddenItems = [];
+    for (let i = 1; i < keepStart; ++i) hiddenItems.push({name: all[i], depth: i - 1});
+    const parts = [seg(0, all[0]), `<button class="sim-crumb" data-file-crumb-more>…</button>`, seg(all.length - 1, all[all.length - 1])];
+    return {html: parts.join(" / "), hidden: hiddenItems};
+  }
+  return {html: all.map((t, i) => seg(i, t)).join(" / "), hidden: []};
 }
 function files() {
   const path = state.filesPath || [];
   const cur = path.join("/");
   const entries = OFFICIAL_FILES[cur] || [];
-  const crumbs = officialFilesCrumb(path);
+  const crumb = officialFilesCrumb(path);
+  const crumbs = crumb.html;
   const parentRow = path.length ? `<div class="sim-phone-row"><button class="sim-phone-row-label" data-file-up><span class="sim-phone-row-copy"><b>${L("上一级", "Parent folder")}</b></span></button></div>` : "";
   const rows = entries.map(({name, dir, size}) => `<div class="sim-phone-row" data-file-row="${esc(name)}">
       <button class="sim-phone-row-label" data-file="${esc(name)}"><span class="sim-phone-avatar">${dir ? ic("folder") : ic("file")}</span><span class="sim-phone-row-copy"><b>${esc(name)}</b></span></button>
       ${dir ? `<small class="sim-phone-day">⋯</small>` : `<small class="sim-phone-day">${esc(size)}</small>`}
     </div>`).join("");
+  const crumbMenu = state.filesCrumbMenu && crumb.hidden.length
+    ? `<div class="mask" data-file-crumb-close><div class="dialog"><b>${L("跳到上层目录", "Go to folder")}</b>${crumb.hidden.map((h) => `<button class="choice" data-file-jump="${h.depth}">${esc(h.name)}</button>`).join("")}<button data-file-crumb-close>${L("取消", "Cancel")}</button></div></div>` : "";
   return `${bar()}<main class="sim-phone" aria-label="${L("文件管理", "Files")}">
-    <header class="sim-phone-heading"><button class="sim-phone-icon-button" data-back aria-label="${L("返回", "Back")}">${ic("back")}</button><b>${esc(crumbs)}</b><button class="sim-phone-icon-button" data-file-menu aria-label="${L("更多", "More")}">⋯</button></header>
+    <header class="sim-phone-heading"><button class="sim-phone-icon-button" data-back aria-label="${L("返回", "Back")}">${ic("back")}</button><b>${crumbs}</b><button class="sim-phone-icon-button" data-file-menu aria-label="${L("更多", "More")}">⋯</button></header>
     <div class="sim-phone-search"><label>${ic("search")}<input type="search" data-files-search aria-label="${L("搜索文件", "Search files")}" placeholder="${L("搜索文件", "Search files")}"></label></div>
     <div class="sim-phone-list">${parentRow}${rows || `<p class="sim-phone-empty">${L("空文件夹", "Empty folder")}</p>`}</div>
-    <footer class="sim-phone-filters"><span class="sim-phone-day">1 / 1</span><span class="sim-phone-day">${L("已用 1.2 GB / 32 GB", "1.2 GB of 32 GB used")}</span></footer>
+    <footer class="sim-phone-filters"><span class="sim-phone-day">1 / 1</span><span class="sim-phone-day">${L("已用 1.2 GB / 32 GB", "1.2 GB of 32 GB used")}</span></footer>${crumbMenu}
   </main>`;
 }
 
@@ -1007,6 +1019,11 @@ panel.addEventListener("click", (event) => {
     if (event.target.closest("[data-sms-thread-close]")) { state.smsThread = null; return render(); }
   }
   if (state.screen === "files") {
+    const jump = event.target.closest("[data-file-jump]");
+    if (jump) { state.filesPath = (state.filesPath || []).slice(0, Number(jump.dataset.fileJump)); state.filesCrumbMenu = false; return render(); }
+    if (event.target.closest("[data-file-crumb-more]")) { state.filesCrumbMenu = true; return render(); }
+    if (event.target.closest("[data-file-crumb-close]") && !event.target.closest(".dialog")) { state.filesCrumbMenu = false; return render(); }
+    if (event.target.closest(".dialog [data-file-crumb-close]")) { state.filesCrumbMenu = false; return render(); }
     const file = event.target.closest("[data-file]");
     if (file) {
       const entry = (OFFICIAL_FILES[(state.filesPath || []).join("/")] || []).find(e => e.name === file.dataset.file);

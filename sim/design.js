@@ -582,6 +582,7 @@ function openSetting(id) {
 const V2_PARENT = { keys: "device", keyedit: "keys", power: "device", storage: "device", lang: "device", diag: "device", about: "device", datetime: "device", proxy: "net", bt: "sound", incoming: "sound", sysfont: "read", pager: "read", library: "read" };
 // 返回 true = 这次返回已经在设置里往上走了一级。
 function v2Back() {
+  if (state.screen === "files" && state.filesCrumbMenu) { state.filesCrumbMenu = false; render(); return true; }
   if (state.screen === "sms" && state.smsCompose) { state.smsCompose = false; render(); return true; }
   if (state.screen === "sms" && state.smsThread) { state.smsThread = null; render(); return true; }
   if (state.screen === "tasks" && state.taskOpen >= 0) { state.taskOpen = -1; render(); return true; }
@@ -2114,25 +2115,35 @@ function v2FilesCrumb(path) {
   const w = (t) => Array.from(t).reduce((n, c) => n + (c.charCodeAt(0) > 0x2e7f ? 9 : 5), 0);
   const sep = 12, avail = 124;
   const total = (list) => list.reduce((n, t) => n + w(t), 0) + sep * (list.length - 1);
+  // 片段下标 → 要跳到的目录深度（path 的前几段）；根目录的 metalio / e-ink 都算 0
+  const depthOf = (i) => (i <= 1 ? 0 : i - 1);
+  const seg = (i, text) => `<button class="v-crumb" data-files-jump="${depthOf(i)}">${esc(text)}</button>`;
+  const sep_html = `<i> / </i>`;
   if (total(all) > avail && all.length > 2) {
     // 根目录 + … + 尽可能多的末尾目录（当前目录一定在）
-    let keep = [all[all.length - 1]];
+    let keepStart = all.length - 1;
     for (let i = all.length - 2; i >= 1; --i) {
-      const next = [all[i], ...keep];
-      if (total([all[0], "…", ...next]) > avail) break;
-      keep = next;
+      if (total([all[0], "…", ...all.slice(i)]) > avail) break;
+      keepStart = i;
     }
-    const items = [`<span>${esc(all[0])}</span>`, `<i>…</i>`, ...keep.map((t) => `<span>${esc(t)}</span>`)];
-    return items.join("<i> / </i>");
+    // 折起来的目录：相同跳转深度的只留一项（metalio 和 e-ink 都是根目录）
+    const hidden = [];
+    for (let i = 1; i < keepStart; ++i) {
+      const depth = depthOf(i);
+      if (!hidden.some((h) => h.depth === depth)) hidden.push({name: depth === 0 ? "metalio / e-ink" : all[i], depth});
+    }
+    const parts = [seg(0, all[0]), `<button class="v-crumb v-crumb-more${hidden.length ? "" : " none"}" data-files-crumb-more>…</button>`];
+    for (let i = keepStart; i < all.length; ++i) parts.push(seg(i, all[i]));
+    return {html: parts.join(sep_html), hidden};
   }
-  return all.map((t) => esc(t)).join(" / ");
+  return {html: all.map((t, i) => seg(i, t)).join(sep_html), hidden: []};
 }
 
 function fileManager() {
   const path = state.filesPath || [];
   const curKey = path.join("/");
   const files = V2_FILES[curKey] || [];
-  const breadcrumb = v2FilesCrumb(path);
+  const {html: breadcrumb, hidden: crumbHidden} = v2FilesCrumb(path);
   // 行式列表：图标 + 完整文件名（省得截断）+ 大小/修改时间；文件夹右侧箭头进下一级
   const folderIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h3.17a2 2 0 0 1 1.42.59l1 1A2 2 0 0 0 11.99 8H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`;
   const fileIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
@@ -2145,11 +2156,15 @@ function fileManager() {
       ${type === "dir" ? `<i class="v-file-go">${ic("go")}</i>` : ""}
     </button>`).join("");
   const body = rows || upRow ? `${upRow}${rows}` : `<p class="v-tip">${L("空文件夹", "Empty folder")}</p>`;
-  return `${bar()}<main class="v-page">${v2Head(L("文件管理", "Files"), breadcrumb)}
+  const crumbSheet = state.filesCrumbMenu && crumbHidden.length
+    ? `<div class="v-mask" data-files-crumb-close><div class="v-sheet"><p><b>${L("跳到上层目录", "Go to folder")}</b></p>
+        <nav class="v-rows">${crumbHidden.map((h) => `<button class="v-row" data-files-jump="${h.depth}"><span><b>${esc(h.name)}</b></span></button>`).join("")}</nav></div></div>`
+    : "";
+  return `${bar()}<main class="v-page" style="position:relative">${v2Head(L("文件管理", "Files"), breadcrumb)}
     <div class="v-pane"><nav class="v-files-list">${body}</nav></div>
     <footer class="v-foot v-pfoot">
       <button data-back>${ic("back")}${v2BackName()}</button>
-    </footer></main>`;
+    </footer>${crumbSheet}</main>`;
 }
 
 // ── 应用商店
@@ -2351,12 +2366,15 @@ panel.addEventListener("click", (e) => {
     const name = el.dataset.file;
     const entry = (V2_FILES[(state.filesPath || []).join("/")] || []).find((f) => f.name === name);
     if (entry && entry.type === "dir") {
-      state.filesPath = [...state.filesPath, name]; return render();
+      state.filesPath = [...state.filesPath, name]; state.filesCrumbMenu = false; return render();
     }
     log(L(`文件：${name}（真机上可以打开或长按多选）`, `File: ${name} (open or long-press to select)`));
     return render();
   }
-  if (hit("[data-file-up]")) { state.filesPath = state.filesPath.slice(0, -1); return render(); }
+  if ((el = hit("[data-files-jump]"))) { state.filesPath = (state.filesPath || []).slice(0, Number(el.dataset.filesJump)); state.filesCrumbMenu = false; return render(); }
+  if (hit("[data-files-crumb-more]")) { if (!hit(".none")) { state.filesCrumbMenu = true; return render(); } return; }
+  if (hit("[data-files-crumb-close]") && !hit(".v-sheet")) { state.filesCrumbMenu = false; return render(); }
+  if (hit("[data-file-up]")) { state.filesPath = state.filesPath.slice(0, -1); state.filesCrumbMenu = false; return render(); }
   if ((el = hit("[data-wgen]"))) return wgenOpen(-1, el.dataset.wgen);
   if ((el = hit("[data-wtab]"))) { state.wallTab = el.dataset.wtab; return render(); }
   if ((el = hit("[data-mk]"))) { state.mineKind = el.dataset.mk; return render(); }

@@ -1540,3 +1540,7 @@ div.v-row { box-sizing: border-box; }
 .v-sms-send { border: 0; background: var(--ink); color: var(--paper); padding: 0 13px 0 22px; font-size: 11px; font-weight: 600; clip-path: polygon(11px 0, 100% 0, 100% 100%, 0 100%); }
 
 .v-title span i { font-style: normal; color: var(--g1); }
+
+.v-title span .v-crumb { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.v-title span .v-crumb-more { padding: 0 1px; }
+.v-title span .v-crumb-more.none { cursor: default; }

@@ -533,3 +533,5 @@ div.wifi, .pager-page { height: calc(100% - 26px); padding: 8px 10px; box-sizing
 .sim-sms-bar { flex: none; display: flex; gap: 6px; padding: 6px var(--phone-inset) 8px; border-top: 1px solid rgb(0 0 0 / .4); }
 .sim-sms-bar input { flex: 1; min-width: 0; height: 26px; border: 1px solid; border-radius: 6px; padding: 0 8px; font: inherit; font-size: 11px; background: none; }
 .sim-sms-bar button { flex: none; height: 26px; padding: 0 10px; border: 1px solid; border-radius: 6px; background: var(--ink); color: var(--paper); font-size: 10px; font-weight: 650; }
+
+.sim-phone-heading .sim-crumb { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
