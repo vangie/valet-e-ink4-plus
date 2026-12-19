@@ -1522,8 +1522,8 @@ div.v-row { box-sizing: border-box; }
 .v-sms-msg p { margin: 0; padding: 6px 9px; font-size: 12px; line-height: 1.4; }
 .v-sms-msg small { font-size: 8.5px; color: var(--g1); }
 .v-sms-msg.them { align-self: flex-start; }
-.v-sms-msg.them p { border: 1.2px solid var(--ink); background: var(--paper); }
-.v-sms-msg.them small { padding-left: 2px; }
+.v-sms-msg.them p { padding: 2px 0; }
+.v-sms-msg.them small { padding-left: 0; }
 .v-sms-msg.me { align-self: flex-end; align-items: flex-end; }
 .v-sms-msg.me p { background: var(--ink); color: var(--paper); clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); padding-left: 13px; }
 .v-sms-msg.me small { padding-right: 2px; }
