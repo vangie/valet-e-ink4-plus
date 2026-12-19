@@ -2172,7 +2172,6 @@ function v2CallPage() {
   const contact = d.contacts.find(({number}) => number === d.number);
   const name = contact ? esc(contact.name) : "";
   const number = d.number ? esc(phoneNumberText(d.number)) : L("未知号码", "Unknown number");
-  const av = name ? esc(Array.from(contact.name)[0].toUpperCase()) : phoneGlyph("user");
   const title = d.ringing ? L("来电", "Incoming call") : L("通话", "Call");
   const letters = ["", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ", "", "+", ""];
   const acts = d.ringing
@@ -2181,9 +2180,10 @@ function v2CallPage() {
   const info = d.keypad
     ? `<div class="v-call-who compact"><b class="sim-call-name">${name || number}</b><p role="status" data-call-status>${phoneCallStatus()}</p></div>
        <div class="sim-call-pad v-call-pad"><output>${esc(d.dtmf)}</output><div class="sim-phone-keys">${[..."123456789*0#"].map((digit, i) => `<button data-call-dtmf="${digit}" aria-label="${digit}"><span>${digit}</span>${letters[i] ? `<small>${letters[i]}</small>` : ""}</button>`).join("")}</div></div>`
-    : `<div class="v-call-who"><span class="v-call-av">${av}</span>
+    : `<div class="v-call-who">
         <b class="sim-call-name">${name || number}</b>${name ? `<span class="sim-call-number">${number}</span>` : ""}
-        <p class="v-call-state" role="status" data-call-status>${phoneCallStatus()}</p></div>`;
+        <p class="v-call-state" role="status" data-call-status>${phoneCallStatus()}</p>
+        ${d.ringing ? `<em class="v-call-hint">${L("按电源键拒接", "Power key declines")}</em>` : ""}</div>`;
   return `${bar()}<main class="v-page v-phone v-callpage${d.keypad ? " is-pad" : ""}">${v2Head(title)}
     ${info}
     <div class="v-call-acts">${acts}</div>
