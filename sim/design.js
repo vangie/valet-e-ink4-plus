@@ -2036,16 +2036,19 @@ function smsList() {
   if (state.smsThread) return smsThreadView();
   const SMS_THREADS = V2_SMS_THREADS;
   if (state.smsCompose) {
-    return `${bar()}<main class="v-page">${v2Head(L("新信息", "New message"), "", `<button class="v-back" data-sms-compose-close aria-label="${L("取消", "Cancel")}">${ic("x")}</button>`)}
+    const to = state.smsDraftTo || "";
+    const body = state.smsBody || "";
+    return `${bar()}<main class="v-page v-sms-compose-page">${v2Head(L("新信息", "New message"), "", "", true)}
       <div class="v-pane v-sms-compose">
-        <label class="v-fld"><span>${L("收件人", "To")}</span><input type="tel" data-sms-to placeholder="${L("手机号码", "Phone number")}" value="${esc(state.smsDraftTo || "")}"></label>
-        <label class="v-fld"><span>${L("内容", "Message")}</span><textarea data-sms-body rows="4" placeholder="${L("输入短信内容", "Type a message")}"></textarea></label>
-        <p class="v-tip">${L("一条短信最多 70 字。", "Up to 70 characters per message.")}</p>
+        <label class="v-fld v-sms-to"><span>${L("收件人", "To")}</span>
+          <div class="v-sms-to-row"><input type="tel" data-sms-to placeholder="${L("手机号码", "Phone number")}" value="${esc(to)}"><button type="button" class="v-line sm" data-sms-pick>${L("通讯录", "Contacts")}</button></div>
+        </label>
+        <label class="v-fld v-sms-msg"><span>${L("内容", "Message")}<em data-sms-count>${body.length} / 70</em></span>
+          <textarea data-sms-body maxlength="70" placeholder="${L("输入短信内容", "Type a message")}">${esc(body)}</textarea>
+        </label>
       </div>
-      <footer class="v-foot v-pfoot">
-        <button data-sms-compose-close>${L("取消", "Cancel")}</button>
-        <button class="v-line sm" data-sms-send>${L("发送", "Send")}</button>
-      </footer></main>`;
+      <div class="v-sms-compose-foot">${v2Slant([["data-sms-compose-close", L("取消", "Cancel")], ["data-sms-send", L("发送", "Send")]], 1)}</div>
+    </main>`;
   }
   const tab = state.smsTab || "all";
   const q = state.smsQuery || "";
@@ -2134,6 +2137,15 @@ function v2Store() {
 }
 
 
+panel.addEventListener("input", (e) => {
+  if (!isV2()) return;
+  if (e.target.matches("[data-sms-to]")) state.smsDraftTo = e.target.value;
+  if (e.target.matches("[data-sms-body]")) {
+    state.smsBody = e.target.value;
+    const count = panel.querySelector("[data-sms-count]");
+    if (count) count.textContent = `${e.target.value.length} / 70`;
+  }
+});
 panel.addEventListener("submit", (e) => {
   if (!isV2() || !e.target.matches("[data-sms-form]")) return;
   e.preventDefault();
@@ -2289,9 +2301,20 @@ panel.addEventListener("click", (e) => {
   if ((el = hit("[data-store-tab]"))) { state.storeTab = el.dataset.storeTab; return render(); }
   if ((el = hit("[data-sms-tab]"))) { state.smsTab = el.dataset.smsTab; return render(); }
   if ((el = hit("[data-sms-thread]"))) { state.smsThread = el.dataset.smsThread; return render(); }
-  if (hit("[data-sms-new]")) { state.smsCompose = true; return render(); }
+  if (hit("[data-sms-new]")) { state.smsCompose = true; state.smsDraftTo = ""; state.smsBody = ""; return render(); }
   if (hit("[data-sms-compose-close]")) { state.smsCompose = false; return render(); }
-  if (hit("[data-sms-send]")) { state.smsCompose = false; toast(L("短信已发送（演示）", "Message sent (demo)")); return render(); }
+  if (hit("[data-sms-pick]")) { state.smsDraftTo = "13812345678"; return render(); }
+  if (hit("[data-sms-send]")) {
+    const to = (state.smsDraftTo || "").trim();
+    const body = (state.smsBody || "").trim();
+    if (!to || !body) { toast(L("填好收件人和内容再发送", "Add a number and a message first")); return render(); }
+    let thread = V2_SMS_THREADS.find(t => t.number === to);
+    if (!thread) { thread = {name: "", number: to, last: body, time: L("刚刚", "now"), unread: 0, messages: []}; V2_SMS_THREADS.unshift(thread); }
+    thread.messages.push({me: true, text: body, time: L("刚刚", "just now")});
+    thread.last = body; thread.time = L("刚刚", "now");
+    state.smsCompose = false; state.smsDraftTo = ""; state.smsBody = ""; state.smsThread = to;
+    return render();
+  }
   if ((el = hit("[data-file]"))) {
     const name = el.dataset.file;
     // 点文件夹就进去，点文件暂时 log 一下
