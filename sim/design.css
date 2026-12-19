@@ -1514,9 +1514,9 @@ div.v-row { box-sizing: border-box; }
 .v-sms-count { font-size: 9px; font-weight: 600; color: var(--g1); }
 
 /* 2.0.92 文件管理器 — Valet 斜切格 */
-.v-files-pane { padding: 0; }
 .v-files-list { display: flex; flex-direction: column; border-top: 1.2px solid var(--ink); }
 .v-file-row { width: 100%; min-height: 44px; padding: 4px 2px; border: 0; border-bottom: 1px solid var(--ink); background: none; display: flex; align-items: center; gap: 8px; text-align: left; cursor: pointer; }
+.v-files-list .v-tip { padding: 14px 0; text-align: center; }
 .v-file-ic { flex: none; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; }
 .v-file-ic svg { width: 17px; height: 17px; }
 .v-file-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

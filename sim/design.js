@@ -2114,7 +2114,7 @@ function fileManager() {
     </button>`).join("");
   const body = rows || upRow ? `${upRow}${rows}` : `<p class="v-tip">${L("空文件夹", "Empty folder")}</p>`;
   return `${bar()}<main class="v-page">${v2Head(L("文件管理", "Files"), breadcrumb)}
-    <div class="v-pane v-files-pane"><nav class="v-files-list">${body}</nav></div>
+    <div class="v-pane"><nav class="v-files-list">${body}</nav></div>
     <footer class="v-foot v-pfoot">
       <button data-back>${ic("back")}${v2BackName()}</button>
     </footer></main>`;
