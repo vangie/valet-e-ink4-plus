@@ -2167,6 +2167,31 @@ function fileManager() {
     </footer>${crumbSheet}</main>`;
 }
 
+// ── 整屏通话页（Valet 设计）：只有来电用。振铃时「拒接 | 接听」，接通后「拨号键盘 | 结束」。
+// 黑底斜切头像块 + 大字姓名/号码 + 居中状态，底部斜切两格操作条（接听 / 结束是黑格）。
+function v2CallPage() {
+  const d = phoneDemo;
+  const contact = d.contacts.find(({number}) => number === d.number);
+  const name = contact ? esc(contact.name) : "";
+  const number = d.number ? esc(phoneNumberText(d.number)) : L("未知号码", "Unknown number");
+  const av = name ? esc(Array.from(contact.name)[0].toUpperCase()) : phoneGlyph("user");
+  const title = d.ringing ? L("来电", "Incoming call") : L("通话", "Call");
+  const letters = ["", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ", "", "+", ""];
+  const acts = d.ringing
+    ? v2Slant([[`data-call="reject"`, L("拒接", "Decline")], [`data-call="answer"`, L("接听", "Answer")]], 1)
+    : v2Slant([[`data-call="keypad"`, d.keypad ? L("收起键盘", "Hide keypad") : L("拨号键盘", "Keypad")], [`data-call="end"`, L("结束", "End")]], 1);
+  const info = d.keypad
+    ? `<div class="v-call-who compact"><b class="sim-call-name">${name || number}</b><p role="status" data-call-status>${phoneCallStatus()}</p></div>
+       <div class="sim-call-pad v-call-pad"><output>${esc(d.dtmf)}</output><div class="sim-phone-keys">${[..."123456789*0#"].map((digit, i) => `<button data-call-dtmf="${digit}" aria-label="${digit}"><span>${digit}</span>${letters[i] ? `<small>${letters[i]}</small>` : ""}</button>`).join("")}</div></div>`
+    : `<div class="v-call-who"><span class="v-call-av">${av}</span>
+        <b class="sim-call-name">${name || number}</b>${name ? `<span class="sim-call-number">${number}</span>` : ""}
+        <p class="v-call-state" role="status" data-call-status>${phoneCallStatus()}</p></div>`;
+  return `${bar()}<main class="v-page v-phone v-callpage${d.keypad ? " is-pad" : ""}">${v2Head(title)}
+    ${info}
+    <div class="v-call-acts">${acts}</div>
+  </main>`;
+}
+
 // ── 应用商店
 function v2Store() {
   const all = [["阅读计时", "1.0.2", "tool"], ["词典", "0.4.0", "reading"], ["天气", "1.2.1", "tool"]]

@@ -1544,3 +1544,26 @@ div.v-row { box-sizing: border-box; }
 .v-title span .v-crumb { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 .v-title span .v-crumb-more { padding: 0 1px; }
 .v-title span .v-crumb-more.none { cursor: default; }
+
+/* 整屏通话页（Valet 设计，来电）：黑底斜切头像块、大字姓名号码、居中状态、底部斜切两格 */
+.v-callpage .v-head { padding-left: 12px; grid-template-columns: 1fr auto; }
+.v-call-who { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 0 16px; text-align: center; }
+.v-call-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.v-call-av { width: 62px; height: 56px; display: grid; place-items: center; background: var(--ink); color: var(--paper); font-size: 23px; font-weight: 700; clip-path: polygon(0 0, 100% 0, calc(100% - 15px) 100%, 0 100%); }
+.v-call-av .sim-phone-icon { width: 25px; height: 25px; }
+.v-call-who .sim-call-name { margin: 9px 0 0; max-width: 100%; font-size: 20px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v-call-who .sim-call-number { font-size: 12px; color: var(--g1); font-variant-numeric: tabular-nums; }
+.v-call-state, .v-call-who p { margin: 10px 0 0; font-size: 12.6px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.v-call-who.compact { flex: none; padding: 8px 12px 4px; gap: 2px; }
+.v-call-who.compact .sim-call-name { margin: 0; font-size: 14.4px; }
+.v-call-who.compact p { margin: 2px 0 0; font-size: 10.8px; font-weight: 400; color: var(--g1); }
+.v-call-acts { flex: none; margin: 0 12px 10px; }
+.v-call-acts .v-slant { height: 42px; }
+.v-call-acts .v-slant > button { font-size: 13px; font-weight: 600; }
+.v-callpage .sim-call-pad { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 4px 12px 8px; border-top: 1.2px solid var(--ink); }
+.v-callpage .sim-call-pad output { flex: none; display: grid; place-items: center; height: 26px; font-size: 16px; font-weight: 600; }
+.v-callpage .sim-phone-keys { flex: 1; min-height: 0; gap: 5px; }
+.v-callpage .sim-phone-keys button { border: 1.2px solid var(--ink); border-radius: 0; background: none; font-size: 18px; font-weight: 600; }
+.v-callpage .sim-phone-keys small { color: var(--g1); font-size: 8px; }
+.v-callpage .sim-phone-keys button:active { background: var(--ink); color: var(--paper); }
+.v-callpage .sim-phone-keys button:active small { color: inherit; }

@@ -361,6 +361,7 @@ function phoneCallStatus() {
 }
 function phoneFullscreenCall() { return phoneDemo.calling && (phoneDemo.incoming || !isV2()); }
 function phoneCallPage() {
+  if (isV2()) return v2CallPage();   // 新设计自己的来电页（design.js），不再套官方的圆头像圆按钮
   const d = phoneDemo;
   const contact = d.contacts.find(({number}) => number === d.number);
   const number = d.number ? esc(phoneNumberText(d.number)) : L("未知号码", "Unknown number");
