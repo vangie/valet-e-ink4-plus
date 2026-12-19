@@ -20,6 +20,7 @@ struct PagedChatLabels {
     const char* memory; // 内存不足提示
     const char* initial = nullptr; // 初始状态提示
     const char* icon = nullptr; // 初始状态图标
+    bool valet = false; // Valet 样式：对方纯文字靠左、本机黑底斜切块靠右，时间小字在下面，不写发送方
 };
 
 /** @brief 管理有界对话、气泡排版和消息位置；仅在 LVGL 线程使用。 */
@@ -80,6 +81,7 @@ private:
     bool ReflowWithTrim(bool follow);
     void Reflow(bool follow);
     bool Paint();
+    void PaintValet(const Fragment& f, const Message& m, int32_t bubble_width, int32_t max_bubble_width);
     lv_obj_t* body_ = nullptr;                    // 当前页气泡容器
     lv_obj_t* pager_ = nullptr;                   // 固定底部页码
     PagedChatHistoryVector<Message> messages_;    // PSRAM 对话容器，容量计入历史预算

@@ -68,6 +68,7 @@ struct PhoneShellUi {
     lv_obj_t* tabs = nullptr;       // 斜切分栏
     lv_obj_t* tab_icons[3] = {};    // 分栏里的小图标（选中时画白色）
     lv_obj_t* foot = nullptr;       // 页脚页码标签（用来找返回名字）
+    lv_obj_t* sms_new = nullptr;    // 短信列表页头右上角「+ 新信息」（黑色斜切块）
     lv_obj_t* content = nullptr;    // 当前分栏内容
     lv_coord_t content_top = 0;     // 状态栏下沿
     lv_coord_t content_w = 0;       // 内容区宽度
@@ -87,7 +88,8 @@ static uint32_t s_seen_sms_sequence = 0;
 static uint32_t s_seen_contacts = 0;
 static uint32_t s_sms_sync_ticks = 0;
 static PhoneContact s_editing_contact;
-static uint32_t s_seen_call_sequence = 0;  // 所有电话分栏共用错误通知，避免重复提示
+static uint32_t s_seen_call_sequence = 0;
+static uint32_t s_seen_title_sequence = 0;  // 通话页页头按通话阶段换「来电 / 通话」  // 所有电话分栏共用错误通知，避免重复提示
 static PhoneTab s_tab_before_call = PhoneTab::Dialpad;  // 进入通话页前所在分栏，通话结束后恢复
 static bool s_opened_for_call = false;                  // 电话页因来电打开，通话结束后返回上一页面
 static bool s_returning = false;                        // 已请求返回上一页面，等待导航执行
@@ -130,21 +132,61 @@ static const char* TabTitle(PhoneTab tab) {
         case PhoneTab::Message:
             return LangString_HOME_APP_SMS;
         case PhoneTab::Compose:
-            return LangString_SMS_NEW;
+            return ZhEn("新信息", "New message");
         case PhoneTab::Dialpad:
         default:
             return LangString_PHONE_TAB_DIALPAD;
     }
 }
 
+// 会话页：标题是联系人名字，号码放在旁边的灰色小字（同模拟器）；没有名字时标题就是号码
 static void RefreshPageTitle() {
-    std::string title = TabTitle(s_tab);
-    if (s_tab == PhoneTab::Message) {
-        const std::string name = SmsResolveDisplayName(s_sms_number);
-        const std::string number = PhoneFormatNumber(s_sms_number);
-        title = name.empty() ? number : name + " " + number;
+    if (s_tab != PhoneTab::Message) {
+        ValetPageHeadSet(s_ui.head, TabTitle(s_tab), "");
+        return;
     }
-    ValetPageHeadSet(s_ui.head, title.c_str(), "");
+    const std::string name = SmsResolveDisplayName(s_sms_number);
+    const std::string number = PhoneFormatNumber(s_sms_number);
+    ValetPageHeadSet(s_ui.head, name.empty() ? number.c_str() : name.c_str(), name.empty() ? "" : number.c_str());
+}
+
+// 页头右上角「+ 新信息」：黑色斜切块（左边斜，高的 3/8），白字
+static void DrawHeadChip(lv_event_t* e) {
+    lv_area_t a;
+    lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_current_target(e)), &a);
+    const int span = (a.y2 - a.y1 + 1) * 3 / 8;
+    auto P = [](int x, int y) { return lv_point_precise_t{static_cast<lv_value_precise_t>(x), static_cast<lv_value_precise_t>(y)}; };
+    lv_draw_triangle_dsc_t tri;
+    lv_draw_triangle_dsc_init(&tri);
+    tri.color = UiColorForeground();
+    tri.opa = LV_OPA_COVER;
+    const lv_point_precise_t q[4] = {P(a.x1 + span, a.y1), P(a.x2 + 1, a.y1), P(a.x2 + 1, a.y2 + 1), P(a.x1, a.y2 + 1)};
+    tri.p[0] = q[0]; tri.p[1] = q[1]; tri.p[2] = q[2];
+    lv_draw_triangle(lv_event_get_layer(e), &tri);
+    tri.p[1] = q[2]; tri.p[2] = q[3];
+    lv_draw_triangle(lv_event_get_layer(e), &tri);
+}
+
+static void CreateSmsHeadChip() {
+    constexpr lv_coord_t kChipH = 60;
+    lv_obj_t* chip = lv_obj_create(s_ui.head.right);
+    lv_obj_remove_style_all(chip);
+    lv_obj_set_size(chip, LV_SIZE_CONTENT, kChipH);
+    lv_obj_set_style_pad_left(chip, kChipH * 3 / 8 + 14, 0);
+    lv_obj_set_style_pad_right(chip, 18, 0);
+    lv_obj_set_ext_click_area(chip, 12);
+    lv_obj_clear_flag(chip, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(chip, LV_OBJ_FLAG_CLICKABLE);
+    HapticAttachClick(chip);
+    lv_obj_add_event_cb(chip, DrawHeadChip, LV_EVENT_DRAW_MAIN, nullptr);
+    lv_obj_add_event_cb(chip, [](lv_event_t*) { SmsShellShowCompose(); }, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* label = lv_label_create(chip);
+    lv_label_set_text(label, LangString_SMS_NEW_MESSAGE);
+    lv_obj_set_style_text_font(label, UiFont(UiFontRole::CaptionEmphasis), 0);
+    lv_obj_set_style_text_color(label, UiColorBackground(), 0);
+    lv_obj_center(label);
+    lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
+    s_ui.sms_new = chip;
 }
 
 // clean 离页时为 false：屏幕可能正在删除，只重置页面状态不操作控件
@@ -191,6 +233,12 @@ static void DestroyActiveView(bool clean) {
 
 static void RefreshTabBar();
 
+// 整屏通话页的页头：振铃时「来电」，接起后「通话」（同模拟器）
+static void RefreshCallTitle(const PhoneCallSnapshot& snap) {
+    const bool ringing = snap.phase == PhoneCallPhase::Incoming;
+    ValetPageHeadSet(s_ui.head, ringing ? LangString_PHONE_INCOMING_TITLE : ZhEn("通话", "Call"), "");
+}
+
 // 页头、分栏、页脚和内容区的位置随当前子页和通话状态走
 static void PlaceContent() {
     const bool form = IsContactForm(s_tab);
@@ -199,11 +247,9 @@ static void PlaceContent() {
     if (form) {
         ValetPageHeadSet(s_ui.head, TabTitle(s_tab), "");
     } else if (sms) {
-        if (s_tab == PhoneTab::Message) {
-            RefreshPageTitle();
-        } else {
-            ValetPageHeadSet(s_ui.head, TabTitle(s_tab), "");
-        }
+        RefreshPageTitle();
+    } else if (s_tab == PhoneTab::Incoming) {
+        RefreshCallTitle(PhoneCallGetSnapshot());
     } else {
         const bool internal = NetworkSettingsSimSlot() == 1;  // 1 = 内置卡（同 phone_call.cc kSimSlotInternal）
         ValetPageHeadSet(s_ui.head, ZhEn("电话", "Phone"),
@@ -213,6 +259,9 @@ static void PlaceContent() {
                       : (sms && s_tab != PhoneTab::Messages) ? LangString_HOME_APP_SMS
                       : ValetBackName();
     ValetPageFootSetBack(ValetPageFootBackLabel(s_ui.foot), back);
+    if (s_ui.sms_new != nullptr) {
+        lv_obj_set_flag(s_ui.sms_new, LV_OBJ_FLAG_HIDDEN, s_tab != PhoneTab::Messages);
+    }
     if (s_ui.tabs != nullptr) {
         if (tabs) {
             lv_obj_remove_flag(s_ui.tabs, LV_OBJ_FLAG_HIDDEN);
@@ -221,9 +270,15 @@ static void PlaceContent() {
             lv_obj_add_flag(s_ui.tabs, LV_OBJ_FLAG_HIDDEN);
         }
     }
+    // 整屏通话页没有页脚（返回靠挂断 / 拒接），底部操作条贴着屏幕下沿留 26 px
+    const bool call_page = s_tab == PhoneTab::Incoming;
+    if (lv_obj_t* foot_box = s_ui.foot ? lv_obj_get_parent(s_ui.foot) : nullptr) {
+        lv_obj_set_flag(foot_box, LV_OBJ_FLAG_HIDDEN, call_page);
+    }
     const lv_coord_t top = kValetPageHeadH;
     lv_obj_set_pos(s_ui.content, 0, s_ui.content_top + top);
-    lv_obj_set_height(s_ui.content, s_ui.content_h - top - kValetPageFootH - (tabs ? kPhoneTabsSpace : 0));
+    lv_obj_set_height(s_ui.content, s_ui.content_h - top - (call_page ? 0 : kValetPageFootH) -
+                                    (tabs ? kPhoneTabsSpace : 0));
     lv_obj_update_layout(s_ui.content);
 }
 
@@ -538,6 +593,10 @@ static void PollViews() try {
             DialpadViewPoll();
             break;
         case PhoneTab::Incoming:
+            if (snap.sequence != s_seen_title_sequence) {
+                s_seen_title_sequence = snap.sequence;
+                RefreshCallTitle(snap);
+            }
             IncomingViewPoll();
             break;
         case PhoneTab::AddContact:
@@ -1169,8 +1228,11 @@ lv_obj_t* PhoneCreateListRow(lv_obj_t* list, std::string_view name, lv_coord_t w
     lv_obj_set_size(row, width, height);
     lv_obj_set_pos(row, 0, y);
     lv_obj_clear_flag(row, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
-    lv_obj_t* avatar = PhoneCreateAvatar(row, name, avatar_size);
-    lv_obj_set_pos(avatar, inset, (height - avatar_size) / 2);
+    // Valet 不画首字头像（avatar_size 为 0）：认不出是谁，还占一列（模拟器新设计同）
+    if (avatar_size > 0) {
+        lv_obj_t* avatar = PhoneCreateAvatar(row, name, avatar_size);
+        lv_obj_set_pos(avatar, inset, (height - avatar_size) / 2);
+    }
     return row;
 }
 
@@ -1245,6 +1307,10 @@ void SmsShellShowCompose() {
     RequestTab(PhoneTab::Compose);
 }
 
+void SmsShellShowMessages() {
+    RequestTab(PhoneTab::Messages);
+}
+
 bool SmsUiSubmitSend(const std::string& number, const std::string& text, uint32_t& completion) {
     const auto result = SmsModemSend(number, text, completion);
     ScreenShowToast(result == SmsSendResult::Ok ? LangString_SMS_SENDING : SendResultText(result));
@@ -1287,7 +1353,9 @@ static lv_obj_t* CreateCellularScreen(bool sms) {
     s_ui.head = ValetPageHeadCreate(scr, ZhEn("电话", "Phone"), "");
     lv_obj_set_y(s_ui.head.box, status.height);
     s_ui.foot = ValetPageFootCreate(scr, "", ValetBackName(), OnFootBack);
-    if (!sms) {
+    if (sms) {
+        CreateSmsHeadChip();
+    } else {
         CreateTabBar(scr);
     }
     DialpadViewClearNumber();

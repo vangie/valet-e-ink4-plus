@@ -21,11 +21,13 @@
 #include "ui/common/runtime/input/screen_gesture.h"
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/weather_view.h"
+#include "ui/home/valet_page.h"
 
 static constexpr lv_coord_t kPad = UiSx(23);  // Valet 左右边线 33 px
 static constexpr lv_coord_t kRowH = UiSy(76);
-static constexpr lv_coord_t kAvatar = UiSx(40);
+static constexpr lv_coord_t kAvatar = 0;  // Valet：不画头像
 static constexpr lv_coord_t kCallBtn = UiSx(40);
+static constexpr lv_coord_t kPickH = 64;  // 同短信列表的斜切筛选条
 static constexpr lv_coord_t kArrow = UiSx(11);
 static constexpr uint32_t kDeleteHoldMs = 800;     // 与通讯录一致：长于 LVGL 默认长按，避免点按稍慢就弹删除
 static constexpr lv_coord_t kHoldSlop = UiSx(12);  // 按住期间位移超过此值视为滑动，不再触发长按或点击
@@ -39,6 +41,7 @@ struct CallLogPress {
 
 struct PhoneCallLogUi {
     lv_obj_t* list = nullptr;   // 通话记录分页视口
+    lv_obj_t* pick = nullptr;   // 斜切「全部 / 未接」
     lv_coord_t list_w = 0;      // 列表可用宽度
 };
 
@@ -242,7 +245,7 @@ static void CreateRow(lv_obj_t* list, size_t index, lv_coord_t row_y, int count,
     lv_obj_set_style_text_font(time_lbl, UiFont(UiFontRole::Caption), 0);
     lv_obj_align_to(time_lbl, call, LV_ALIGN_OUT_LEFT_MID, -UiSx(10), 0);
 
-    const lv_coord_t text_x = kPad + kAvatar + UiSx(10);
+    const lv_coord_t text_x = kPad;
     const lv_coord_t text_w = width - text_x - kPad - kCallBtn - UiSx(110);
     const bool missed = entry.direction == CallLogDirection::Missed;
     PhoneCreateListTitle(parent, *name == '\0' ? PhoneFormatNumber(entry.number).c_str() : name,
@@ -319,16 +322,21 @@ static void Rebuild(bool reset_scroll) {
         index = next;
     }
     if (row == 0) {
-        PhoneCreateEmptyHint(s_ui.list, LangString_PHONE_CALLS_EMPTY);
+        PhoneCreateEmptyHint(s_ui.list, s_missed_only ? LangString_PHONE_MISSED_EMPTY : LangString_PHONE_CALLS_EMPTY);
         return;
     }
     PhoneRestoreListScroll(s_ui.list, scroll_y);
 }
 
 static void OnFilterClicked(lv_event_t* e) try {
-    const bool missed = reinterpret_cast<uintptr_t>(lv_event_get_user_data(e)) != 0;
+    const int index = ValetSlantIndex(e);
+    if (index < 0) {
+        return;
+    }
+    const bool missed = index == 1;
     if (missed != s_missed_only) {
         s_missed_only = missed;
+        ValetSlantSetFill(s_ui.pick, 1u << index);
         Rebuild(true);
     }
 } catch (const std::bad_alloc&) {
@@ -343,9 +351,12 @@ void CallLogViewCreate(const PhoneViewArea& area) {
     CallLogRequestLoad();
     PhoneContactsRequestLoad();
 
+    // Valet：斜切「全部 / 未接」，选中那格是黑块（同短信列表）
     const char* labels[] = {LangString_CLOUD_TAB_ALL, LangString_PHONE_FILTER_MISSED};
-    const lv_coord_t list_top = PhoneCreateListFilterBar(area.root, area.width, kPhoneListBarTop,
-                                                       labels, 2, OnFilterClicked);
+    s_ui.pick = ValetSlantCreate(area.root, area.width - 2 * kValetPageSide, kPickH, labels, 2, 1u, false,
+                                 OnFilterClicked);
+    lv_obj_set_pos(s_ui.pick, kValetPageSide, kPhoneListBarTop);
+    const lv_coord_t list_top = kPhoneListBarTop + kPickH + kPhoneListBarGap;
     s_ui.list_w = area.width;
     s_ui.list = lv_obj_create(area.root);
     lv_obj_remove_style_all(s_ui.list);

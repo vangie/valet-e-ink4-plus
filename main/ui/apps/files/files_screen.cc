@@ -47,8 +47,13 @@
 #include "ui/common/widgets/screen_search_field.h"
 #include "ui/common/widgets/screen_text.h"
 #include "ui/common/widgets/storage_error_text.h"
+#include "ui/home/valet_page.h"
+#include <ctime>
 
-static constexpr lv_coord_t kRowH = UiSy(52);
+// Valet 设计（模拟器 sim/ 新设计 → 文件管理）：一行一条，图标 + 完整文件名，下面一行灰字
+// 「大小 · 修改日期」或「文件夹」，文件夹右边一个 ›；列表贴 33 px 边线。面包屑放不下时折成 …，
+// 点 … 弹出上层目录、点哪一段就跳到哪一级（screen_breadcrumb.cc）。
+static constexpr lv_coord_t kRowH = 118;   // 模拟器 44 × 2.67
 static constexpr lv_coord_t kCheck = UiSx(24);
 static constexpr lv_coord_t kGap = UiSx(10);
 static constexpr lv_coord_t kActionPad = UiSx(12);
@@ -1197,7 +1202,7 @@ static void RefreshRowSelection(lv_obj_t* row, const FilesRow& entry) {
     lv_obj_set_flag(checkbox, LV_OBJ_FLAG_HIDDEN, !selecting);
     lv_obj_set_flag(lv_obj_get_child(row, 1), LV_OBJ_FLAG_HIDDEN, selecting);
     if (entry.directory) {
-        SetMoreButtonVisible(lv_obj_get_child(row, -1), !selecting);
+        SetMoreButtonVisible(lv_obj_get_child(row, -2), !selecting);   // 最后一个是 ›
     }
     ScreenSetSelectionCheckMark(checkbox, UiFont(), entry.selected);
 }
@@ -1211,6 +1216,34 @@ static void RefreshSelection() {
         RefreshRowSelection(lv_obj_get_child(content, slot - begin), entry);
     }
     RefreshFooter();
+}
+
+static const char* ZhEn(const char* zh, const char* en) {
+    return std::strcmp(LangCurrent(), "zh-CN") == 0 ? zh : en;
+}
+
+// 文件夹行右边的 ›：两笔，和页脚返回箭头同一画法
+static void AddChevron(lv_obj_t* row) {
+    auto* mark = lv_obj_create(row);
+    lv_obj_remove_style_all(mark);
+    lv_obj_set_size(mark, 28, 40);
+    lv_obj_clear_flag(mark, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+    lv_obj_add_event_cb(mark, [](lv_event_t* e) {
+        lv_area_t a;
+        lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
+        lv_draw_line_dsc_t line;
+        lv_draw_line_dsc_init(&line);
+        line.color = UiColorForeground();
+        line.width = 3;
+        line.round_start = line.round_end = 1;
+        const int cy = (a.y1 + a.y2) / 2, r = 11;
+        line.p1 = {static_cast<lv_value_precise_t>(a.x1 + 8), static_cast<lv_value_precise_t>(cy - r)};
+        line.p2 = {static_cast<lv_value_precise_t>(a.x1 + 8 + r), static_cast<lv_value_precise_t>(cy)};
+        lv_draw_line(lv_event_get_layer(e), &line);
+        line.p1 = line.p2;
+        line.p2 = {static_cast<lv_value_precise_t>(a.x1 + 8), static_cast<lv_value_precise_t>(cy + r)};
+        lv_draw_line(lv_event_get_layer(e), &line);
+    }, LV_EVENT_DRAW_MAIN, nullptr);
 }
 
 static void Rebuild() {
@@ -1260,7 +1293,7 @@ static void Rebuild() {
             lv_obj_set_style_border_color(row, UiColorForeground(), 0);
             lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
             lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-            lv_obj_set_style_pad_hor(row, kScreenOptionPad, 0);
+            lv_obj_set_style_pad_hor(row, 4, 0);
             lv_obj_set_style_pad_column(row, kGap, 0);
             lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
             lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
@@ -1276,27 +1309,50 @@ static void Rebuild() {
                 lv_obj_set_style_margin_right(checkbox, margin - margin / 2, 0);
             }
             ScreenAddFileIcon(row, directory, icon_size);
-            auto* name = lv_label_create(row);
+            // 名字一行（粗），下面一行小字：文件是「大小 · 月-日」，文件夹是「文件夹」
+            auto* copy = lv_obj_create(row);
+            lv_obj_remove_style_all(copy);
+            lv_obj_set_size(copy, 0, LV_SIZE_CONTENT);
+            lv_obj_set_flex_grow(copy, 1);
+            lv_obj_set_flex_flow(copy, LV_FLEX_FLOW_COLUMN);
+            lv_obj_set_style_pad_row(copy, 6, 0);
+            lv_obj_clear_flag(copy, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+            auto* name = lv_label_create(copy);
             lv_label_set_text(name, entry ? entry->label.c_str() : LangString_FILES_PARENT);
-            lv_obj_set_width(name, 0);
-            lv_obj_set_flex_grow(name, 1);
+            lv_obj_set_width(name, lv_pct(100));
             lv_obj_set_style_max_height(name, name_h, 0);
             lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
-            lv_obj_set_style_text_font(name, font, 0);
+            lv_obj_set_style_text_font(name, UiFont(UiFontRole::Emphasis), 0);
             lv_obj_set_style_text_color(name, UiColorForeground(), 0);
             lv_obj_clear_flag(name, LV_OBJ_FLAG_CLICKABLE);
-            if (!directory) {
-                char bytes[24];
-                FormatFileSize(bytes, sizeof(bytes), entry->size, FileSizeStyle::Bytes);
-                auto* tail = lv_label_create(row);
-                lv_label_set_text(tail, bytes);
-                lv_obj_set_width(tail, UiSx(88));
-                lv_obj_set_style_text_align(tail, LV_TEXT_ALIGN_RIGHT, 0);
-                lv_obj_set_style_text_font(tail, font, 0);
-                lv_obj_set_style_text_color(tail, UiColorForeground(), 0);
-                lv_obj_clear_flag(tail, LV_OBJ_FLAG_CLICKABLE);
-            } else if (selectable) {
-                MakeMoreButton(row, kRowH - UiSy(8), OnMenuClicked, index);
+            if (entry != nullptr) {
+                char detail[48];
+                if (directory) {
+                    std::snprintf(detail, sizeof(detail), "%s", ZhEn("文件夹", "Folder"));
+                } else {
+                    char bytes[24];
+                    FormatFileSize(bytes, sizeof(bytes), entry->size, FileSizeStyle::Bytes);
+                    std::tm local{};
+                    const std::time_t t = static_cast<std::time_t>(entry->mtime);
+                    if (entry->mtime > 0 && localtime_r(&t, &local) != nullptr) {
+                        std::snprintf(detail, sizeof(detail), "%s · %02d-%02d", bytes, local.tm_mon + 1, local.tm_mday);
+                    } else {
+                        std::snprintf(detail, sizeof(detail), "%s", bytes);
+                    }
+                }
+                auto* sub = lv_label_create(copy);
+                lv_label_set_text(sub, detail);
+                lv_obj_set_width(sub, lv_pct(100));
+                lv_label_set_long_mode(sub, LV_LABEL_LONG_DOT);
+                lv_obj_set_style_text_font(sub, UiFont(UiFontRole::Caption), 0);
+                lv_obj_set_style_text_color(sub, UiColorForeground(), 0);
+                lv_obj_clear_flag(sub, LV_OBJ_FLAG_CLICKABLE);
+            }
+            if (directory && entry != nullptr) {
+                if (selectable) {
+                    MakeMoreButton(row, kRowH - UiSy(8), OnMenuClicked, index);
+                }
+                AddChevron(row);
             }
             if (selectable) {
                 RefreshRowSelection(row, *entry);
@@ -1386,7 +1442,7 @@ lv_obj_t* FilesScreen::Create() {
     lv_obj_remove_style_all(body);
     lv_obj_set_size(body, LV_HOR_RES, LV_VER_RES - status.height);
     lv_obj_align(body, LV_ALIGN_TOP_MID, 0, status.height);
-    lv_obj_set_style_pad_hor(body, ScreenPageInset(kSettingsContentPad), 0);
+    lv_obj_set_style_pad_hor(body, kValetPageSide, 0);
     lv_obj_set_flex_flow(body, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(body, kScreenListGap, 0);
     lv_obj_clear_flag(body, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
@@ -1401,6 +1457,9 @@ lv_obj_t* FilesScreen::Create() {
     s_directory_menu_button = MakeMoreButton(title_row, kScreenListHeaderH, OnDirectoryMenu);
     s_search_row = s_search.Create(body, lv_pct(100), UiFont(), LangString_FILES_SEARCH_HINT, "",
                                    ApplySearch, CanEditSearch, SD_FILE_NAME_MAX_BYTES);
+    // Valet：直角、3 px 边（同通讯录搜索条）
+    lv_obj_set_style_radius(s_search_row, 0, 0);
+    lv_obj_set_style_border_width(s_search_row, kValetSlantBorder, 0);
 
     lv_obj_update_layout(body);
     s_frame.Create(body, lv_obj_get_content_width(body), 0, kScreenListFooterH, UiColorForeground());

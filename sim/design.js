@@ -2070,7 +2070,7 @@ function smsList() {
   const headRight = `${unreadTotal ? `<span class="v-sms-count">${unreadTotal}</span>` : ""}<button class="v-sms-add" data-sms-new>${L("＋ 新信息", "+ New")}</button>`;
   return `${bar()}<main class="v-page">${v2Head(L("短信", "SMS"), "", headRight)}
     ${tabBar}
-    <div class="v-pane"><nav class="v-sms-list">${rows || `<p class="v-tip">${L("暂无短信", "No messages")}</p>`}</nav></div>
+    <div class="v-pane"><nav class="v-sms-list">${rows || `<p class="v-tip">${tab === "unread" ? L("没有未读短信", "No unread messages") : L("暂无短信", "No messages")}</p>`}</nav></div>
     <footer class="v-foot v-pfoot">
       <button data-back>${ic("back")}${v2BackName()}</button>
     </footer></main>`;
@@ -2182,7 +2182,7 @@ function v2CallPage() {
        <div class="sim-call-pad v-call-pad"><output>${esc(d.dtmf)}</output><div class="sim-phone-keys">${[..."123456789*0#"].map((digit, i) => `<button data-call-dtmf="${digit}" aria-label="${digit}"><span>${digit}</span>${letters[i] ? `<small>${letters[i]}</small>` : ""}</button>`).join("")}</div></div>`
     : `<div class="v-call-who">
         <b class="sim-call-name">${name || number}</b>${name ? `<span class="sim-call-number">${number}</span>` : ""}
-        <p class="v-call-state" role="status" data-call-status>${phoneCallStatus()}</p>
+        <p class="v-call-state" role="status" data-call-status>${d.ringing ? L("正在响铃", "Ringing") : phoneCallStatus()}</p>
         ${d.ringing ? `<em class="v-call-hint">${L("按电源键拒接", "Power key declines")}</em>` : ""}</div>`;
   return `${bar()}<main class="v-page v-phone v-callpage${d.keypad ? " is-pad" : ""}">${v2Head(title)}
     ${info}

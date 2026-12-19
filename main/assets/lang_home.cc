@@ -663,10 +663,12 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(SMS_SEARCH_TITLE, "搜索短信", "Search SMS")                                                                                                                                          \
     X(SMS_SEARCH_MATCHES, "%u 条匹配会话", "%u matching conversations")                                                                                                                    \
     X(SMS_NEW, "新建短信", "New SMS")                                                                                                                                                      \
+    X(SMS_NEW_MESSAGE, "+ 新信息", "+ New")                                                                                                                                                 \
     X(SMS_RECIPIENT, "收件人：", "To：")                                                                                                                                                       \
     X(SMS_RECIPIENT_HINT, "姓名或号码", "Name or number")                                                                                                             \
     X(SMS_INPUT_HINT, "输入短信", "Enter SMS")                                                                                                                                             \
     X(SMS_EMPTY, "暂无短信", "No messages yet")                                                                                                                                            \
+    X(SMS_UNREAD_EMPTY, "没有未读短信", "No unread messages")                                                                                                                                \
     X(SMS_SEARCH_EMPTY, "未找到匹配的短信", "No matching messages.")                                                                                                                       \
     X(SMS_DELETE_TITLE, "删除短信会话?", "Delete SMS conversation?")                                                                                                                       \
     X(SMS_SENDING, "正在发送…", "Sending…")                                                                                                                                                \
@@ -720,6 +722,7 @@ static bool s_language_writer = false;            // 同时只运行一个语言
     X(PHONE_EDIT_TITLE, "修改联系人", "Edit contact")                                                                                                                                      \
     X(PHONE_CONTACT_NOT_FOUND, "联系人不存在", "Contact not found")                                                                                                                        \
     X(PHONE_CALLS_EMPTY, "暂无通话记录", "No calls yet")                                                                                                                                   \
+    X(PHONE_MISSED_EMPTY, "没有未接来电", "No missed calls")                                                                                                                               \
     X(PHONE_INCOMING_TITLE, "来电", "Incoming call") \
     X(PHONE_ANSWER, "接听", "Answer") \
     X(PHONE_REJECT, "拒接", "Decline") \

@@ -850,10 +850,12 @@ function phone({valet = false} = {}) {
       <button class="sim-phone-call${phoneDemo.calling ? " is-calling" : ""}" data-phone-action="call" ${phoneDemo.number && !block ? "" : "disabled"}>${phoneGlyph("call")}${phoneDemo.calling ? L("挂断", "End") : L("拨打", "Call")}</button>
     </div>`;
   } else if (phoneDemo.tab === "history") {
-    content = `<div class="sim-phone-filters">${[["all", L("全部", "All")], ["missed", L("未接", "Missed")]].map(([id, label]) => `<button data-phone-filter="${id}" aria-pressed="${(id === "missed") === phoneDemo.missed}">${label}</button>`).join("")}</div>
+    const historyFilters = [["all", L("全部", "All")], ["missed", L("未接", "Missed")]];
+    // 新设计：斜切「全部 / 未接」（同短信列表）；官方设计：圆角胶囊
+    content = `${valet ? v2Pick(historyFilters, phoneDemo.missed ? "missed" : "all", "data-phone-filter") : `<div class="sim-phone-filters">${historyFilters.map(([id, label]) => `<button data-phone-filter="${id}" aria-pressed="${(id === "missed") === phoneDemo.missed}">${label}</button>`).join("")}</div>`}
       <div class="sim-phone-list">${phoneDemo.history.filter(({kind}) => !phoneDemo.missed || kind === "missed").map(({number, date, kind}) => phoneListRow(number,
         phoneDemo.contacts.find(contact => contact.number === number)?.name, kind === "missed" ? L("未接", "Missed") : kind === "in" ? L("已接", "Incoming") : `${phoneGlyph("up")}${L("已拨", "Outgoing")}`, undefined,
-        date.toLocaleDateString(L("zh-CN", "en"), {weekday: "short"}), valet)).join("") || phoneEmpty(L("暂无通话记录", "No calls yet"))}</div>`;
+        date.toLocaleDateString(L("zh-CN", "en"), {weekday: "short"}), valet)).join("") || phoneEmpty(phoneDemo.missed ? L("没有未接来电", "No missed calls") : L("暂无通话记录", "No calls yet"))}</div>`;
   } else if (phoneDemo.tab === "contacts") {
     const search = L("搜索姓名或号码", "Search name or number");
     content = `<div class="sim-phone-search"><label>${ic("search")}<input type="search" data-phone-search aria-label="${search}" placeholder="${search}"></label><button data-phone-action="add"><span aria-hidden="true">+</span>${L("新增联系人", "New contact")}</button></div>

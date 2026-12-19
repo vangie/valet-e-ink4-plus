@@ -114,7 +114,7 @@ bool PhoneListPage(lv_obj_t* list, int delta);
 /** @brief 列表重建后恢复滚动位置，超出范围时停在边界。 */
 void PhoneRestoreListScroll(lv_obj_t* list, int32_t scroll_y);
 
-/** @brief 创建列表行及头像，保留调用方指定的尺寸和位置。 */
+/** @brief 创建列表行；avatar_size 大于 0 时在左边画头像（Valet 传 0，不画）。 */
 lv_obj_t* PhoneCreateListRow(lv_obj_t* list, std::string_view name, lv_coord_t width, lv_coord_t height,
                             lv_coord_t y, lv_coord_t inset, lv_coord_t avatar_size);
 
@@ -243,6 +243,9 @@ void SmsShellShowThread(const std::string& number);
 
 /** @brief 请求新建短信。 */
 void SmsShellShowCompose();
+
+/** @brief 回到短信会话列表（新信息页的「取消」）；推迟到下一轮 UI 执行。 */
+void SmsShellShowMessages();
 
 /** @brief 提交短信并显示接纳结果；返回是否已接纳，忙碌时不清空输入。 */
 bool SmsUiSubmitSend(const std::string& number, const std::string& text, uint32_t& completion);

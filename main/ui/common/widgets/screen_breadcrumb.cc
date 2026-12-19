@@ -81,6 +81,8 @@ void ScreenBreadcrumb::OpenMenu(lv_obj_t* anchor) {
     lv_obj_remove_style_all(menu);
     lv_obj_set_size(menu, menu_width, height);
     ScreenStyleDialogCard(menu, UiSx(8));
+    lv_obj_set_style_radius(menu, 0, 0);        // Valet：直角
+    lv_obj_set_style_border_width(menu, 3, 0);  // Valet：3 px 边（同斜切组）
     lv_obj_set_flex_flow(menu, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(menu, 0, 0);
     lv_obj_clear_flag(menu, LV_OBJ_FLAG_GESTURE_BUBBLE);

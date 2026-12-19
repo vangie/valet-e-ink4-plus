@@ -19,6 +19,7 @@
 #include "infra/diagnostics/at_log_sanitize.h"
 #include "call_log.h"
 #include "config.h"
+#include "sdkconfig.h"
 #include "infra/tasks/task_create.h"
 #include "phone_call.h"
 #include "phone_poll_confirmation.h"
@@ -840,6 +841,86 @@ void PhoneCallSetIncomingListener(void (*listener)()) {
     std::lock_guard<std::mutex> lock(s_mutex);
     s_incoming_listener = listener;
 }
+
+#if CONFIG_VALET_DEV_LINK
+// 仅测试版：走一遍来电界面（振铃 → 接听 / 拒接 → 结束），不碰模组、不响铃、不写通话记录
+static void PreviewWorker(void*) {
+    void (*listener)() = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(s_mutex);
+        listener = s_incoming_listener;
+    }
+    if (listener != nullptr) {
+        listener();
+    }
+    PhoneCallEnd end = PhoneCallEnd::Missed;
+    const int64_t ring_until = esp_timer_get_time() + 120 * 1000000LL;
+    int64_t active_until = 0;
+    while (true) {
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(200));
+        const int64_t now = esp_timer_get_time();
+        PhoneCallPhase phase;
+        bool hangup;
+        {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            phase = s_snapshot.phase;
+            hangup = s_hangup_requested;
+        }
+        if (hangup) {
+            end = phase == PhoneCallPhase::Incoming ? PhoneCallEnd::Rejected : PhoneCallEnd::LocalHangup;
+            break;
+        }
+        if (phase == PhoneCallPhase::Answering) {
+            SetPhase(PhoneCallPhase::Active);
+            active_until = now + 120 * 1000000LL;
+        } else if (phase == PhoneCallPhase::Incoming && now >= ring_until) {
+            break;
+        } else if (active_until != 0 && now >= active_until) {
+            end = PhoneCallEnd::CallEnded;
+            break;
+        }
+    }
+    {
+        // 必须在 vTaskDelete 之前放锁：任务删掉后析构不会再跑，锁会一直占着
+        std::lock_guard<std::mutex> lock(s_mutex);
+        s_snapshot.phase = PhoneCallPhase::Idle;
+        s_snapshot.last_end = end;
+        ++s_snapshot.sequence;
+        s_running = false;
+        s_task = nullptr;
+        s_last_end_us = esp_timer_get_time();
+    }
+    vTaskDelete(nullptr);
+}
+
+bool PhoneCallPreviewIncoming(const char* number) {
+    if (number[0] != '\0' && !PhoneNumberValid(number)) {
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(s_mutex);
+    if (s_running) {
+        return false;
+    }
+    ++s_snapshot.call_id;
+    s_hangup_requested = false;
+    s_snapshot.phase = PhoneCallPhase::Incoming;
+    s_snapshot.last_end = PhoneCallEnd::None;
+    s_snapshot.active_since_us = 0;
+    s_snapshot.audio_route_error = ESP_OK;
+    s_snapshot.incoming = true;
+    std::memcpy(s_snapshot.number, number, std::strlen(number) + 1);
+    ++s_snapshot.sequence;
+    s_running = true;
+    if (FirmwareCreateTask(PreviewWorker, "phone_preview", 4096, nullptr, 5, &s_task, tskNO_AFFINITY, 0) != pdPASS) {
+        s_running = false;
+        s_task = nullptr;
+        s_snapshot.phase = PhoneCallPhase::Idle;
+        ++s_snapshot.sequence;
+        return false;
+    }
+    return true;
+}
+#endif
 
 bool PhoneCallDial(const char* number) {
     if (!PhoneNumberValid(number)) {

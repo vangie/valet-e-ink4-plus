@@ -19,10 +19,15 @@
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/screen_text.h"
 #include "ui/common/widgets/ime/zh_CN/screen_pinyin_input.h"
+#include "ui/home/valet_page.h"
 
-static constexpr lv_coord_t kAvatar = UiSx(40);
+// Valet 设计（模拟器 sim/ 新设计 → 电话 / 短信）：左右对齐 33 px 边线，不画首字头像；
+// 搜索栏直角、线宽同斜切组，右边黑色斜切「新增联系人」；短信列表上面是斜切「全部 / 未读」，
+// 新建在页头右上角「＋ 新信息」（phone_screen.cc），未读数是黑底小方块。
 static constexpr lv_coord_t kCallBtn = UiSx(40);
-static constexpr lv_coord_t kBarBorder = 2;
+static constexpr lv_coord_t kBarBorder = kValetSlantBorder;
+static constexpr lv_coord_t kInset = kValetPageSide;
+static constexpr lv_coord_t kPickH = 64;   // 斜切「全部 / 未读」高（同每日清单）
 static constexpr uint32_t kDeleteHoldMs = 800;     // 长于 LVGL 默认长按，避免点按稍慢就弹删除
 static constexpr lv_coord_t kHoldSlop = UiSx(12);  // 按住期间位移超过此值视为滑动，不再触发长按或点击
 
@@ -41,7 +46,8 @@ struct CellularListUi {
     lv_coord_t list_w = 0;               // 列表可用宽度
     lv_obj_t* keyboard = nullptr; // 搜索输入法对象
     lv_obj_t* clear = nullptr; // 清空搜索按钮
-    unsigned filter = 0; // 全部、未读、已读
+    unsigned filter = 0; // 全部、未读（Valet 只有这两项）
+    lv_obj_t* pick = nullptr; // 短信的斜切「全部 / 未读」
     std::string query;                   // 当前搜索内容
 };
 
@@ -153,6 +159,26 @@ static void FormatThreadTime(int64_t epoch, char* out, size_t cap) {
 }
 
 
+// 未读条数：黑底白字小方块（同模拟器 .v-sms-badge）
+static void CreateUnreadBadge(lv_obj_t* row, uint32_t unread, lv_coord_t right, lv_coord_t y) {
+    lv_obj_t* badge = lv_obj_create(row);
+    lv_obj_remove_style_all(badge);
+    lv_obj_set_size(badge, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_min_width(badge, 36, 0);
+    lv_obj_set_style_pad_hor(badge, 8, 0);
+    lv_obj_set_style_pad_ver(badge, 2, 0);
+    lv_obj_set_style_bg_color(badge, UiColorForeground(), 0);
+    lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(badge, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
+    lv_obj_t* label = lv_label_create(badge);
+    lv_label_set_text_fmt(label, "%u", static_cast<unsigned>(std::min<uint32_t>(unread, 99)));
+    lv_obj_set_style_text_font(label, UiFont(UiFontRole::CaptionEmphasis), 0);
+    lv_obj_set_style_text_color(label, UiColorBackground(), 0);
+    lv_obj_center(label);
+    lv_obj_update_layout(badge);
+    lv_obj_set_pos(badge, right - lv_obj_get_width(badge), y);
+}
+
 static void CreateRow(lv_obj_t* list, size_t index, lv_coord_t row_y) {
     const bool sms = s_mode == CellularListMode::Messages;
     const bool manage = s_mode == CellularListMode::Contacts;
@@ -160,10 +186,11 @@ static void CreateRow(lv_obj_t* list, size_t index, lv_coord_t row_y) {
     const std::string name = sms ? SmsResolveDisplayName(number) : (*s_all)[index].name;
     const std::string formatted = PhoneFormatNumber(number);
     const std::string preview = sms ? (*s_threads)[index].preview : formatted;
+    const uint32_t unread = sms ? (*s_threads)[index].unread : 0;
     const lv_coord_t width = s_ui.list_w;
-    const auto inset = ScreenPageInset(kPhoneListPad);
-    auto* row = PhoneCreateListRow(list, name, width, kPhoneListRowH, row_y, inset, kAvatar);
-    const lv_coord_t text_x = inset + kAvatar + UiSx(10);
+    const lv_coord_t inset = kInset;
+    auto* row = PhoneCreateListRow(list, name, width, kPhoneListRowH, row_y, inset, 0);
+    const lv_coord_t text_x = inset;
     const lv_coord_t right = sms ? UiSx(80) : manage ? kCallBtn + UiSx(8) : 0;
     const lv_coord_t text_w = width - text_x - inset - right;
     PhoneCreateListTitle(row, name.empty() ? formatted.c_str() : name.c_str(), text_x, kPhoneListTitleTop, text_w);
@@ -174,12 +201,18 @@ static void CreateRow(lv_obj_t* list, size_t index, lv_coord_t row_y) {
     lv_obj_set_width(second, text_w);
     lv_label_set_long_mode(second, LV_LABEL_LONG_DOT);
     if (sms) {
+        // 右边：未读方块在上，时间在下（同模拟器）；没有未读时时间居中
         auto* time = lv_label_create(row);
         char text[32]{};
         FormatThreadTime((*s_threads)[index].time_epoch, text, sizeof(text));
-        lv_label_set_text_fmt(time, "%s%s", (*s_threads)[index].unread ? "• " : "", text);
+        lv_label_set_text(time, text);
         lv_obj_set_style_text_font(time, UiFont(UiFontRole::Caption), 0);
-        lv_obj_align(time, LV_ALIGN_RIGHT_MID, -inset, 0);
+        if (unread > 0) {
+            CreateUnreadBadge(row, unread, width - inset, kPhoneListTitleTop);
+            lv_obj_align(time, LV_ALIGN_TOP_RIGHT, -inset, kPhoneListRowH / 2 + UiSy(4));
+        } else {
+            lv_obj_align(time, LV_ALIGN_RIGHT_MID, -inset, 0);
+        }
     }
     auto* hit = lv_obj_create(row);
     lv_obj_remove_style_all(hit);
@@ -235,7 +268,8 @@ static void Rebuild() try {
         y += kPhoneListRowH;
     }
     if (y == 0) {
-        PhoneCreateEmptyHint(s_ui.list, sms ? (s_ui.query.empty() ? LangString_SMS_EMPTY : LangString_SMS_SEARCH_EMPTY)
+        PhoneCreateEmptyHint(s_ui.list, sms ? (!s_ui.query.empty() ? LangString_SMS_SEARCH_EMPTY
+                   : s_ui.filter == 1 ? LangString_SMS_UNREAD_EMPTY : LangString_SMS_EMPTY)
             : s_ui.query.empty() ? LangString_PHONE_CONTACTS_EMPTY : LangString_PHONE_CONTACTS_SEARCH_EMPTY);
     }
     PhoneRestoreListScroll(s_ui.list, scroll_y);
@@ -274,41 +308,61 @@ static void OnSearchChanged(lv_event_t*) try {
     ScreenShowToast(LangString_COMMON_MEMORY_RETRY);
 }
 
+// 「新增联系人」：一组里的黑色斜切块（和电话分栏同一个斜度：高的 3/8），白字
+static lv_coord_t AddSlantSpan() {
+    return kPhoneListBarH * 3 / 8;
+}
+
+static void DrawAddSlant(lv_event_t* e) {
+    lv_area_t a;
+    lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_current_target(e)), &a);
+    auto P = [](int x, int y) { return lv_point_precise_t{static_cast<lv_value_precise_t>(x), static_cast<lv_value_precise_t>(y)}; };
+    lv_draw_triangle_dsc_t tri;
+    lv_draw_triangle_dsc_init(&tri);
+    tri.color = UiColorForeground();
+    tri.opa = LV_OPA_COVER;
+    const lv_point_precise_t q[4] = {P(a.x1 + AddSlantSpan(), a.y1), P(a.x2 + 1, a.y1), P(a.x2 + 1, a.y2 + 1), P(a.x1, a.y2 + 1)};
+    tri.p[0] = q[0]; tri.p[1] = q[1]; tri.p[2] = q[2];
+    lv_draw_triangle(lv_event_get_layer(e), &tri);
+    tri.p[1] = q[2]; tri.p[2] = q[3];
+    lv_draw_triangle(lv_event_get_layer(e), &tri);
+}
+
 static void CreateAddButton(lv_obj_t* parent) {
     lv_obj_t* btn = lv_obj_create(parent);
     lv_obj_remove_style_all(btn);
     lv_obj_set_size(btn, LV_SIZE_CONTENT, lv_pct(100));
-    lv_obj_set_style_pad_hor(btn, UiSx(12), 0);
+    lv_obj_set_style_pad_left(btn, AddSlantSpan() + UiSx(6), 0);
+    lv_obj_set_style_pad_right(btn, UiSx(12), 0);
     lv_obj_set_style_pad_column(btn, UiSx(6), 0);
     lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
     HapticAttachClick(btn);
+    lv_obj_add_event_cb(btn, DrawAddSlant, LV_EVENT_DRAW_MAIN, nullptr);
     lv_obj_add_event_cb(btn, [](lv_event_t*) {
         CloseSearchKeyboard();
-        if (s_mode == CellularListMode::Messages) {
-            SmsShellShowCompose();
-        } else {
-            PhoneShellShowContactForm();
-        }
+        PhoneShellShowContactForm();
     }, LV_EVENT_CLICKED, nullptr);
     lv_obj_t* plus = lv_label_create(btn);
     lv_label_set_text(plus, "+");
     lv_obj_set_style_text_font(plus, UiFont(UiFontRole::LargeEmphasis), 0);
+    lv_obj_set_style_text_color(plus, UiColorBackground(), 0);
     lv_obj_t* label = lv_label_create(btn);
-    lv_label_set_text(label, s_mode == CellularListMode::Messages ? LangString_SMS_NEW : LangString_PHONE_ADD_TITLE);
+    lv_label_set_text(label, LangString_PHONE_ADD_TITLE);
     lv_obj_set_style_text_font(label, UiFont(UiFontRole::CaptionEmphasis), 0);
+    lv_obj_set_style_text_color(label, UiColorBackground(), 0);
     lv_obj_clear_flag(plus, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
 }
 
-// 左侧搜索框与右侧新增按钮共用一个圆角描边框，中间竖线分隔
+// 左侧搜索框与右侧黑色斜切「新增联系人」共用一个直角描边框（线宽同斜切组）
 static lv_coord_t CreateSearchBar(lv_obj_t* parent, lv_coord_t width) {
     lv_obj_t* bar = lv_obj_create(parent);
     s_ui.bar = bar;
     lv_obj_remove_style_all(bar);
-    const auto inset = ScreenPageInset(kPhoneListPad);
+    const auto inset = kInset;
     const auto top = s_mode == CellularListMode::ChooseContact ? 0 : kPhoneListBarTop;
     lv_obj_set_size(bar, width - 2 * inset, kPhoneListBarH);
     lv_obj_set_pos(bar, inset, top);
@@ -316,7 +370,7 @@ static lv_coord_t CreateSearchBar(lv_obj_t* parent, lv_coord_t width) {
     lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
     lv_obj_set_style_border_color(bar, UiColorForeground(), 0);
     lv_obj_set_style_border_width(bar, kBarBorder, 0);
-    lv_obj_set_style_radius(bar, UiSx(10), 0);
+    lv_obj_set_style_radius(bar, 0, 0);  // Valet：直角
     lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_clear_flag(bar, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
@@ -353,13 +407,7 @@ static lv_coord_t CreateSearchBar(lv_obj_t* parent, lv_coord_t width) {
             lv_textarea_set_text(s_ui.search_input, "");
         }
     }, LV_EVENT_CLICKED, nullptr);
-    if (s_mode != CellularListMode::ChooseContact) {
-        lv_obj_t* divider = lv_obj_create(bar);
-        lv_obj_remove_style_all(divider);
-        lv_obj_set_size(divider, kBarBorder, lv_pct(100));
-        lv_obj_set_style_bg_color(divider, UiColorForeground(), 0);
-        lv_obj_set_style_bg_opa(divider, LV_OPA_COVER, 0);
-        lv_obj_clear_flag(divider, LV_OBJ_FLAG_CLICKABLE);
+    if (s_mode == CellularListMode::Contacts) {
         CreateAddButton(bar);
     }
     return top + kPhoneListBarH + kPhoneListBarGap;
@@ -373,13 +421,24 @@ void CellularListViewCreate(const PhoneViewArea& area, CellularListMode mode,
     s_ui.root = area.root;
     PhoneContactsRequestLoad();
 
-    lv_coord_t list_top = CreateSearchBar(area.root, area.width);
+    lv_coord_t list_top = 0;
     if (mode == CellularListMode::Messages) {
-        const char* labels[] = {LangString_CLOUD_TAB_ALL, LangString_SMS_FILTER_UNREAD, LangString_SMS_FILTER_READ};
-        list_top = PhoneCreateListFilterBar(area.root, area.width, list_top, labels, 3, [](lv_event_t* event) {
-            s_ui.filter = reinterpret_cast<uintptr_t>(lv_event_get_user_data(event));
-            Rebuild();
-        });
+        // 短信：斜切「全部 / 未读」，选中那格是黑块（同模拟器 v2Pick）；新建在页头右上角
+        const char* labels[] = {LangString_CLOUD_TAB_ALL, LangString_SMS_FILTER_UNREAD};
+        s_ui.pick = ValetSlantCreate(area.root, area.width - 2 * kInset, kPickH, labels, 2, 1u, false,
+            [](lv_event_t* event) {
+                const int index = ValetSlantIndex(event);
+                if (index < 0 || static_cast<unsigned>(index) == s_ui.filter) {
+                    return;
+                }
+                s_ui.filter = static_cast<unsigned>(index);
+                ValetSlantSetFill(s_ui.pick, 1u << index);
+                Rebuild();
+            });
+        lv_obj_set_pos(s_ui.pick, kInset, kPhoneListBarTop);
+        list_top = kPhoneListBarTop + kPickH + kPhoneListBarGap;
+    } else {
+        list_top = CreateSearchBar(area.root, area.width);
     }
     s_ui.list_w = area.width;
     s_ui.list = lv_obj_create(area.root);
@@ -414,7 +473,7 @@ bool CellularListViewPage(int delta) {
 }
 
 bool CellularListViewHandleBack() {
-    if (!s_ui.query.empty()) {
+    if (!s_ui.query.empty() && s_ui.search_input != nullptr) {
         lv_textarea_set_text(s_ui.search_input, "");
         return true;
     }

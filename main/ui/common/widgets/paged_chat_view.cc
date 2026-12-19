@@ -289,6 +289,23 @@ void PagedChatView::Reflow(bool follow) {
     anchor_valid_ = false;
 }
 
+// Valet 样式本机消息的黑底块：左边斜切（同发送键、按住说话），斜度为块高的 3/8 但不超过 26 px
+static void DrawMineSlant(lv_event_t* e) {
+    lv_area_t a;
+    lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_current_target(e)), &a);
+    const int span = std::min<int>(26, (a.y2 - a.y1 + 1) * 3 / 8);
+    auto P = [](int x, int y) { return lv_point_precise_t{static_cast<lv_value_precise_t>(x), static_cast<lv_value_precise_t>(y)}; };
+    lv_draw_triangle_dsc_t tri;
+    lv_draw_triangle_dsc_init(&tri);
+    tri.color = UiColorForeground();
+    tri.opa = LV_OPA_COVER;
+    const lv_point_precise_t q[4] = {P(a.x1 + span, a.y1), P(a.x2 + 1, a.y1), P(a.x2 + 1, a.y2 + 1), P(a.x1, a.y2 + 1)};
+    tri.p[0] = q[0]; tri.p[1] = q[1]; tri.p[2] = q[2];
+    lv_draw_triangle(lv_event_get_layer(e), &tri);
+    tri.p[1] = q[2]; tri.p[2] = q[3];
+    lv_draw_triangle(lv_event_get_layer(e), &tri);
+}
+
 bool PagedChatView::Paint() try {
     if (!body_) {
         return false;
@@ -325,6 +342,10 @@ bool PagedChatView::Paint() try {
         if (f.end == f.begin + 1) {
             bubble_width = std::clamp<int32_t>(m.lines[f.begin].width + kPad * 2 + 2, UiSx(60), max_bubble_width);
         }
+        if (labels_.valet) {
+            PaintValet(f, m, bubble_width, max_bubble_width);
+            continue;
+        }
         const int32_t x = m.mine ? lv_obj_get_width(body_) - UiSx(16) - bubble_width : UiSx(16);
         auto* name = Text(body_, m.mine ? labels_.mine : labels_.peer, max_bubble_width);
         if (m.time_epoch >= 1704067200) {
@@ -360,6 +381,55 @@ bool PagedChatView::Paint() try {
 } catch (const std::bad_alloc&) {
     ESP_LOGE("PagedChatView", "operation=paint result=no_memory");
     return false;
+}
+
+// Valet 样式（模拟器 sim/ 新设计 → 短信会话）：贴左右 33 px 边线；对方的话是正文字直接排在左边，
+// 自己的话是黑底白字、左边斜切的块排在右边；时间小字在块下面，不写「我」/ 对方名字（页头已经有）。
+void PagedChatView::PaintValet(const Fragment& f, const Message& m, int32_t bubble_width, int32_t max_bubble_width) {
+    const int32_t side = 33;
+    const int32_t body_w = lv_obj_get_width(body_);
+    const int32_t slant = m.mine ? std::min<int32_t>(26, f.height * 3 / 8) : 0;
+    const int32_t pad_l = m.mine ? kPad + slant : 0;
+    const int32_t pad_r = m.mine ? kPad : 0;
+    const int32_t text_w = std::max<int32_t>(1, bubble_width - kPad * 2);
+    const int32_t block_w = text_w + pad_l + pad_r;
+    const int32_t x = m.mine ? body_w - side - block_w : side;
+    auto* block = lv_obj_create(body_);
+    lv_obj_remove_style_all(block);
+    lv_obj_set_pos(block, x, f.y);
+    lv_obj_set_size(block, block_w, f.height);
+    Passive(block);
+    if (m.mine) {
+        lv_obj_add_event_cb(block, DrawMineSlant, LV_EVENT_DRAW_MAIN, nullptr);
+    }
+    int32_t y = m.mine ? kPad : kPad / 2;
+    for (size_t i = f.begin; i < f.end; ++i) {
+        const auto& line = m.lines[i];
+        if (i != f.begin) {
+            y += kLineSpace;
+        }
+        auto* label = Text(block, "", text_w);
+        lv_label_set_text_fmt(label, "%.*s", static_cast<int>(line.end - line.begin), m.text.c_str() + line.begin);
+        lv_label_set_long_mode(label, LV_LABEL_LONG_CLIP);
+        lv_obj_set_style_text_letter_space(label, 0, 0);
+        lv_obj_set_style_text_line_space(label, 0, 0);
+        lv_obj_set_style_text_color(label, m.mine ? UiColorBackground() : UiColorForeground(), 0);
+        if (m.mine) {
+            lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_RIGHT, 0);
+        }
+        lv_obj_set_pos(label, pad_l, y);
+        lv_obj_set_height(label, Font()->line_height);
+        y += Font()->line_height;
+    }
+    if (m.time_epoch >= 1704067200 && f.end == m.lines.size()) {
+        const std::time_t epoch = static_cast<std::time_t>(m.time_epoch);
+        std::tm local{};
+        localtime_r(&epoch, &local);
+        auto* time = Text(body_, "", max_bubble_width, UiFont(UiFontRole::Caption));
+        lv_label_set_text_fmt(time, "%02d:%02d", local.tm_hour, local.tm_min);
+        lv_obj_set_style_text_align(time, m.mine ? LV_TEXT_ALIGN_RIGHT : LV_TEXT_ALIGN_LEFT, 0);
+        lv_obj_set_pos(time, m.mine ? body_w - side - max_bubble_width : side, f.y + f.height + 4);
+    }
 }
 
 void PagedChatView::Create(lv_obj_t* parent, const PagedChatLabels& labels) {

@@ -109,6 +109,7 @@ extern const char* LangString_PHONE_CONTACT_FULL;
 extern const char* LangString_PHONE_EDIT_TITLE;
 extern const char* LangString_PHONE_CONTACT_NOT_FOUND;
 extern const char* LangString_PHONE_CALLS_EMPTY;
+extern const char* LangString_PHONE_MISSED_EMPTY;  // Valet：「未接」筛选下没有记录
 extern const char* LangString_PHONE_INCOMING_TITLE;
 extern const char* LangString_PHONE_ANSWER;
 extern const char* LangString_PHONE_REJECT;
@@ -132,10 +133,12 @@ extern const char* LangString_SMS_SEARCH_HINT;
 extern const char* LangString_SMS_SEARCH_TITLE;
 extern const char* LangString_SMS_SEARCH_MATCHES;
 extern const char* LangString_SMS_NEW;
+extern const char* LangString_SMS_NEW_MESSAGE;  // Valet：短信页头右上角「+ 新信息」
 extern const char* LangString_SMS_RECIPIENT;
 extern const char* LangString_SMS_RECIPIENT_HINT;
 extern const char* LangString_SMS_INPUT_HINT;
 extern const char* LangString_SMS_EMPTY;
+extern const char* LangString_SMS_UNREAD_EMPTY;  // Valet：「未读」筛选下没有会话
 extern const char* LangString_SMS_SEARCH_EMPTY;
 extern const char* LangString_SMS_DELETE_TITLE;
 extern const char* LangString_SMS_SENDING;

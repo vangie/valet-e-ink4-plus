@@ -70,6 +70,12 @@ void PhoneCallSetIncomingListener(void (*listener)());
  */
 bool PhoneCallDial(const char* number);
 
+/**
+ * @brief 仅测试版（CONFIG_VALET_DEV_LINK）：假装来电，走一遍来电界面
+ * @note 不碰模组、不响铃、不写通话记录；振铃两分钟没人接算未接，接听后两分钟自动结束
+ */
+bool PhoneCallPreviewIncoming(const char* number);
+
 /** @brief 接听正在振铃的来电，非振铃阶段不执行操作。 */
 void PhoneCallAnswer();
 

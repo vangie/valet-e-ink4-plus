@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cstring>
 #include <new>
 #include <string>
 #include <vector>
@@ -20,9 +21,21 @@
 #include "ui/common/widgets/screen_text.h"
 #include "ui/common/widgets/screen_keyboard.h"
 #include "ui/common/widgets/ime/zh_CN/screen_pinyin_input.h"
+#include "ui/home/valet_page.h"
+#include "ui/common/runtime/haptic_feedback.h"
 
+// Valet 设计（模拟器 sim/ 新设计 → 短信）：
+//  - 会话：对方纯文字靠左、自己黑底斜切块靠右（PagedChatView 的 valet 样式）；底部一条直角描边栏，
+//    左边输入，右边黑色斜切「发送」贴着外框（同「按住说话」那一条）。
+//  - 新信息：「收件人」输入框 + 「通讯录」，「内容」框撑满剩下的高度，右上角 0 / 70 字数，
+//    最下面斜切「取消 | 发送」两格，发送是黑格。
 static constexpr const char* kTag = "SmsEditor";
 static constexpr lv_coord_t kGap = UiSy(8);
+static constexpr lv_coord_t kSide = kValetPageSide;
+static constexpr lv_coord_t kBarH = 96;      // 会话底部输入栏高（模拟器 36 × 2.67）
+static constexpr lv_coord_t kFieldH = 80;    // 收件人输入框高
+static constexpr lv_coord_t kActsH = 89;     // 「取消 | 发送」高（同拨号页「拨打」）
+static constexpr lv_coord_t kBorder = kValetSlantBorder;
 
 struct SmsEditorUi {
     lv_obj_t* root = nullptr;
@@ -32,6 +45,8 @@ struct SmsEditorUi {
     lv_obj_t* active_input = nullptr;
     lv_obj_t* keyboard_panel = nullptr;
     lv_obj_t* contact_mask = nullptr;
+    lv_obj_t* count = nullptr;   // 新信息：右上角「n / 70」
+    lv_obj_t* send = nullptr;    // 发送按钮（发送中置灰）
     std::string number;
     std::string send_number; // 已接纳请求的目标，完成前不改变
     bool sending = false;
@@ -40,6 +55,10 @@ struct SmsEditorUi {
 };
 
 static SmsEditorUi s_ui;
+
+static const char* ZhEn(const char* zh, const char* en) {
+    return std::strcmp(LangCurrent(), "zh-CN") == 0 ? zh : en;
+}
 static UiModal s_picker_modal;
 static uint32_t s_seen_version = 0;
 
@@ -131,7 +150,7 @@ static void ShowContactPicker() try {
 
 static void SetSending(bool sending) {
     s_ui.sending = sending;
-    for (auto* object : {s_ui.input, s_ui.recipient_input, lv_obj_get_child(s_ui.composer, 1)}) {
+    for (auto* object : {s_ui.input, s_ui.recipient_input, s_ui.send}) {
         if (object) {
             lv_obj_set_state(object, LV_STATE_DISABLED, sending);
         }
@@ -189,64 +208,193 @@ static void PaintMessages(bool follow) {
     s_seen_version = version;
 }
 
+// 黑色斜切块（左边斜，高的 3/8）：会话里的「发送」
+static void DrawSendSlant(lv_event_t* e) {
+    lv_area_t a;
+    lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_current_target(e)), &a);
+    const int span = (a.y2 - a.y1 + 1) * 3 / 8;
+    auto P = [](int x, int y) { return lv_point_precise_t{static_cast<lv_value_precise_t>(x), static_cast<lv_value_precise_t>(y)}; };
+    lv_draw_triangle_dsc_t tri;
+    lv_draw_triangle_dsc_init(&tri);
+    tri.color = UiColorForeground();
+    tri.opa = LV_OPA_COVER;
+    const lv_point_precise_t q[4] = {P(a.x1 + span, a.y1), P(a.x2 + 1, a.y1), P(a.x2 + 1, a.y2 + 1), P(a.x1, a.y2 + 1)};
+    tri.p[0] = q[0]; tri.p[1] = q[1]; tri.p[2] = q[2];
+    lv_draw_triangle(lv_event_get_layer(e), &tri);
+    tri.p[1] = q[2]; tri.p[2] = q[3];
+    lv_draw_triangle(lv_event_get_layer(e), &tri);
+}
+
+static lv_obj_t* Box(lv_obj_t* parent, lv_coord_t w, lv_coord_t h, bool border) {
+    lv_obj_t* box = lv_obj_create(parent);
+    lv_obj_remove_style_all(box);
+    lv_obj_set_size(box, w, h);
+    if (border) {
+        lv_obj_set_style_border_color(box, UiColorForeground(), 0);
+        lv_obj_set_style_border_width(box, kBorder, 0);
+    }
+    lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+    return box;
+}
+
+static lv_obj_t* Caption(lv_obj_t* parent, const char* text, lv_coord_t x, lv_coord_t y) {
+    lv_obj_t* label = lv_label_create(parent);
+    lv_label_set_text(label, text);
+    lv_obj_set_style_text_font(label, UiFont(UiFontRole::Caption), 0);
+    lv_obj_set_pos(label, x, y);
+    lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
+    return label;
+}
+
+static void RefreshCount() {
+    if (s_ui.count == nullptr || s_ui.input == nullptr) {
+        return;
+    }
+    const char* text = lv_textarea_get_text(s_ui.input);
+    unsigned chars = 0;
+    for (const char* p = text; *p; ++p) {
+        chars += (static_cast<unsigned char>(*p) & 0xC0) != 0x80;   // 只数 UTF-8 首字节
+    }
+    lv_label_set_text_fmt(s_ui.count, "%u / %u", chars, static_cast<unsigned>(kSmsMaxTextChars));
+}
+
+// 一列排开的容器：键盘弹出时公共层把它压矮（ScreenKeyboardBindInput 的 content），最下面那条始终在键盘上面
+static lv_obj_t* Column(lv_obj_t* parent, const PhoneViewArea& area, lv_coord_t pad_hor, lv_coord_t gap) {
+    lv_obj_t* col = lv_obj_create(parent);
+    lv_obj_remove_style_all(col);
+    lv_obj_set_size(col, area.width, area.height);
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_hor(col, pad_hor, 0);
+    lv_obj_set_style_pad_row(col, gap, 0);
+    lv_obj_clear_flag(col, static_cast<lv_obj_flag_t>(LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE));
+    return col;
+}
+
+// 会话：底部直角描边栏，左边输入，右边黑色斜切「发送」
+static void CreateThreadBar(lv_obj_t* parent, lv_coord_t w) {
+    lv_obj_t* bar = Box(parent, w, kBarH, true);
+    lv_obj_set_style_margin_left(bar, kSide, 0);
+    s_ui.composer = bar;
+    s_ui.input = PhoneCreateSingleLineInput(bar, LangString_SMS_INPUT_HINT, 0, kBarH - 2 * kBorder - 8);
+    lv_obj_add_event_cb(s_ui.input, OpenKeyboard, LV_EVENT_CLICKED, s_ui.input);
+    lv_obj_add_event_cb(bar, OpenKeyboard, LV_EVENT_CLICKED, s_ui.input);
+    lv_obj_add_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t* send = lv_obj_create(bar);
+    lv_obj_remove_style_all(send);
+    lv_obj_set_size(send, LV_SIZE_CONTENT, lv_pct(100));
+    lv_obj_set_style_pad_left(send, (kBarH - 2 * kBorder) * 3 / 8 + 22, 0);
+    lv_obj_set_style_pad_right(send, 30, 0);
+    lv_obj_clear_flag(send, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(send, LV_OBJ_FLAG_CLICKABLE);
+    HapticAttachClick(send);
+    lv_obj_add_event_cb(send, DrawSendSlant, LV_EVENT_DRAW_MAIN, nullptr);
+    lv_obj_add_event_cb(send, OnSendClicked, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* label = lv_label_create(send);
+    lv_label_set_text(label, LangString_ASSISTANT_SEND);
+    lv_obj_set_style_text_font(label, UiFont(UiFontRole::Emphasis), 0);
+    lv_obj_set_style_text_color(label, UiColorBackground(), 0);
+    lv_obj_center(label);
+    lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_align(send, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_update_layout(send);
+    lv_obj_set_width(s_ui.input, w - 2 * kBorder - lv_obj_get_width(send) - 20);
+    lv_obj_align(s_ui.input, LV_ALIGN_LEFT_MID, 16, 0);
+    s_ui.send = send;
+}
+
+// 新信息：收件人 + 通讯录、撑满的内容框、斜切「取消 | 发送」
+static void CreateComposeForm(const PhoneViewArea& area) {
+    const lv_coord_t w = area.width - 2 * kSide;
+    s_ui.root = Column(area.root, area, kSide, 8);
+    lv_obj_set_style_pad_top(s_ui.root, 8, 0);
+    lv_obj_t* col = s_ui.root;
+    Caption(col, ZhEn("收件人", "To"), 0, 0);
+
+    constexpr lv_coord_t kPickW = 150;
+    lv_obj_t* to_row = Box(col, w, kFieldH, false);
+    lv_obj_t* to_box = Box(to_row, w - kPickW - 16, kFieldH, true);
+    lv_obj_add_flag(to_box, LV_OBJ_FLAG_CLICKABLE);
+    s_ui.recipient_input = PhoneCreateSingleLineInput(to_box, LangString_SMS_RECIPIENT_HINT,
+        w - kPickW - 16 - 2 * kBorder - 32, kFieldH - 2 * kBorder - 8);
+    lv_obj_align(s_ui.recipient_input, LV_ALIGN_LEFT_MID, 16, 0);
+    lv_obj_add_event_cb(s_ui.recipient_input, OpenKeyboard, LV_EVENT_CLICKED, s_ui.recipient_input);
+    lv_obj_add_event_cb(to_box, OpenKeyboard, LV_EVENT_CLICKED, s_ui.recipient_input);
+    lv_obj_t* pick = Box(to_row, kPickW, kFieldH, true);
+    lv_obj_set_x(pick, w - kPickW);
+    lv_obj_add_flag(pick, LV_OBJ_FLAG_CLICKABLE);
+    HapticAttachClick(pick);
+    lv_obj_add_event_cb(pick, [](lv_event_t*) { ShowContactPicker(); }, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* pick_label = lv_label_create(pick);
+    lv_label_set_text(pick_label, LangString_PHONE_TAB_CONTACTS);
+    lv_obj_set_style_text_font(pick_label, UiFont(UiFontRole::Caption), 0);
+    lv_obj_center(pick_label);
+    lv_obj_clear_flag(pick_label, LV_OBJ_FLAG_CLICKABLE);
+
+    lv_obj_t* cap_row = Box(col, w, lv_font_get_line_height(UiFont(UiFontRole::Caption)), false);
+    lv_obj_set_style_margin_top(cap_row, 16, 0);
+    Caption(cap_row, ZhEn("内容", "Message"), 0, 0);
+    s_ui.count = Caption(cap_row, "", 0, 0);
+    lv_obj_align(s_ui.count, LV_ALIGN_TOP_RIGHT, 0, 0);
+
+    lv_obj_t* body = Box(col, w, 0, true);
+    lv_obj_set_flex_grow(body, 1);
+    lv_obj_set_style_min_height(body, kFieldH, 0);
+    lv_obj_set_style_pad_hor(body, 16, 0);
+    lv_obj_set_style_pad_ver(body, 14, 0);
+    lv_obj_add_flag(body, LV_OBJ_FLAG_CLICKABLE);
+    s_ui.composer = body;
+    s_ui.input = lv_textarea_create(body);
+    lv_obj_remove_style_all(s_ui.input);
+    lv_obj_set_style_text_font(s_ui.input, UiFont(), 0);
+    lv_obj_set_style_text_line_space(s_ui.input, 8, 0);
+    lv_textarea_set_placeholder_text(s_ui.input, LangString_SMS_INPUT_HINT);
+    lv_textarea_set_max_length(s_ui.input, kSmsMaxTextChars);
+    lv_obj_set_size(s_ui.input, lv_pct(100), lv_pct(100));
+    ScreenKeyboardPrepareInput(s_ui.input);
+    lv_obj_add_event_cb(s_ui.input, OpenKeyboard, LV_EVENT_CLICKED, s_ui.input);
+    lv_obj_add_event_cb(body, OpenKeyboard, LV_EVENT_CLICKED, s_ui.input);
+    lv_obj_add_event_cb(s_ui.input, [](lv_event_t*) { RefreshCount(); }, LV_EVENT_VALUE_CHANGED, nullptr);
+    RefreshCount();
+
+    const char* labels[] = {LangString_COMMON_CANCEL, LangString_ASSISTANT_SEND};
+    lv_obj_t* acts = ValetSlantCreate(col, w, kActsH, labels, 2, 0b10u, false, [](lv_event_t* e) {
+        if (ValetSlantIndex(e) == 1) {
+            OnSendClicked(e);
+        } else if (!s_ui.sending) {
+            CloseKeyboard();
+            SmsShellShowMessages();
+        }
+    });
+    lv_obj_set_style_margin_top(acts, 16, 0);
+    s_ui.send = ValetSlantCell(acts, 1);
+}
+
 void SmsThreadViewCreate(const PhoneViewArea& area, const std::string& number) {
     s_ui = {};
-    const auto inset = ScreenPageInset(kPhoneListPad);
     s_ui.number = number;
-    const lv_coord_t editor_top = number.empty() ? kPhoneListBarH + kPhoneListBarGap : 0;
-    const lv_coord_t height = area.height - editor_top;
     if (number.empty()) {
-        auto* title = lv_label_create(area.root);
-        lv_label_set_text(title, LangString_SMS_RECIPIENT);
-        lv_obj_set_style_text_font(title, UiFont(), 0);
-        lv_obj_set_pos(title, inset, (kPhoneListBarH - UiFont()->line_height) / 2);
-        const lv_coord_t input_x = inset + ScreenMeasureTextWidth(UiFont(), LangString_SMS_RECIPIENT) + UiSx(8);
-        const lv_coord_t recipient_width = area.width - input_x - inset - UiSx(40) - UiSx(8);
-        auto* recipient_box = PhoneCreateOutlinedButton(area.root, recipient_width,
-                                                       kPhoneListBarH, UiSx(10));
-        lv_obj_set_x(recipient_box, input_x);
-        s_ui.recipient_input = PhoneCreateSingleLineInput(recipient_box, LangString_SMS_RECIPIENT_HINT,
-            recipient_width - UiSx(20), kPhoneListBarH - UiSy(8));
-        lv_obj_align(s_ui.recipient_input, LV_ALIGN_LEFT_MID, UiSx(10), 0);
-        lv_obj_add_event_cb(s_ui.recipient_input, OpenKeyboard, LV_EVENT_CLICKED, s_ui.recipient_input);
-        lv_obj_add_event_cb(recipient_box, OpenKeyboard, LV_EVENT_CLICKED, s_ui.recipient_input);
-        auto* pick = PhoneCreateOutlinedButton(area.root, UiSx(40), kPhoneListBarH, UiSx(10));
-        lv_obj_set_x(pick, area.width - inset - UiSx(40));
-        auto* label = lv_label_create(pick);
-        lv_label_set_text(label, "+");
-        lv_obj_set_style_text_font(label, UiFont(), 0);
-        lv_obj_center(label);
-        lv_obj_add_event_cb(pick, [](lv_event_t*) { ShowContactPicker(); }, LV_EVENT_CLICKED, nullptr);
+        CreateComposeForm(area);
+        return;
     }
-    s_ui.root = lv_obj_create(area.root);
-    lv_obj_remove_style_all(s_ui.root);
-    lv_obj_clear_flag(s_ui.root, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_size(s_ui.root, area.width, height);
-    lv_obj_set_y(s_ui.root, editor_top);
-    lv_obj_set_flex_flow(s_ui.root, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_hor(s_ui.root, inset, 0);
-    lv_obj_set_style_pad_bottom(s_ui.root, kGap, 0);
-    lv_obj_set_style_pad_row(s_ui.root, kGap, 0);
+    s_ui.root = Column(area.root, area, 0, kGap);
     auto* list = lv_obj_create(s_ui.root);
     lv_obj_remove_style_all(list);
     lv_obj_clear_flag(list, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_size(list, lv_pct(100), 0);
+    lv_obj_set_size(list, area.width, 0);
     lv_obj_set_flex_grow(list, 1);
-    s_ui.input = PhoneCreateSingleLineInput(s_ui.root, LangString_SMS_INPUT_HINT, 0, kPhoneListBarH - UiSy(8));
-    s_ui.composer = ScreenKeyboardCreateInputBar(s_ui.root, s_ui.input, kPhoneListBarH, OnSendClicked);
-    lv_obj_add_event_cb(s_ui.input, OpenKeyboard, LV_EVENT_CLICKED, s_ui.input);
-    if (!number.empty()) {
-        s_ui.chat.Create(list, {LangString_SMS_ME, s_ui.number.c_str(), LangString_SMS_EMPTY,
-                                    LangString_COMMON_MEMORY_RETRY});
-        lv_obj_add_event_cb(list, [](lv_event_t*) { s_ui.chat.Resize(); }, LV_EVENT_SIZE_CHANGED, nullptr);
-        lv_obj_add_event_cb(list, [](lv_event_t*) {
-            if (auto* input = lv_indev_active()) {
-                lv_point_t point{};
-                lv_indev_get_point(input, &point);
-                s_ui.chat.TurnPage(point.x < LV_HOR_RES / 2 ? -1 : 1);
-            }
-        }, LV_EVENT_CLICKED, nullptr);
-    }
+    CreateThreadBar(s_ui.root, area.width - 2 * kSide);
+    lv_obj_update_layout(s_ui.root);
+    s_ui.chat.Create(list, {LangString_SMS_ME, s_ui.number.c_str(), LangString_SMS_EMPTY,
+                            LangString_COMMON_MEMORY_RETRY, nullptr, nullptr, true});
+    lv_obj_add_event_cb(list, [](lv_event_t*) { s_ui.chat.Resize(); }, LV_EVENT_SIZE_CHANGED, nullptr);
+    lv_obj_add_event_cb(list, [](lv_event_t*) {
+        if (auto* input = lv_indev_active()) {
+            lv_point_t point{};
+            lv_indev_get_point(input, &point);
+            s_ui.chat.TurnPage(point.x < LV_HOR_RES / 2 ? -1 : 1);
+        }
+    }, LV_EVENT_CLICKED, nullptr);
+    lv_obj_add_flag(list, LV_OBJ_FLAG_CLICKABLE);
     PaintMessages(true);
 }
 
@@ -257,6 +405,7 @@ void SmsThreadViewSendFinished(uint32_t sequence, bool sent) {
     SetSending(false);
     if (sent) {
         lv_textarea_set_text(s_ui.input, "");
+        RefreshCount();
         if (s_ui.number.empty()) {
             SmsShellShowThread(s_ui.send_number);
         } else {
