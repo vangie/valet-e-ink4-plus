@@ -2057,12 +2057,10 @@ function smsList() {
     .filter(({name, number, last, unread}) =>
       (tab === "unread" ? unread > 0 : true) &&
       (!q || name.includes(q) || number.includes(q) || last.includes(q)));
-  // 会话行：斜切方块头像（与首页斜切格同方向）+ 名字/摘要 + 右侧时间+未读方块
+  // 会话行：名字/摘要 + 右侧时间+未读方块（不放首字头像，黑块占地方又看不出是谁）
   const rows = list.map(({name, number, last, time, unread}) => {
-    const initials = Array.from(name).slice(0, 1).join("").toUpperCase();
     const badge = unread ? `<i class="v-sms-badge">${unread}</i>` : "";
     return `<button class="v-sms-row${unread ? " unread" : ""}" data-sms-thread="${esc(number)}">
-      <span class="v-sms-av">${esc(initials)}</span>
       <span class="v-sms-body"><b>${esc(name)}</b><em>${esc(last)}</em></span>
       <span class="v-sms-meta">${badge}<small>${esc(time)}</small></span>
     </button>`;
