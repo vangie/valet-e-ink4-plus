@@ -741,15 +741,29 @@ const OFFICIAL_FILES = {
     {name: "MiSans-Bold.ttf", dir: false, size: "4.1 MB"},
   ],
   "壁纸": [
+    {name: "旅行", dir: true},
     {name: "山水.png", dir: false, size: "1.1 MB"},
     {name: "水墨.png", dir: false, size: "0.9 MB"},
   ],
+  "壁纸/旅行": [
+    {name: "2024", dir: true},
+    {name: "西湖.png", dir: false, size: "1.3 MB"},
+  ],
+  "壁纸/旅行/2024": [
+    {name: "西湖冬雪.png", dir: false, size: "1.2 MB"},
+    {name: "灵隐.png", dir: false, size: "0.8 MB"},
+  ],
 };
+function officialFilesCrumb(path) {
+  const all = ["存储卡", ...path];
+  if (all.length <= 3) return all.join(" / ");
+  return `${all[0]} / … / ${all[all.length - 1]}`;
+}
 function files() {
   const path = state.filesPath || [];
-  const cur = path[path.length - 1] || "";
+  const cur = path.join("/");
   const entries = OFFICIAL_FILES[cur] || [];
-  const crumbs = ["存储卡", "根目录", ...path].join(" / ");
+  const crumbs = officialFilesCrumb(path);
   const parentRow = path.length ? `<div class="sim-phone-row"><button class="sim-phone-row-label" data-file-up><span class="sim-phone-row-copy"><b>${L("上一级", "Parent folder")}</b></span></button></div>` : "";
   const rows = entries.map(({name, dir, size}) => `<div class="sim-phone-row" data-file-row="${esc(name)}">
       <button class="sim-phone-row-label" data-file="${esc(name)}"><span class="sim-phone-avatar">${dir ? ic("folder") : ic("file")}</span><span class="sim-phone-row-copy"><b>${esc(name)}</b></span></button>
@@ -995,7 +1009,7 @@ panel.addEventListener("click", (event) => {
   if (state.screen === "files") {
     const file = event.target.closest("[data-file]");
     if (file) {
-      const entry = Object.values(OFFICIAL_FILES).flat().find(e => e.name === file.dataset.file);
+      const entry = (OFFICIAL_FILES[(state.filesPath || []).join("/")] || []).find(e => e.name === file.dataset.file);
       if (entry && entry.dir) { state.filesPath = [...(state.filesPath || []), entry.name]; return render(); }
       log(`官方文件管理：${entry ? "打开 " + entry.name : "点 " + file.dataset.file}。`);
       return;

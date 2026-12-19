@@ -2080,27 +2080,59 @@ function smsList() {
 // ── 2.0.92 文件管理器（files_screen.cc）
 // 功能：目录浏览、面包屑导航、多选、删除确认、重命名、移动、新建文件夹、搜索、排序
 // Valet 适配：路径面包屑在副标题、文件夹/文件用斜切格（和应用页一致）、长按多选用斜切 checkbox
+// 文件管理的演示数据按完整路径存（"" 是根目录），方便演示深目录。
+const V2_FILES = {
+  "": [
+    {name: "阅读字体", type: "dir", modified: "12-15"},
+    {name: "壁纸", type: "dir", modified: "12-10"},
+    {name: "阅读计时.elf", type: "file", size: "128 KB", modified: "12-01"},
+    {name: "extended-fonts.fontpack", type: "file", size: "12.4 MB", modified: "11-20"},
+  ],
+  "阅读字体": [
+    {name: "MiSans-Regular.ttf", type: "file", size: "4.2 MB", modified: "12-15"},
+    {name: "MiSans-Bold.ttf", type: "file", size: "4.1 MB", modified: "12-15"},
+  ],
+  "壁纸": [
+    {name: "旅行", type: "dir", modified: "12-10"},
+    {name: "山水.png", type: "file", size: "1.1 MB", modified: "12-10"},
+    {name: "水墨.png", type: "file", size: "0.9 MB", modified: "12-08"},
+  ],
+  "壁纸/旅行": [
+    {name: "2024", type: "dir", modified: "12-10"},
+    {name: "西湖.png", type: "file", size: "1.3 MB", modified: "12-09"},
+  ],
+  "壁纸/旅行/2024": [
+    {name: "西湖冬雪.png", type: "file", size: "1.2 MB", modified: "12-09"},
+    {name: "灵隐.png", type: "file", size: "0.8 MB", modified: "12-07"},
+  ],
+};
+
+// 面包屑：和固件 screen_breadcrumb.cc 一样，放不下时保留根目录和当前目录，中间的从旧的开始折成 …。
+// 宽度按字估（中文 9px、其余 5px，分隔符 12px），页头里「文件管理」右边大约 124px。
+function v2FilesCrumb(path) {
+  const all = ["metalio", "e-ink", ...path];
+  const w = (t) => Array.from(t).reduce((n, c) => n + (c.charCodeAt(0) > 0x2e7f ? 9 : 5), 0);
+  const sep = 12, avail = 124;
+  const total = (list) => list.reduce((n, t) => n + w(t), 0) + sep * (list.length - 1);
+  if (total(all) > avail && all.length > 2) {
+    // 根目录 + … + 尽可能多的末尾目录（当前目录一定在）
+    let keep = [all[all.length - 1]];
+    for (let i = all.length - 2; i >= 1; --i) {
+      const next = [all[i], ...keep];
+      if (total([all[0], "…", ...next]) > avail) break;
+      keep = next;
+    }
+    const items = [`<span>${esc(all[0])}</span>`, `<i>…</i>`, ...keep.map((t) => `<span>${esc(t)}</span>`)];
+    return items.join("<i> / </i>");
+  }
+  return all.map((t) => esc(t)).join(" / ");
+}
+
 function fileManager() {
   const path = state.filesPath || [];
-  const FILES_DATA = {
-    "": [
-      {name: "阅读字体", type: "dir", size: "—", modified: "12-15"},
-      {name: "壁纸", type: "dir", size: "—", modified: "12-10"},
-      {name: "阅读计时.elf", type: "file", size: "128 KB", modified: "12-01"},
-      {name: "extended-fonts.fontpack", type: "file", size: "12.4 MB", modified: "11-20"},
-    ],
-    "阅读字体": [
-      {name: "MiSans-Regular.ttf", type: "file", size: "4.2 MB", modified: "12-15"},
-      {name: "MiSans-Bold.ttf", type: "file", size: "4.1 MB", modified: "12-15"},
-    ],
-    "壁纸": [
-      {name: "山水.png", type: "file", size: "1.1 MB", modified: "12-10"},
-      {name: "水墨.png", type: "file", size: "0.9 MB", modified: "12-08"},
-    ],
-  };
-  const curKey = path[path.length - 1] || "";
-  const files = FILES_DATA[curKey] || [];
-  const breadcrumb = ["metalio", "e-ink", ...path].join(" / ");
+  const curKey = path.join("/");
+  const files = V2_FILES[curKey] || [];
+  const breadcrumb = v2FilesCrumb(path);
   // 行式列表：图标 + 完整文件名（省得截断）+ 大小/修改时间；文件夹右侧箭头进下一级
   const folderIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h3.17a2 2 0 0 1 1.42.59l1 1A2 2 0 0 0 11.99 8H19a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`;
   const fileIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`;
@@ -2317,9 +2349,8 @@ panel.addEventListener("click", (e) => {
   }
   if ((el = hit("[data-file]"))) {
     const name = el.dataset.file;
-    // 点文件夹就进去，点文件暂时 log 一下
-    const FILES_DATA = { "": ["阅读字体", "壁纸"], "阅读字体": [], "壁纸": [] };
-    if ((FILES_DATA[state.filesPath.join("/")] || []).includes(name)) {
+    const entry = (V2_FILES[(state.filesPath || []).join("/")] || []).find((f) => f.name === name);
+    if (entry && entry.type === "dir") {
       state.filesPath = [...state.filesPath, name]; return render();
     }
     log(L(`文件：${name}（真机上可以打开或长按多选）`, `File: ${name} (open or long-press to select)`));
