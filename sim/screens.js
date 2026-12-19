@@ -805,10 +805,11 @@ function phoneGlyph(name) {
 }
 function phoneNumberText(number) { return number.replace(/^(1\d{2})(\d{4})(\d{4})$/, "$1 $2 $3"); }
 function phoneEmpty(text) { return `<p class="sim-phone-empty">${text}</p>`; }
-function phoneListRow(number, name, detail, index, day = "") {
+function phoneListRow(number, name, detail, index, day = "", valet = false) {
   const avatar = name ? esc(Array.from(name)[0].toUpperCase()) : phoneGlyph("user");
   const title = esc(name || phoneNumberText(number));
-  const label = `<span class="sim-phone-avatar">${avatar}</span><span class="sim-phone-row-copy"><b>${title}</b><small>${detail}</small></span>`;
+  // 新设计不放首字头像：认不出是谁，还占一列
+  const label = `${valet ? "" : `<span class="sim-phone-avatar">${avatar}</span>`}<span class="sim-phone-row-copy"><b>${title}</b><small>${detail}</small></span>`;
   return `<div class="sim-phone-row">
     ${index === undefined ? `<div class="sim-phone-row-label">${label}</div>` : `<button class="sim-phone-row-label" data-phone-edit="${index}">${label}</button>`}
     ${day ? `<small class="sim-phone-day">${esc(day)}</small>` : ""}
@@ -852,11 +853,11 @@ function phone({valet = false} = {}) {
     content = `<div class="sim-phone-filters">${[["all", L("全部", "All")], ["missed", L("未接", "Missed")]].map(([id, label]) => `<button data-phone-filter="${id}" aria-pressed="${(id === "missed") === phoneDemo.missed}">${label}</button>`).join("")}</div>
       <div class="sim-phone-list">${phoneDemo.history.filter(({kind}) => !phoneDemo.missed || kind === "missed").map(({number, date, kind}) => phoneListRow(number,
         phoneDemo.contacts.find(contact => contact.number === number)?.name, kind === "missed" ? L("未接", "Missed") : kind === "in" ? L("已接", "Incoming") : `${phoneGlyph("up")}${L("已拨", "Outgoing")}`, undefined,
-        date.toLocaleDateString(L("zh-CN", "en"), {weekday: "short"}))).join("") || phoneEmpty(L("暂无通话记录", "No calls yet"))}</div>`;
+        date.toLocaleDateString(L("zh-CN", "en"), {weekday: "short"}), valet)).join("") || phoneEmpty(L("暂无通话记录", "No calls yet"))}</div>`;
   } else if (phoneDemo.tab === "contacts") {
     const search = L("搜索姓名或号码", "Search name or number");
     content = `<div class="sim-phone-search"><label>${ic("search")}<input type="search" data-phone-search aria-label="${search}" placeholder="${search}"></label><button data-phone-action="add"><span aria-hidden="true">+</span>${L("新增联系人", "New contact")}</button></div>
-      <div class="sim-phone-list">${phoneDemo.contacts.length ? phoneDemo.contacts.map(({name, number}, index) => phoneListRow(number, name, esc(phoneNumberText(number)), index)).join("") : phoneEmpty(L("暂无联系人<br>点击右上角 + 新增", "No contacts.<br>Tap + to add one."))}
+      <div class="sim-phone-list">${phoneDemo.contacts.length ? phoneDemo.contacts.map(({name, number}, index) => phoneListRow(number, name, esc(phoneNumberText(number)), index, "", valet)).join("") : phoneEmpty(L("暂无联系人<br>点击右上角 + 新增", "No contacts.<br>Tap + to add one."))}
       ${phoneDemo.contacts.length ? `<p class="sim-phone-empty" data-phone-no-match hidden>${L("未找到匹配的联系人", "No matching contacts.")}</p>` : ""}</div>`;
   } else {
     const contact = phoneDemo.contacts[phoneDemo.edit];
