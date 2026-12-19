@@ -315,8 +315,8 @@ def main():
     p = sub.add_parser("sdlog"); p.add_argument("path")
     p = sub.add_parser("at", help="send one AT command to the 4G modem (not ATD; use `phone dial`)")
     p.add_argument("line"); p.add_argument("--ms", type=int, default=3000)
-    p = sub.add_parser("phone", help="phone app call state: status | hangup | dial NUMBER (places a real call)")
-    p.add_argument("op", choices=["status", "hangup", "dial", "exp"]); p.add_argument("number", nargs="?", default="")
+    p = sub.add_parser("phone", help="phone app call state: status | hangup | dial NUMBER (places a real call) | ring [NUMBER] (fake incoming call, screen only)")
+    p.add_argument("op", choices=["status", "hangup", "dial", "exp", "ring"]); p.add_argument("number", nargs="?", default="")
     p = sub.add_parser("assistant-url"); p.add_argument("url")
     p = sub.add_parser("assistant-name", help="rename an assistant (by its current name); keeps address and credentials")
     p.add_argument("old"); p.add_argument("new")
@@ -325,6 +325,7 @@ def main():
     p = sub.add_parser("voiceprobe", help="play <url>/play.raw, record, upload mic/ref to <url>/upload"); p.add_argument("url")
     p = sub.add_parser("audioprobe", help="measure speaker-to-mic delay (home screen, idle)"); p.add_argument("--stall", type=int, default=0); p.add_argument("--amp", type=int, default=0)
     sub.add_parser("droplink", help="close the link to the assistant (test call reconnection)")
+    p = sub.add_parser("sms", help="sample SMS conversations: demo | clear"); p.add_argument("op", choices=["demo", "clear"])
     p = sub.add_parser("todos", help="fill the to-do cache with N sample items (0 = empty)"); p.add_argument("n", type=int, nargs="?", default=6)
     p = sub.add_parser("booktool", help='run a book tool on the open book: booktool \'{"op":"search","query":"宋万"}\''); p.add_argument("request")
     p = sub.add_parser("wifi", help="save a Wi-Fi network as preferred and reconnect"); p.add_argument("ssid"); p.add_argument("password")
@@ -422,6 +423,8 @@ def main():
         dev({"cmd": "audioprobe", "stall": args.stall, "amp": args.amp})
     elif args.command == "droplink":
         dev({"cmd": "droplink"})
+    elif args.command == "sms":
+        dev({"cmd": "sms", "op": args.op})
     elif args.command == "todos":
         dev({"cmd": "todos", "n": args.n})
     elif args.command == "booktool":
@@ -460,7 +463,7 @@ def main():
         print(f"code={reply.get('code')}")
         print(data.decode(errors="replace").replace("|", "\n"))
     elif args.command == "phone":
-        names = ["idle", "preparing", "dialing", "alerting", "active", "ending", "switching_to_4g", "waiting_for_volte"]
+        names = ["idle", "preparing", "dialing", "alerting", "active", "ending", "switching_to_4g", "waiting_for_volte", "incoming", "answering"]
         reply = dev({"cmd": "phone", "op": args.op, "number": args.number})
         phase = reply.get("phase", -1)
         reply["phase_name"] = names[phase] if 0 <= phase < len(names) else "?"

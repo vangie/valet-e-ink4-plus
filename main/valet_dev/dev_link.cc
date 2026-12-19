@@ -34,6 +34,7 @@
 #include "ui/apps/standby/standby_screen.h"
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "business/checklist/checklist_cache.h"
+#include "business/sms/sms_store.h"
 #include "business/muse/muse_ble.h"
 #include "business/muse/muse_protocol.h"
 #include "business/muse/muse_store.h"
@@ -43,6 +44,7 @@
 
 #include <cJSON.h>
 #include <algorithm>
+#include <ctime>
 #include <esp_memory_utils.h>
 #include <freertos/task.h>
 #include <lwip/netdb.h>
@@ -472,6 +474,12 @@ void PhoneCmd(uint32_t id, const std::string& op, const std::string& number) {
         }
     } else if (op == "hangup") {
         PhoneCallHangup();
+    } else if (op == "ring") {
+        // 仅测试版：假来电，只看界面（不碰模组）
+        if (!PhoneCallPreviewIncoming(number.c_str())) {
+            Reply(id, false, ",\"code\":\"BUSY_OR_BAD_NUMBER\"");
+            return;
+        }
     } else if (op == "exp") {
         if (!PhoneCallSetExperiment(static_cast<uint8_t>(atoi(number.c_str())))) {
             Reply(id, false, ",\"code\":\"NO_PHONE_DIAGNOSTICS\"");
@@ -643,6 +651,34 @@ void ValetDevLinkHandle(const char* json) {
             if (i == 4) { strlcpy(it.plan_date, "2026-12-01", sizeof(it.plan_date)); strlcpy(it.plan_time, "15:00", sizeof(it.plan_time)); }
         }
         if (!checklist_cache_replace(items.data(), items.size())) error = "NO_MEMORY";
+    } else if (!strcmp(cmd, "sms")) {
+        // 仅测试版：往短信里放几段示例会话（demo），或删掉这些示例（clear），看列表和会话页的样子
+        static const char* const kNumbers[] = {"13800000001", "13800000002", "10690000003"};
+        const auto* op = cJSON_GetObjectItemCaseSensitive(root, "op");
+        const bool clear = cJSON_IsString(op) && !strcmp(op->valuestring, "clear");
+        for (const char* n : kNumbers) SmsStoreDeleteThread(n);
+        if (!clear) {
+            // 按时间从旧到新写入（存储按写入先后排会话）
+            struct Sample { int who; bool out; int ago_min; bool read; const char* text; };
+            static const Sample kSamples[] = {
+                {2, true, 3000, true, "今晚七点老地方吃饭？"},
+                {2, false, 2990, true, "可以，我晚一点，七点半。"},
+                {1, false, 1500, true, "快递已放到小区东门快递柜，取件码 4821。"},
+                {0, false, 190, true, "周六下午三点到你家，记得带上那本《水浒传》。"},
+                {0, true, 185, true, "好的，我把书放门口了。"},
+                {0, false, 30, false, "到楼下了，门禁密码多少？"},
+            };
+            const int64_t now = time(nullptr);
+            for (const auto& m : kSamples) {
+                SmsMessage msg;
+                msg.direction = m.out ? SmsDirection::Outgoing : SmsDirection::Incoming;
+                msg.number = kNumbers[m.who];
+                msg.text = m.text;
+                msg.time_epoch = now - int64_t(m.ago_min) * 60;
+                msg.read = m.read;
+                if (!SmsStoreAppend(msg)) { error = "WRITE_FAILED"; break; }
+            }
+        }
     } else if (!strcmp(cmd, "droplink")) {
         // 仅测试版：关掉当前和助理的连接（发关闭帧，网关回关闭），看通话能不能自己接回来。
         ValetProtocol::DropLinkForTest();
