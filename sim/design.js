@@ -136,7 +136,7 @@ function sbIcon(name, cls = "sbi") {
 }
 function v2NetGlyph() {
   if (state.link === "4G") return `<i class="sb-sig" aria-label="4G">${sbIcon("cell")}</i>`;
-// 2.0.93 下拉面板余额进度条（QUICK_BALANCE，4G 已连接时显示在下拉面板下部）
+// 2.0.93 下拉面板余额进度条（QUICK_BALANCE）：官方账户套餐额度的剩余百分比，不是话费也不是流量；Wi-Fi 和 4G 都显示（同固件）
   if (!state.wifiNearby && state.linkMode === "wifi") return `<i class="sb-plane" aria-label="${L("Wi-Fi 没连上", "Wi-Fi offline")}">${sbIcon("plane")}</i>`;
   // 省电睡下了（一用网就会连上）：扇形全灰，不画飞机。飞机只代表真的上不了网
   if (state.wifiAsleep) return `<i class="sb-wifi asleep" aria-label="${L("Wi-Fi 休眠中", "Wi-Fi asleep")}">${sbIcon("wifi")}</i>`;
@@ -236,7 +236,7 @@ function v2QuickPanel() {
         ["count", L("全刷间隔", "Full refresh interval"), L(`每 ${state.refreshCount} 次`, `Every ${state.refreshCount}`)],
         ["night", L("显示模式", "Display mode"), state.night === "night" ? L("黑夜", "Night") : L("白天", "Day")],
       ].map(([key, title, value]) => `<button data-quick-screen="${key}"><em>${title}</em><b>${value}</b></button>`).join("")}</div>
-      ${state.link === "4G" ? `<div class="q-balance"><span>${L("余额", "Balance")}</span><div class="q-balance-bar"><div class="q-balance-fill" style="width:${Math.max(0, Math.min(100, state.planBalance || 0))}%"></div></div><b class="q-balance-pct">${state.planBalance <= 0 ? "<0.1%" : (state.planBalance || 0) + "%"}</b></div>` : ""}
+      <div class="q-balance"><span>${L("余额", "Balance")}</span><div class="q-balance-bar"><div class="q-balance-fill" style="width:${Math.max(0, Math.min(100, state.planBalance || 0))}%"></div></div><b class="q-balance-pct">${state.planBalance <= 0 ? "<0.1%" : (state.planBalance || 0) + "%"}</b></div>
       <i class="q-grip"></i>
     </section>`;
 }
