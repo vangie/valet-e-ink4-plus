@@ -790,7 +790,7 @@ function files() {
 }
 
 // The official and Valet views share demo contacts and outgoing calls. No call leaves the browser.
-const phoneDemo = {tab: "dial", number: "", calling: false, connected: false, switching: false, restoreWifi: false, ended: false, history: [], contacts: [], missed: false, edit: null, prefill: "", formBack: "contacts",
+const phoneDemo = {tab: "dial", number: "", calling: false, connected: false, switching: false, restoreWifi: false, ended: false, history: [], contacts: [], missed: false, edit: null, prefill: "", formBack: "contacts", rowMenu: null,
   incoming: false, ringing: false, answering: false, keypad: false, dtmf: "", elapsed: 0};
 const PHONE_GLYPHS = {
   call: '<path fill="currentColor" d="M6.55 2.3A1.8 1.8 0 0 1 8.5 3.5l1.3 3.6a1.8 1.8 0 0 1-.53 2l-1.5 1.25a13 13 0 0 0 5.92 5.92l1.25-1.5a1.8 1.8 0 0 1 2-.53l3.6 1.3a1.8 1.8 0 0 1 1.18 1.95l-.4 2.82a1.8 1.8 0 0 1-1.77 1.55A17.4 17.4 0 0 1 2.15 4.45c0-.89.66-1.65 1.55-1.77z"/>',
@@ -879,7 +879,15 @@ function phone({valet = false} = {}) {
     // 表单的返回：从通话记录来就回通话记录（同固件 s_form_return）
     const formBack = phoneDemo.formBack === "history" ? ["history", L("通话记录", "Recents")] : ["contacts", L("通讯录", "Contacts")];
     const foot = formOpen ? `<footer class="v-foot v-pfoot"><span></span><button data-phone-tab="${formBack[0]}">${ic("back")}${formBack[1]}</button></footer>` : v2Foot();
-    return `${bar()}<main class="sim-phone v-page v-phone" aria-label="${L("电话", "Phone")}">${title}<div class="sim-phone-body">${content}</div>${nav}${foot}</main>`;
+    // 通话记录点一行：底部菜单（同固件 call_log_view.cc ShowRowSheet）
+    const menuNumber = phoneDemo.tab === "history" ? phoneDemo.rowMenu : null;
+    const menuName = menuNumber ? phoneDemo.contacts.find(contact => contact.number === menuNumber)?.name : "";
+    const sheet = menuNumber ? `<div class="v-mask" data-phone-menu-close><div class="v-sheet">
+        <p><b>${esc(menuName || phoneNumberText(menuNumber))}</b>${menuName ? `<br><small>${esc(phoneNumberText(menuNumber))}</small>` : ""}</p>
+        <button class="v-block" data-phone-menu="save">${menuName ? L("修改联系人", "Edit contact") : L("新增联系人", "New contact")}</button>
+        ${v2Slant([['data-phone-menu="delete"', L("删除记录", "Delete")], ['data-phone-menu="close"', L("算了", "Cancel")]])}
+      </div></div>` : "";
+    return `${bar()}<main class="sim-phone v-page v-phone" style="position:relative" aria-label="${L("电话", "Phone")}">${title}<div class="sim-phone-body">${content}</div>${nav}${foot}${sheet}</main>`;
   }
   const nav = phoneDemo.tab === "form" ? "" : `<nav aria-label="${L("电话分栏", "Phone views")}">${tabs.map(([id, text, glyph]) => `<button data-phone-tab="${id}" aria-pressed="${id === phoneDemo.tab}">${phoneGlyph(glyph)}${text}</button>`).join("")}</nav>`;
   return `${bar()}<main class="sim-phone" aria-label="${L("电话", "Phone")}"><div class="sim-phone-body">${content}</div>${nav}</main>`;
@@ -934,6 +942,7 @@ function phoneEndCall() {
   if (state.linkPending) settleLink(L("通话结束", "Call ended"));
 }
 function phoneBack() {
+  if (phoneDemo.rowMenu) { phoneDemo.rowMenu = null; render(); return true; }
   if (phoneDemo.tab !== "form") return false;
   phoneDemo.tab = phoneDemo.formBack === "history" ? "history" : "contacts";
   phoneDemo.formBack = "contacts";
@@ -975,19 +984,30 @@ panel.addEventListener("click", (event) => {
     if (key) { number.value = (number.value + key).slice(0, 20); number.dispatchEvent(new Event("input")); return; }
     if (event.target.closest("input")) pad.hidden = true;   // 点了姓名框：换回系统键盘
   }
+  const menu = event.target.closest("[data-phone-menu]")?.dataset.phoneMenu;
+  if (menu || (event.target.closest("[data-phone-menu-close]") && !event.target.closest(".v-sheet"))) {
+    const number = phoneDemo.rowMenu;
+    phoneDemo.rowMenu = null;
+    if (menu === "save") {
+      // 存进通讯录；已存过的号码打开修改页（同固件 PhoneShellContactFromCallLog）
+      const known = phoneDemo.contacts.findIndex(contact => contact.number === number);
+      phoneDemo.edit = known >= 0 ? known : null;
+      phoneDemo.prefill = known >= 0 ? "" : number;
+      phoneDemo.formBack = "history";
+      phoneDemo.tab = "form";
+    } else if (menu === "delete") {
+      phoneDemo.history = phoneDemo.history.filter(entry => entry.number !== number);
+    }
+    return render();
+  }
   const button = event.target.closest("[data-phone-tab],[data-phone-digit],[data-phone-action],[data-phone-number],[data-phone-filter],[data-phone-edit],[data-phone-save]");
   if (!button) return;
   const {phoneTab, phoneDigit, phoneAction, phoneNumber, phoneFilter, phoneEdit, phoneSave} = button.dataset;
   if (phoneSave !== undefined) {
-    // 通话记录点一行：存进通讯录；已存过的号码打开修改页（同固件 PhoneShellContactFromCallLog）
-    const known = phoneDemo.contacts.findIndex(contact => contact.number === phoneSave);
-    phoneDemo.edit = known >= 0 ? known : null;
-    phoneDemo.prefill = known >= 0 ? "" : phoneSave;
-    phoneDemo.formBack = "history";
-    phoneDemo.tab = "form";
+    phoneDemo.rowMenu = phoneSave;   // 通话记录点一行：先出底部菜单
     return render();
   }
-  if (phoneTab) { phoneDemo.prefill = ""; if (phoneDemo.tab === "form") phoneDemo.formBack = "contacts"; }
+  if (phoneTab) { phoneDemo.prefill = ""; phoneDemo.rowMenu = null; if (phoneDemo.tab === "form") phoneDemo.formBack = "contacts"; }
   if (phoneTab) {
     phoneDemo.tab = phoneTab;
     if (phoneTab === "history") phoneDemo.missed = false;

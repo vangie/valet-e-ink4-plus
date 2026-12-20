@@ -1308,6 +1308,8 @@ div.v-row { box-sizing: border-box; }
 .v-phone button.sim-phone-call:disabled { border: 1px solid var(--g2); color: var(--g1); background: transparent; }
 .v-phone .sim-phone-search, .v-phone .sim-phone-filters { margin-inline: 0; }
 .v-phone .v-subject { margin: 6px 0 4px; }
+.v-phone .v-sheet button.v-block { color: var(--paper); background: var(--ink); clip-path: none; }  /* 通话记录底部菜单：黑块（同固件，直角） */
+.v-phone .v-sheet small { font-size: 9px; color: var(--g1); }
 .v-phone .sim-phone-search { margin-top: 9px; height: 27px; border-radius: 0; border-width: 1.5px; }
 /* 新增联系人：黑底，左边按 Valet 斜切（高度的 3/8，上端朝右），右边贴框；固件 contacts_view.cc DrawAddSlant */
 .v-phone .sim-phone-search button { border-left: 0; margin-right: -0.5px; padding: 0 6px 0 14px; color: var(--paper); background: var(--ink); clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%); }

@@ -22,6 +22,13 @@
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/weather_view.h"
 #include "ui/home/valet_page.h"
+#include "ui/common/runtime/modal.h"
+#include "ui/common/widgets/screen_text.h"
+#include "assets/lang_config.h"
+
+static const char* ZhEnCl(const char* zh, const char* en) {
+    return std::strcmp(LangCurrent(), "zh-CN") == 0 ? zh : en;
+}
 
 static constexpr lv_coord_t kPad = UiSx(23);  // Valet 左右边线 33 px
 static constexpr lv_coord_t kRowH = UiSy(76);
@@ -114,6 +121,47 @@ static std::vector<size_t> CollectGroupIndices(size_t index) {
     return indices;
 }
 
+// 一行合并显示的那组记录（按内容复制，弹框期间有新通话插入也不会按下标误删）
+static std::vector<CallLogEntry> GroupEntries(size_t index) {
+    std::vector<CallLogEntry> targets;
+    const std::vector<size_t> group = CollectGroupIndices(index);
+    targets.reserve(group.size());
+    for (size_t i : group) {
+        targets.push_back((*s_log)[i]);
+    }
+    return targets;
+}
+
+static void RemoveEntries(const std::vector<CallLogEntry>& targets) {
+    const CallLogList log = CallLogGet();
+    if (!log) {
+        ScreenShowToast(LangString_SETTINGS_KEYS_COULD_NOT_SAVE_CHECK_THE_SD_CARD);
+        return;
+    }
+    std::vector<uint8_t> used(targets.size(), 0);
+    std::vector<size_t> indices;
+    indices.reserve(targets.size());
+    for (size_t i = 0; i < log->size(); ++i) {
+        const CallLogEntry& candidate = (*log)[i];
+        for (size_t t = 0; t < targets.size(); ++t) {
+            if (used[t]) {
+                continue;
+            }
+            const CallLogEntry& target = targets[t];
+            if (candidate.direction == target.direction && candidate.start_epoch == target.start_epoch &&
+                candidate.duration_s == target.duration_s &&
+                std::strcmp(candidate.number, target.number) == 0) {
+                used[t] = 1;
+                indices.push_back(i);
+                break;
+            }
+        }
+    }
+    if (indices.empty() || !CallLogRemove(indices.data(), indices.size())) {
+        ScreenShowToast(LangString_SETTINGS_KEYS_COULD_NOT_SAVE_CHECK_THE_SD_CARD);
+    }
+}
+
 static void ShowDeleteDialog(size_t index) try {
     if (s_delete_mask || s_ui.list == nullptr || !s_log || index >= s_log->size()) {
         return;
@@ -123,45 +171,12 @@ static void ShowDeleteDialog(size_t index) try {
     const std::string formatted = PhoneFormatNumber(entry.number);
     const std::string title = std::string(LangString_COMMON_DELETE_CONFIRM) + "\n" +
         (*name == '\0' ? formatted : std::string(name) + "\n" + formatted);
-    const std::vector<size_t> group = CollectGroupIndices(index);
-    if (group.empty()) {
+    std::vector<CallLogEntry> targets = GroupEntries(index);
+    if (targets.empty()) {
         return;
     }
-    // 按记录内容匹配删除，避免确认期间有新通话插入导致按下标误删
-    std::vector<CallLogEntry> targets;
-    targets.reserve(group.size());
-    for (size_t i : group) {
-        targets.push_back((*s_log)[i]);
-    }
-    s_delete_mask = ScreenConfirmDelete(lv_obj_get_screen(s_ui.list), [targets = std::move(targets)] {
-        const CallLogList log = CallLogGet();
-        if (!log) {
-            ScreenShowToast(LangString_SETTINGS_KEYS_COULD_NOT_SAVE_CHECK_THE_SD_CARD);
-            return;
-        }
-        std::vector<uint8_t> used(targets.size(), 0);
-        std::vector<size_t> indices;
-        indices.reserve(targets.size());
-        for (size_t i = 0; i < log->size(); ++i) {
-            const CallLogEntry& candidate = (*log)[i];
-            for (size_t t = 0; t < targets.size(); ++t) {
-                if (used[t]) {
-                    continue;
-                }
-                const CallLogEntry& target = targets[t];
-                if (candidate.direction == target.direction && candidate.start_epoch == target.start_epoch &&
-                    candidate.duration_s == target.duration_s &&
-                    std::strcmp(candidate.number, target.number) == 0) {
-                    used[t] = 1;
-                    indices.push_back(i);
-                    break;
-                }
-            }
-        }
-        if (indices.empty() || !CallLogRemove(indices.data(), indices.size())) {
-            ScreenShowToast(LangString_SETTINGS_KEYS_COULD_NOT_SAVE_CHECK_THE_SD_CARD);
-        }
-    }, title.c_str());
+    s_delete_mask = ScreenConfirmDelete(lv_obj_get_screen(s_ui.list),
+                                        [targets = std::move(targets)] { RemoveEntries(targets); }, title.c_str());
     if (s_delete_mask) {
         lv_obj_null_on_delete(&s_delete_mask);
     }
@@ -170,8 +185,124 @@ static void ShowDeleteDialog(size_t index) try {
     ScreenShowToast(LangString_COMMON_MEMORY_RETRY);
 }
 
+// 点一行弹出的底部菜单（同待办 / 模拟器 v-sheet）：上边一条线，名字或号码；
+// 黑块「存为联系人」（已存过是「修改联系人」），下面「删除记录 / 算了」一个斜切框
+static constexpr lv_coord_t kSheetBtnH = 88;
+struct CallLogSheet {
+    std::string number;
+    std::vector<CallLogEntry> targets;
+};
+static CallLogSheet s_sheet;
+static UiModal s_sheet_modal;
+
+static void CloseSheet() {
+    if (s_delete_mask != nullptr) {
+        lv_obj_delete(s_delete_mask);   // 弹层和删除确认共用一个挂在屏幕上的遮罩
+    }
+}
+
+static lv_obj_t* SheetBlock(lv_obj_t* parent, lv_coord_t width, const char* text, lv_event_cb_t cb) {
+    lv_obj_t* btn = lv_obj_create(parent);
+    lv_obj_remove_style_all(btn);
+    lv_obj_set_size(btn, width, kSheetBtnH);
+    lv_obj_set_style_bg_color(btn, UiColorForeground(), 0);
+    lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
+    lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
+    HapticAttachClick(btn);
+    lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* label = lv_label_create(btn);
+    lv_label_set_text(label, text);
+    lv_obj_set_style_text_font(label, UiFont(UiFontRole::Emphasis), 0);
+    lv_obj_set_style_text_color(label, UiColorBackground(), 0);
+    lv_obj_center(label);
+    ScreenLabelCentreInk(label);
+    lv_obj_clear_flag(label, LV_OBJ_FLAG_CLICKABLE);
+    return btn;
+}
+
+static void ShowRowSheet(size_t index) try {
+    if (s_delete_mask || s_ui.list == nullptr || !s_log || index >= s_log->size()) {
+        return;
+    }
+    const CallLogEntry& entry = (*s_log)[index];
+    s_sheet.number = entry.number;
+    s_sheet.targets = GroupEntries(index);
+    if (s_sheet.targets.empty()) {
+        return;
+    }
+    const char* name = NameFor(entry.number);
+    const std::string formatted = PhoneFormatNumber(entry.number);
+    const bool known = *name != '\0';
+
+    lv_obj_t* mask = lv_obj_create(lv_obj_get_screen(s_ui.list));
+    s_delete_mask = mask;
+    lv_obj_null_on_delete(&s_delete_mask);
+    lv_obj_remove_style_all(mask);
+    lv_obj_set_size(mask, LV_HOR_RES, LV_VER_RES);
+    ScreenApplyPopupDots(mask);
+    lv_obj_clear_flag(mask, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(mask, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(mask, [](lv_event_t* e) {
+        if (lv_event_get_target(e) == lv_event_get_current_target(e)) CloseSheet();
+    }, LV_EVENT_CLICKED, nullptr);
+    s_sheet_modal.Bind(mask, [](void*) { CloseSheet(); });
+
+    const lv_coord_t inner = LV_HOR_RES - 2 * kValetPageSide;
+    lv_obj_t* card = lv_obj_create(mask);
+    lv_obj_remove_style_all(card);
+    lv_obj_set_size(card, LV_HOR_RES, LV_SIZE_CONTENT);
+    lv_obj_align(card, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_style_bg_color(card, UiColorBackground(), 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_side(card, LV_BORDER_SIDE_TOP, 0);
+    lv_obj_set_style_border_width(card, kValetSlantBorder, 0);
+    lv_obj_set_style_border_color(card, UiColorForeground(), 0);
+    lv_obj_set_style_pad_hor(card, kValetPageSide, 0);
+    lv_obj_set_style_pad_top(card, 34, 0);
+    lv_obj_set_style_pad_bottom(card, 40, 0);
+    lv_obj_set_style_pad_row(card, 22, 0);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
+
+    // 名字（没存过就是号码）大字，下面一行小字号码
+    lv_obj_t* title = lv_label_create(card);
+    lv_label_set_text(title, known ? name : formatted.c_str());
+    lv_obj_set_width(title, inner);
+    lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+    lv_obj_set_style_text_font(title, UiFont(UiFontRole::Emphasis), 0);
+    if (known) {
+        lv_obj_t* sub = lv_label_create(card);
+        lv_label_set_text(sub, formatted.c_str());
+        lv_obj_set_style_text_font(sub, UiFont(UiFontRole::Caption), 0);
+        lv_obj_set_style_margin_top(sub, -14, 0);
+    }
+
+    SheetBlock(card, inner, known ? LangString_PHONE_EDIT_TITLE : LangString_PHONE_ADD_TITLE, [](lv_event_t*) {
+        const std::string number = s_sheet.number;
+        CloseSheet();
+        PhoneShellContactFromCallLog(number);
+    });
+    static const char* labels[2];
+    labels[0] = ZhEnCl("删除记录", "Delete");
+    labels[1] = ZhEnCl("算了", "Cancel");
+    ValetSlantCreate(card, inner, kSheetBtnH, labels, 2, 0, false, [](lv_event_t* e) {
+        if (ValetSlantIndex(e) == 0) {
+            const std::vector<CallLogEntry> targets = std::move(s_sheet.targets);
+            CloseSheet();
+            RemoveEntries(targets);
+        } else {
+            CloseSheet();
+        }
+    });
+} catch (const std::bad_alloc&) {
+    ESP_LOGE("PhoneCallLogUi", "operation=row_sheet result=no_memory");
+    ScreenShowToast(LangString_COMMON_MEMORY_RETRY);
+}
+
 // 自行计时长按：与通讯录一致，按住更久且手指基本不动才弹删除；滑动翻页不会误触。
-// 点一下：存进通讯录（已存过的号码打开修改页）。
+// 点一下：弹出底部菜单（存为联系人 / 删除记录）。
 static void OnRowPressEvent(lv_event_t* e) try {
     const lv_event_code_t code = lv_event_get_code(e);
     if (code != LV_EVENT_PRESSED && code != LV_EVENT_PRESSING && code != LV_EVENT_CLICKED) {
@@ -181,7 +312,7 @@ static void OnRowPressEvent(lv_event_t* e) try {
     lv_indev_t* indev = lv_indev_active();
     if (code == LV_EVENT_CLICKED) {
         if (!s_press.moved && !s_press.held && s_log && index < s_log->size()) {
-            PhoneShellContactFromCallLog((*s_log)[index].number);
+            ShowRowSheet(index);
         }
         return;
     }
@@ -285,7 +416,7 @@ static void CreateRow(lv_obj_t* list, size_t index, lv_coord_t row_y, int count,
         lv_obj_set_pos(label, text_x + kArrow + UiSx(10), sub_y);
     }
 
-    // 左侧可点区域：点一下存为联系人，长按删除；右侧拨号按钮独立，避免覆盖
+    // 左侧可点区域：点一下出菜单，长按删除；右侧拨号按钮独立，避免覆盖
     auto* hit = lv_obj_create(parent);
     lv_obj_remove_style_all(hit);
     lv_obj_set_size(hit, width - kPad - kCallBtn - UiSx(8), kRowH);
@@ -404,4 +535,5 @@ void CallLogViewDestroy() {
     s_log.reset();
     s_contacts.reset();
     s_press = {};
+    s_sheet = {};
 }
