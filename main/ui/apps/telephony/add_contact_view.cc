@@ -67,7 +67,7 @@ static void OnSaveClicked(lv_event_t*) try {
     switch (result) {
         case PhoneContactAddResult::Ok:
             ScreenShowToast(LangString_NETWORK_TAB_SAVED);
-            PhoneShellShowContacts();
+            PhoneShellLeaveContactForm();
             return;
         case PhoneContactAddResult::InvalidName:
             message = LangString_PHONE_NAME_HINT;
@@ -102,7 +102,7 @@ static void OnFieldClicked(lv_event_t* e) {
 
 static lv_coord_t CreateField(lv_obj_t* root, lv_coord_t y, const char* label_text, const char* hint,
                               lv_obj_t** box_out, lv_obj_t** input_out, lv_coord_t width) {
-    const auto inset = ScreenPageInset(kPhoneListPad);
+    const auto inset = kPad;  // Valet：和页头、「保存」同一条边线（33 px）
     lv_obj_t* label = lv_label_create(root);
     lv_label_set_text(label, label_text);
     lv_obj_set_style_text_font(label, UiFont(UiFontRole::Emphasis), 0);
@@ -130,7 +130,7 @@ static lv_coord_t CreateField(lv_obj_t* root, lv_coord_t y, const char* label_te
     return y + kFieldH;
 }
 
-void AddContactViewCreate(const PhoneViewArea& area, const PhoneContact* editing) {
+void AddContactViewCreate(const PhoneViewArea& area, const PhoneContact* editing, const std::string& number) {
     s_ui = {};
     s_ui.editing = editing != nullptr;
     PhoneContactsRequestLoad();
@@ -144,6 +144,8 @@ void AddContactViewCreate(const PhoneViewArea& area, const PhoneContact* editing
         s_ui.original_number = editing->number;
         lv_textarea_set_text(s_ui.name_input, editing->name.c_str());
         lv_textarea_set_text(s_ui.number_input, editing->number.c_str());
+    } else if (!number.empty()) {
+        lv_textarea_set_text(s_ui.number_input, number.c_str());
     }
     lv_textarea_set_max_length(s_ui.name_input, 16);
     // 保存时统一校验号码，避免字符过滤被公共输入法误报为内存不足。

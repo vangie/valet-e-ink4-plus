@@ -88,6 +88,8 @@ static uint32_t s_seen_sms_sequence = 0;
 static uint32_t s_seen_contacts = 0;
 static uint32_t s_sms_sync_ticks = 0;
 static PhoneContact s_editing_contact;
+static std::string s_form_number;                 // 新增联系人时预填的号码（从通话记录来）
+static PhoneTab s_form_return = PhoneTab::Contacts;  // 联系人表单保存或返回后回到哪个分栏
 static uint32_t s_seen_call_sequence = 0;
 static uint32_t s_seen_title_sequence = 0;  // 通话页页头按通话阶段换「来电 / 通话」  // 所有电话分栏共用错误通知，避免重复提示
 static PhoneTab s_tab_before_call = PhoneTab::Dialpad;  // 进入通话页前所在分栏，通话结束后恢复
@@ -255,7 +257,7 @@ static void PlaceContent() {
         ValetPageHeadSet(s_ui.head, ZhEn("电话", "Phone"),
                          internal ? LangString_SETTINGS_NET_SIM_INT : LangString_SETTINGS_NET_SIM_EXT);
     }
-    const char* back = form ? TabTitle(PhoneTab::Contacts)
+    const char* back = form ? TabTitle(s_form_return)
                       : (sms && s_tab != PhoneTab::Messages) ? LangString_HOME_APP_SMS
                       : ValetBackName();
     ValetPageFootSetBack(ValetPageFootBackLabel(s_ui.foot), back);
@@ -313,7 +315,7 @@ static void ShowTab(PhoneTab tab) try {
             break;
         case PhoneTab::AddContact:
         case PhoneTab::EditContact:
-            AddContactViewCreate(area, tab == PhoneTab::EditContact ? &s_editing_contact : nullptr);
+            AddContactViewCreate(area, tab == PhoneTab::EditContact ? &s_editing_contact : nullptr, s_form_number);
             break;
         case PhoneTab::Incoming:
             IncomingViewCreate(area);
@@ -623,7 +625,7 @@ static void OnBackClicked(lv_event_t*) {
         return;
     }
     if (IsContactForm(s_tab)) {
-        PhoneShellShowContacts();
+        PhoneShellLeaveContactForm();
     } else {
         ScreenNavigateBack();
     }
@@ -672,7 +674,7 @@ static bool OnVkKey(const char* key) {
         case PhoneTab::AddContact:
         case PhoneTab::EditContact:
             if (prev) {
-                PhoneShellShowContacts();
+                PhoneShellLeaveContactForm();
             }
             return true;
         case PhoneTab::Incoming:
@@ -1266,10 +1268,35 @@ void PhoneShellShowContactForm(const PhoneContact* contact) try {
     if (contact != nullptr) {
         s_editing_contact = *contact;
     }
+    s_form_number.clear();
+    s_form_return = PhoneTab::Contacts;
     RequestTab(contact == nullptr ? PhoneTab::AddContact : PhoneTab::EditContact);
 } catch (const std::bad_alloc&) {
     ESP_LOGE("PhoneUi", "operation=update_ui result=no_memory");
     ScreenShowToast(LangString_COMMON_MEMORY_RETRY);
+}
+
+void PhoneShellContactFromCallLog(const std::string& number) try {
+    const auto contacts = PhoneContactsGet();
+    const PhoneContact* contact = PhoneFindContact(contacts, number.c_str());
+    if (contact != nullptr) {
+        s_editing_contact = *contact;
+        s_form_number.clear();
+    } else {
+        s_form_number = number;
+    }
+    s_form_return = PhoneTab::CallLog;
+    RequestTab(contact != nullptr ? PhoneTab::EditContact : PhoneTab::AddContact);
+} catch (const std::bad_alloc&) {
+    ESP_LOGE("PhoneUi", "operation=update_ui result=no_memory");
+    ScreenShowToast(LangString_COMMON_MEMORY_RETRY);
+}
+
+void PhoneShellLeaveContactForm() {
+    const PhoneTab back = s_form_return;
+    s_form_return = PhoneTab::Contacts;
+    s_form_number.clear();
+    RequestTab(back);
 }
 
 void PhoneShellShowContacts() {

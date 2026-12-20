@@ -790,7 +790,7 @@ function files() {
 }
 
 // The official and Valet views share demo contacts and outgoing calls. No call leaves the browser.
-const phoneDemo = {tab: "dial", number: "", calling: false, connected: false, switching: false, restoreWifi: false, ended: false, history: [], contacts: [], missed: false, edit: null,
+const phoneDemo = {tab: "dial", number: "", calling: false, connected: false, switching: false, restoreWifi: false, ended: false, history: [], contacts: [], missed: false, edit: null, prefill: "", formBack: "contacts",
   incoming: false, ringing: false, answering: false, keypad: false, dtmf: "", elapsed: 0};
 const PHONE_GLYPHS = {
   call: '<path fill="currentColor" d="M6.55 2.3A1.8 1.8 0 0 1 8.5 3.5l1.3 3.6a1.8 1.8 0 0 1-.53 2l-1.5 1.25a13 13 0 0 0 5.92 5.92l1.25-1.5a1.8 1.8 0 0 1 2-.53l3.6 1.3a1.8 1.8 0 0 1 1.18 1.95l-.4 2.82a1.8 1.8 0 0 1-1.77 1.55A17.4 17.4 0 0 1 2.15 4.45c0-.89.66-1.65 1.55-1.77z"/>',
@@ -805,13 +805,13 @@ function phoneGlyph(name) {
 }
 function phoneNumberText(number) { return number.replace(/^(1\d{2})(\d{4})(\d{4})$/, "$1 $2 $3"); }
 function phoneEmpty(text) { return `<p class="sim-phone-empty">${text}</p>`; }
-function phoneListRow(number, name, detail, index, day = "", valet = false) {
+function phoneListRow(number, name, detail, index, day = "", valet = false, save = false) {
   const avatar = name ? esc(Array.from(name)[0].toUpperCase()) : phoneGlyph("user");
   const title = esc(name || phoneNumberText(number));
   // 新设计不放首字头像：认不出是谁，还占一列
   const label = `${valet ? "" : `<span class="sim-phone-avatar">${avatar}</span>`}<span class="sim-phone-row-copy"><b>${title}</b><small>${detail}</small></span>`;
   return `<div class="sim-phone-row">
-    ${index === undefined ? `<div class="sim-phone-row-label">${label}</div>` : `<button class="sim-phone-row-label" data-phone-edit="${index}">${label}</button>`}
+    ${save ? `<button class="sim-phone-row-label" data-phone-save="${esc(number)}">${label}</button>` : index === undefined ? `<div class="sim-phone-row-label">${label}</div>` : `<button class="sim-phone-row-label" data-phone-edit="${index}">${label}</button>`}
     ${day ? `<small class="sim-phone-day">${esc(day)}</small>` : ""}
     <button class="sim-phone-icon-button" data-phone-number="${esc(number)}" aria-label="${L("拨打", "Call")} ${title}">${phoneGlyph("call")}</button>
   </div>`;
@@ -855,7 +855,7 @@ function phone({valet = false} = {}) {
     content = `${valet ? v2Pick(historyFilters, phoneDemo.missed ? "missed" : "all", "data-phone-filter") : `<div class="sim-phone-filters">${historyFilters.map(([id, label]) => `<button data-phone-filter="${id}" aria-pressed="${(id === "missed") === phoneDemo.missed}">${label}</button>`).join("")}</div>`}
       <div class="sim-phone-list">${phoneDemo.history.filter(({kind}) => !phoneDemo.missed || kind === "missed").map(({number, date, kind}) => phoneListRow(number,
         phoneDemo.contacts.find(contact => contact.number === number)?.name, kind === "missed" ? L("未接", "Missed") : kind === "in" ? L("已接", "Incoming") : `${phoneGlyph("up")}${L("已拨", "Outgoing")}`, undefined,
-        date.toLocaleDateString(L("zh-CN", "en"), {weekday: "short"}), valet)).join("") || phoneEmpty(phoneDemo.missed ? L("没有未接来电", "No missed calls") : L("暂无通话记录", "No calls yet"))}</div>`;
+        date.toLocaleDateString(L("zh-CN", "en"), {weekday: "short"}), valet, valet)).join("") || phoneEmpty(phoneDemo.missed ? L("没有未接来电", "No missed calls") : L("暂无通话记录", "No calls yet"))}</div>`;
   } else if (phoneDemo.tab === "contacts") {
     const search = L("搜索姓名或号码", "Search name or number");
     content = `<div class="sim-phone-search"><label>${ic("search")}<input type="search" data-phone-search aria-label="${search}" placeholder="${search}"></label><button data-phone-action="add"><span aria-hidden="true">+</span>${L("新增联系人", "New contact")}</button></div>
@@ -867,7 +867,7 @@ function phone({valet = false} = {}) {
     content = `${valet ? v2Head(title) : `<header class="sim-phone-heading"><button class="sim-phone-icon-button" data-phone-tab="contacts" aria-label="${L("返回", "Back")}">${ic("back")}</button><b>${title}</b></header>`}
       <form data-phone-contact>
         <label>${L("姓名", "Name")}<input name="name" placeholder="${L("请输入姓名", "Enter a name")}" value="${esc(contact?.name || "")}" required maxlength="16"></label>
-        <label>${L("手机号码", "Phone number")}<input name="number" type="tel" placeholder="${L("请输入手机号码", "Enter a phone number")}" value="${esc(contact?.number || "")}" required maxlength="20" pattern="[+]?[0-9#]+"${valet ? ` readonly inputmode="none" data-phone-pad-open` : ""}></label>
+        <label>${L("手机号码", "Phone number")}<input name="number" type="tel" placeholder="${L("请输入手机号码", "Enter a phone number")}" value="${esc(contact?.number || phoneDemo.prefill || "")}" required maxlength="20" pattern="[+]?[0-9#]+"${valet ? ` readonly inputmode="none" data-phone-pad-open` : ""}></label>
         <footer><button type="submit">${L("保存", "Save")}</button></footer>
       </form>${valet ? phoneNumberPad() : ""}`;
   }
@@ -876,7 +876,9 @@ function phone({valet = false} = {}) {
     // 分栏放在下面（页脚上面），大拇指好点；顺序和官方一样：通话记录、通讯录、拨号键盘
     const navItems = [["history", L("通话记录", "Recents"), "clock"], tabs[1], tabs[2]];
     const nav = inCall || formOpen ? "" : `<div class="v-phone-tabs" role="group" aria-label="${L("电话分栏", "Phone views")}">${v2Slant(navItems.map(([id, label, glyph]) => [`data-phone-tab="${id}" aria-pressed="${id === phoneDemo.tab}"`, `${phoneGlyph(glyph)}${label}`]), navItems.findIndex(([id]) => id === phoneDemo.tab))}</div>`;
-    const foot = formOpen ? `<footer class="v-foot v-pfoot"><span></span><button data-phone-tab="contacts">${ic("back")}${L("通讯录", "Contacts")}</button></footer>` : v2Foot();
+    // 表单的返回：从通话记录来就回通话记录（同固件 s_form_return）
+    const formBack = phoneDemo.formBack === "history" ? ["history", L("通话记录", "Recents")] : ["contacts", L("通讯录", "Contacts")];
+    const foot = formOpen ? `<footer class="v-foot v-pfoot"><span></span><button data-phone-tab="${formBack[0]}">${ic("back")}${formBack[1]}</button></footer>` : v2Foot();
     return `${bar()}<main class="sim-phone v-page v-phone" aria-label="${L("电话", "Phone")}">${title}<div class="sim-phone-body">${content}</div>${nav}${foot}</main>`;
   }
   const nav = phoneDemo.tab === "form" ? "" : `<nav aria-label="${L("电话分栏", "Phone views")}">${tabs.map(([id, text, glyph]) => `<button data-phone-tab="${id}" aria-pressed="${id === phoneDemo.tab}">${phoneGlyph(glyph)}${text}</button>`).join("")}</nav>`;
@@ -933,7 +935,9 @@ function phoneEndCall() {
 }
 function phoneBack() {
   if (phoneDemo.tab !== "form") return false;
-  phoneDemo.tab = "contacts";
+  phoneDemo.tab = phoneDemo.formBack === "history" ? "history" : "contacts";
+  phoneDemo.formBack = "contacts";
+  phoneDemo.prefill = "";
   render();
   return true;
 }
@@ -971,9 +975,19 @@ panel.addEventListener("click", (event) => {
     if (key) { number.value = (number.value + key).slice(0, 20); number.dispatchEvent(new Event("input")); return; }
     if (event.target.closest("input")) pad.hidden = true;   // 点了姓名框：换回系统键盘
   }
-  const button = event.target.closest("[data-phone-tab],[data-phone-digit],[data-phone-action],[data-phone-number],[data-phone-filter],[data-phone-edit]");
+  const button = event.target.closest("[data-phone-tab],[data-phone-digit],[data-phone-action],[data-phone-number],[data-phone-filter],[data-phone-edit],[data-phone-save]");
   if (!button) return;
-  const {phoneTab, phoneDigit, phoneAction, phoneNumber, phoneFilter, phoneEdit} = button.dataset;
+  const {phoneTab, phoneDigit, phoneAction, phoneNumber, phoneFilter, phoneEdit, phoneSave} = button.dataset;
+  if (phoneSave !== undefined) {
+    // 通话记录点一行：存进通讯录；已存过的号码打开修改页（同固件 PhoneShellContactFromCallLog）
+    const known = phoneDemo.contacts.findIndex(contact => contact.number === phoneSave);
+    phoneDemo.edit = known >= 0 ? known : null;
+    phoneDemo.prefill = known >= 0 ? "" : phoneSave;
+    phoneDemo.formBack = "history";
+    phoneDemo.tab = "form";
+    return render();
+  }
+  if (phoneTab) { phoneDemo.prefill = ""; if (phoneDemo.tab === "form") phoneDemo.formBack = "contacts"; }
   if (phoneTab) {
     phoneDemo.tab = phoneTab;
     if (phoneTab === "history") phoneDemo.missed = false;
@@ -981,6 +995,8 @@ panel.addEventListener("click", (event) => {
   if (phoneFilter) phoneDemo.missed = phoneFilter === "missed";
   if (phoneAction === "add" || phoneEdit !== undefined) {
     phoneDemo.edit = phoneEdit === undefined ? null : Number(phoneEdit);
+    phoneDemo.prefill = "";
+    phoneDemo.formBack = "contacts";
     phoneDemo.tab = "form";
   }
   if (phoneDigit && !phoneDemo.calling) phoneDemo.number = (phoneDemo.number + phoneDigit).slice(0, 20);
@@ -1007,7 +1023,9 @@ panel.addEventListener("submit", (event) => {
   }
   if (phoneDemo.edit === null) phoneDemo.contacts.push(contact);
   else phoneDemo.contacts[phoneDemo.edit] = contact;
-  phoneDemo.tab = "contacts";
+  phoneDemo.tab = phoneDemo.formBack === "history" ? "history" : "contacts";
+  phoneDemo.formBack = "contacts";
+  phoneDemo.prefill = "";
   render();
 });
 

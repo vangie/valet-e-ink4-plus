@@ -170,14 +170,21 @@ static void ShowDeleteDialog(size_t index) try {
     ScreenShowToast(LangString_COMMON_MEMORY_RETRY);
 }
 
-// 自行计时长按：与通讯录一致，按住更久且手指基本不动才弹删除；滑动翻页不会误触
+// 自行计时长按：与通讯录一致，按住更久且手指基本不动才弹删除；滑动翻页不会误触。
+// 点一下：存进通讯录（已存过的号码打开修改页）。
 static void OnRowPressEvent(lv_event_t* e) try {
     const lv_event_code_t code = lv_event_get_code(e);
-    if (code != LV_EVENT_PRESSED && code != LV_EVENT_PRESSING) {
+    if (code != LV_EVENT_PRESSED && code != LV_EVENT_PRESSING && code != LV_EVENT_CLICKED) {
         return;
     }
     const size_t index = reinterpret_cast<uintptr_t>(lv_event_get_user_data(e));
     lv_indev_t* indev = lv_indev_active();
+    if (code == LV_EVENT_CLICKED) {
+        if (!s_press.moved && !s_press.held && s_log && index < s_log->size()) {
+            PhoneShellContactFromCallLog((*s_log)[index].number);
+        }
+        return;
+    }
     if (code == LV_EVENT_PRESSED) {
         s_press = {};
         s_press.pressed_at = lv_tick_get();
@@ -278,7 +285,7 @@ static void CreateRow(lv_obj_t* list, size_t index, lv_coord_t row_y, int count,
         lv_obj_set_pos(label, text_x + kArrow + UiSx(10), sub_y);
     }
 
-    // 左侧可点区域用于长按删除；右侧拨号按钮独立，避免覆盖
+    // 左侧可点区域：点一下存为联系人，长按删除；右侧拨号按钮独立，避免覆盖
     auto* hit = lv_obj_create(parent);
     lv_obj_remove_style_all(hit);
     lv_obj_set_size(hit, width - kPad - kCallBtn - UiSx(8), kRowH);

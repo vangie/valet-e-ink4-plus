@@ -138,6 +138,14 @@ void PhoneCreateListDivider(lv_obj_t* parent, lv_coord_t x, lv_coord_t y, lv_coo
  */
 void PhoneShellShowContactForm(const PhoneContact* contact = nullptr);
 
+/**
+ * @brief 从通话记录存号码：已在通讯录的号码打开修改页，否则打开新增页并填好号码；保存或返回回到通话记录
+ */
+void PhoneShellContactFromCallLog(const std::string& number);
+
+/** @brief 离开联系人表单：回到打开它的分栏（通讯录或通话记录）；推迟到下一轮 UI 执行。 */
+void PhoneShellLeaveContactForm();
+
 /** @brief 通话开始或结束：通话中藏起分栏，拨号页从页头下面开始。 */
 void PhoneShellSetCallMode(bool calling);
 
@@ -195,8 +203,8 @@ void CellularListViewCloseOverlay();
 void CellularListViewDestroy();
 
 // 联系人表单
-/** @brief 创建联系人表单，「保存」贴在内容区底部；editing 非空时编辑该联系人。 */
-void AddContactViewCreate(const PhoneViewArea& area, const PhoneContact* editing);
+/** @brief 创建联系人表单，「保存」贴在内容区底部；editing 非空时编辑该联系人，否则号码框预填 number。 */
+void AddContactViewCreate(const PhoneViewArea& area, const PhoneContact* editing, const std::string& number = {});
 
 /** @brief 关闭挂在屏幕上的输入键盘浮层；仅在切页时调用，离页删除时随屏幕回收。 */
 void AddContactViewCloseOverlay();
