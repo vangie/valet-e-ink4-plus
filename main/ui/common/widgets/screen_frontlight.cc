@@ -711,5 +711,10 @@ void ScreenFrontlightShow() {
     RefreshRows();
     RefreshScreenTiles();
     s_ui.timer = lv_timer_create(RefreshTiles, 1000, nullptr);
+    // Valet：Wi-Fi 闲着会休眠，余额只在「已连上」时去取；拉开面板就叫醒网络，连上后上面的计时器会去取
+    if (!Board::GetInstance().IsNetworkReady() &&
+        !TaskExecutor::Schedule([] { Board::GetInstance().EnsureNetworkReady(15000); }, TaskDomain::NetworkIo)) {
+        ESP_LOGW(TAG, "operation=plan_balance stage=wake_network result=schedule_failed");
+    }
     if (auto* display = LVAdapterDisplay::Instance()) display->RequestFullOnNextCommit();
 }
