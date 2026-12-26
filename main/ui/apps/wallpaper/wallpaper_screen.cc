@@ -156,9 +156,8 @@ static bool CancelWallpaperBatchForKey(const char* key) {
         (!state.list.multi && !Wallpaper_OperationPending(WallpaperOperation::Delete))) {
         return false;
     }
-    // Valet 页头没有独立的阅读主题管理开关：上一页 / Home 都退出多选。
-    const bool previous_cancels = std::strcmp(key, "vk_prev") == 0;
-    if (!previous_cancels && std::strcmp(key, "vk_home") != 0) {
+    // 返回键与「取消」一致：退出多选/中止删除；阅读主题此前把 vk_prev 留给翻页，导致无法退出管理。
+    if (std::strcmp(key, "vk_prev") != 0 && std::strcmp(key, "vk_home") != 0) {
         return false;
     }
     if (!ScreenLvAsync([](void*) { OnWpMultiCancel(nullptr); })) {

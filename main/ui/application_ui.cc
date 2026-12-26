@@ -8,7 +8,9 @@
 #include "ui/apps/app_store/app_store_screen.h"
 #include "ui/apps/assistant/assistant_screen.h"
 #include "ui/apps/cloud/cloud_screen.h"
+#include "ui/apps/settings/settings_onboarding.h"
 #include "ui/apps/settings/settings_screen.h"
+#include "ui/common/widgets/binding_panel.h"
 #include "ui/apps/workbuddy/workbuddy_screen.h"
 #include "ui/application_ui.h"
 #include "ui/common/widgets/screen_frontlight.h"
@@ -140,6 +142,10 @@ static void PollApplicationNavigation() {
     }
 }
 
+static lv_obj_t* CreateHomeOrGuide() {
+    return OnboardingRequired() ? OnboardingScreen::CreateFromBoot() : HomeScreen::Create();
+}
+
 static lv_obj_t* CreateStartupPage(bool touch_ready, bool defer_restore, bool cellular_hardware,
                                    DisplayUiScreenFactory& pending) {
     s_cellular_hardware = cellular_hardware;
@@ -154,11 +160,11 @@ static lv_obj_t* CreateStartupPage(bool touch_ready, bool defer_restore, bool ce
         }
         return SettingsTestAgingScreen::CreateBootResume();
     }
-    if (defer_restore && BookScreen::LoadBootResume()) {
+    if (OnboardingIsDone() && defer_restore && BookScreen::LoadBootResume()) {
         pending = BookScreen::CreateBootResume;
         return lv_obj_create(nullptr);
     }
-    return HomeScreen::Create();
+    return CreateHomeOrGuide();
 }
 
 static bool IsPageWaveVisible() {
@@ -193,8 +199,9 @@ static void OnIncomingCall() {
 void UiInitializeApplications() {
     ScreenFrontlightSetSettingsPages(SettingsScreen::CreateNetwork, SettingsScreen::CreateProxy);
     BookInstallMissingFontHint();
+    BindingSetPageFactory(SettingsScreen::CreateBinding);
     DisplayUiConfigure({CreateStartupPage, BookScreen::PreparePowerOff, IsPageWaveVisible});
-    ScreenConfigureNavigation({HomeScreen::Create, PrepareApplicationNavigation, StandbyPresentation::IsActive,
+    ScreenConfigureNavigation({CreateHomeOrGuide, PrepareApplicationNavigation, StandbyPresentation::IsActive,
                                OpenNetworkSettings, PollApplicationNavigation});
 #if BOARD_HAS_CELLULAR_VOICE && !CONFIG_PRODUCT_GLOBAL
     PhoneCallSetIncomingListener(OnIncomingCall);
@@ -206,6 +213,7 @@ void UiInitializeApplications() {
 void UiLoadApplicationPreferences() {
     // 板级挂载与 JSON 导入已完成；须在显示和触摸线程创建前预读 Flash。
     HomeScreen::LoadCardStyle();
+    OnboardingLoadFromNvs();
     UiFontRestore();
     BookReaderPrefsEnsureLoaded();
     BookTapZonesEnsureLoaded();
@@ -222,7 +230,7 @@ void UiRollbackPowerOff() {
     if (auto* display = LVAdapterDisplay::Instance()) {
         display->CancelPowerOff();
     }
-    ScreenLoadReplace(HomeScreen::Create());
+    ScreenLoadReplace(CreateHomeOrGuide());
 }
 
 void UiPrepareStandbyOverlay() {

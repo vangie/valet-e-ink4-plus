@@ -61,6 +61,8 @@
 #include "ui/apps/settings/settings_tabs.h"
 #include "business/weather/place.h"
 #include "ui/apps/settings/settings_test/settings_test_tab.h"
+#include "ui/apps/settings/settings_device_binding.h"
+#include "ui/apps/settings/settings_onboarding.h"
 #include "ui/common/drawing/font/fontpack_lvgl.h"
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "ui/common/runtime/haptic_feedback.h"
@@ -94,6 +96,7 @@ enum class SettingsTab : int {
     kFont = 14,     // 系统字体（upstream）
     kStorage = 17,  // Valet: SD card and the way to the USB disk
     kAbout = 10,    // 关于始终放最后
+    kBinding = 19,  // 设备绑定（2.0.94 官方是 18，Valet 的 18 已是来电页）
 };
 
 struct SettingsTabEntry {
@@ -102,6 +105,9 @@ struct SettingsTabEntry {
     void (*build)(lv_obj_t*);  // 在当前设置内容区构建控件
     void (*reset)();           // 清理本Tab资源，空表示无需独立清理
 };
+
+static void BuildAboutPage(lv_obj_t* page);
+static void BuildBindingPage(lv_obj_t* page);
 
 // 诊断 (domestic board): the log, then the tests on the same page.
 static void BuildLogPage(lv_obj_t* page) {
@@ -118,6 +124,7 @@ static const char* s_log_tab_name = "Diagnostics";
 static const char* s_keys_tab_name = "Keys & gestures";
 static const char* s_font_tab_name = "System font";
 static const char* s_storage_tab_name = "Storage & USB";
+static const char* s_about_tab_name = "About";
 static constexpr SettingsTabEntry kTabs[] = {
     {SettingsTab::kNetwork, &LangString_SETTINGS_TAB_NETWORK, SettingsNetworkTab_Build, SettingsNetworkTab_Reset},
     {SettingsTab::kLanguage, &LangString_SETTINGS_TAB_LANGUAGE, SettingsLanguageTab_Build, SettingsLanguageTab_Reset},
@@ -135,10 +142,16 @@ static constexpr SettingsTabEntry kTabs[] = {
     {SettingsTab::kTest, &LangString_SETTINGS_TAB_TEST, SettingsTestTab_Build, nullptr},
     {SettingsTab::kLog, &s_log_tab_name, BuildLogPage, SettingsLogTab_Reset},
     {SettingsTab::kStorage, &s_storage_tab_name, SettingsStoragePage_Build, SettingsStoragePage_Reset},
-    {SettingsTab::kAbout, &LangString_SETTINGS_TAB_ABOUT, SettingsAboutTab_Build, SettingsAboutTab_Reset},
+    {SettingsTab::kBinding, &LangString_BINDING_TITLE, BuildBindingPage, nullptr},
+    {SettingsTab::kAbout, &s_about_tab_name, BuildAboutPage, SettingsAboutTab_Reset},
 };
 static constexpr int kTabCount = sizeof(kTabs) / sizeof(kTabs[0]);
-static_assert(kTabs[kTabCount - 1].id == SettingsTab::kAbout, "about tab must be last");
+
+enum class NetworkOrigin {
+    Settings,
+    Binding,
+    Guide,
+};
 
 struct SettingsShellUi {
     lv_obj_t* content_page = nullptr;
@@ -151,6 +164,8 @@ struct SettingsShellUi {
     bool direct_exit = false; // opened via shortcut from another screen (e.g. Shelf -> [设定]); back exits Settings directly
     bool proxy = false;  // the proxy page (网络 → 代理) is showing
     bool shelf = false;  // the shelf settings page (阅读与字库 → 书架设定) is showing
+    NetworkOrigin network_origin = NetworkOrigin::Settings; // 2.0.94：网络页从引导或绑定页打开时，返回那里
+    bool direct_binding = false; // 2.0.94：从功能提示直接打开绑定页，返回原页面
 };
 
 static SettingsShellUi s_ui;
@@ -176,7 +191,28 @@ static const char* TabTitle(SettingsTab id) {
     return *kTabs[TabIndexOf(id)].name;
 }
 
+static void ShowTab(int index);
+static void SetHeading(const char* text);
+
+// 2.0.94 设备绑定页：从「关于」进入；要联网时打开网络页，返回回到绑定页
+static void BuildBindingPage(lv_obj_t* page) {
+    DeviceBindingBuild(page, [](lv_event_t*) {
+        s_ui.network_origin = NetworkOrigin::Binding;
+        ShowTab(TabIndexOf(SettingsTab::kNetwork));
+        SetHeading(TabTitle(SettingsTab::kNetwork));
+    });
+}
+
+static void BuildAboutPage(lv_obj_t* page) {
+    SettingsAboutTab_Build(page, [](lv_event_t*) {
+        ShowTab(TabIndexOf(SettingsTab::kBinding));
+        SetHeading(TabTitle(SettingsTab::kBinding));
+    });
+}
+
 static ScreenFactory FactoryForTab(SettingsTab id) {
+    if (id == SettingsTab::kBinding && s_ui.direct_binding) return SettingsScreen::CreateBinding;
+    if (id == SettingsTab::kNetwork && s_ui.network_origin == NetworkOrigin::Guide) return SettingsScreen::CreateGuideNetwork;
     if (id == SettingsTab::kNetwork) return SettingsScreen::CreateNetwork;
     if (id == SettingsTab::kConversation) return SettingsScreen::CreateAssistant;
     if (id == SettingsTab::kPager) return SettingsScreen::CreatePager;
@@ -798,6 +834,23 @@ static void ShowOverview() {
 static bool NavigateUp() {
     ScreenCommon_CancelPendingNavigation();
     if (BluetoothScreen::DismissOverlay()) return true;
+    // 2.0.94：网络页从引导或绑定页打开，绑定页从功能提示打开：返回到打开它的地方
+    if (s_ui.content_built && s_ui.active_tab >= 0) {
+        const auto tab = kTabs[s_ui.active_tab].id;
+        if (tab == SettingsTab::kNetwork && s_ui.network_origin == NetworkOrigin::Guide) return false;
+        if (tab == SettingsTab::kNetwork && s_ui.network_origin == NetworkOrigin::Binding) {
+            s_ui.network_origin = NetworkOrigin::Settings;
+            ShowTab(TabIndexOf(SettingsTab::kBinding));
+            SetHeading(TabTitle(SettingsTab::kBinding));
+            return true;
+        }
+        if (tab == SettingsTab::kBinding) {
+            if (s_ui.direct_binding) return false;
+            ShowTab(TabIndexOf(SettingsTab::kAbout));
+            SetHeading(TabTitle(SettingsTab::kAbout));
+            return true;
+        }
+    }
     // The system font page: from a font's preview back to the list first.
     if (s_ui.content_built && s_ui.active_tab >= 0 && kTabs[s_ui.active_tab].id == SettingsTab::kFont &&
         SettingsFontTab_Back()) return true;
@@ -845,6 +898,7 @@ static void OnScreenDeleted(lv_event_t* e) {
     if (lv_event_get_target(e) != s_settings_scr) {
         return;
     }
+    SettingsClearDeviceProfile();
     SettingsLogUpload_Teardown();
     TearDownActiveTab();
     if (s_ui.proxy) SettingsProxyPage_Reset();
@@ -888,7 +942,7 @@ static bool OnSettingsLongKey(const char* key) {
     return true;
 }
 
-static lv_obj_t* CreateInternal() {
+static lv_obj_t* CreateInternal(NetworkOrigin origin = NetworkOrigin::Settings, bool direct_binding = false) {
     ++s_settings_generation;
     if (s_settings_scr) {
         SettingsLogUpload_Teardown();
@@ -897,6 +951,8 @@ static lv_obj_t* CreateInternal() {
         if (s_ui.shelf) SettingsShelfPage_Reset();
     }
     s_ui = {};
+    s_ui.network_origin = origin;
+    s_ui.direct_binding = direct_binding;
     const bool zh = std::strcmp(LangCurrent(), "zh-CN") == 0;
     #if !CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL
     s_power_tab_name = zh ? "电池与省电" : "Battery & power";
@@ -908,6 +964,11 @@ static lv_obj_t* CreateInternal() {
     s_keys_tab_name = zh ? "按键与手势" : "Keys & gestures";
     s_font_tab_name = zh ? "系统字体" : "System font";
     s_storage_tab_name = zh ? "存储与 U 盘" : "Storage & USB";
+    #if !CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL
+    s_about_tab_name = zh ? "关于" : "About";   // Valet 的关于页不是官方 2.0.94 的「用户信息」
+    #else
+    s_about_tab_name = LangString_SETTINGS_DEVICE_INFORMATION;
+    #endif
 
     lv_obj_t* scr = lv_obj_create(nullptr);
     s_settings_scr = scr;
@@ -1011,6 +1072,20 @@ lv_obj_t* SettingsScreen::Create() {
     return CreateInternal();
 }
 
+// 2.0.94：功能提示直接打开绑定页，返回原功能
+lv_obj_t* SettingsScreen::CreateBinding() {
+    s_open_overview = false;
+    s_pending_tab = SettingsTab::kBinding;
+    return CreateInternal(NetworkOrigin::Settings, true);
+}
+
+// 2.0.94：开机引导里的「联网」：打开网络页，返回回到引导
+lv_obj_t* SettingsScreen::CreateGuideNetwork() {
+    s_open_overview = false;
+    s_pending_tab = SettingsTab::kNetwork;
+    return CreateInternal(NetworkOrigin::Guide);
+}
+
 lv_obj_t* SettingsScreen::CreateAssistant() {
     s_open_overview = false;
     s_pending_tab = SettingsTab::kConversation;
@@ -1077,7 +1152,7 @@ lv_obj_t* SettingsScreen::CreateCurrent() {
     s_pending_tab = tab ? kTabs[s_ui.active_tab].id : SettingsTab::kNetwork;
     s_open_overview = !tab;
     s_reload_group = tab ? -1 : s_ui.group;
-    auto* screen = CreateInternal();
+    auto* screen = CreateInternal(s_ui.network_origin, s_ui.direct_binding);
     lv_obj_update_layout(s_ui.content_page);
     lv_obj_scroll_to_y(s_ui.content_page, offset, LV_ANIM_OFF);
     return screen;
@@ -1091,6 +1166,13 @@ void SettingsScreen::SetTitle(const char* title) {
 
 void SettingsScreen::OpenNetworkMode() {
     if (s_settings_scr && s_ui.content_page) ShowGroup(1);
+}
+
+// 2.0.94：连上 Wi-Fi 后，从引导或绑定页来的网络页回到那里；普通设置留在原页
+void SettingsScreen::OnWifiConnected() {
+    if (s_ui.network_origin != NetworkOrigin::Settings && !NavigateUp()) {
+        ScreenNavigateBack();
+    }
 }
 
 void SettingsScreen::SetWifiDetail(const char* title) {

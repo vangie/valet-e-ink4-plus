@@ -1,9 +1,12 @@
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <optional>
 #include <utility>
 #include <esp_timer.h>
+#include <esp_log.h>
 #include <wifi_station.h>
 #include "sdkconfig.h"
 #include "ui/apps/settings/settings_network_tab.h"
@@ -13,6 +16,10 @@
 #include "assets/lang_screen.h"
 #include "boards/common/board/dual_network_board.h"
 #include "business/network/network_settings.h"
+#include "config.h"
+#include "sysmgmt/power/policy/power_policy.h"
+#include "sysmgmt/power/power_lifecycle.h"
+#include "sysmgmt/tasks/task_executor.h"
 #include "ui/apps/settings/settings_common.h"
 #include "ui/apps/settings/settings_network_signal.h"
 #include "ui/common/runtime/page_lifecycle.h"
@@ -34,7 +41,7 @@
 static constexpr const char* TAG = "SettingsNet";
 
 static constexpr int kSimSlotExternal = 0;
-static constexpr int kSimSlotInternal = 1;
+static constexpr int kSimSlotInternal = BOARD_CELLULAR_INTERNAL_SIM_SLOT;
 
 struct SettingsNetworkTabNetworkUi {
     lv_obj_t* root_scr = nullptr;
@@ -66,6 +73,67 @@ static bool s_tab_alive = false;
 
 static bool IsCellNetwork() {
     return NetworkSettingsCurrentType() == NetworkType::CELLULAR;
+}
+
+static UiPageLifecycle s_connection_page;
+static std::optional<PowerNeedHold> s_connection_hold;
+static std::atomic<bool> s_connection_active{false};
+static std::atomic<bool> s_retry_queued{false};
+
+static bool NeedsReconnect() {
+    auto& board = Board::GetInstance();
+    if (NetworkSettingsCurrent() || board.IsNetworkReady() || board.IsWifiConfigMode()) {
+        return false;
+    }
+    if (SettingsNetworkTab_IsCellular()) {
+        return NetworkCellularIsEnabled() && !NetworkSwitchBusy(NetworkCellularGetSwitchState());
+    }
+    auto& wifi = WifiStation::GetInstance();
+    return wifi.IsUserEnabled() && !NetworkSwitchBusy(NetworkWifiGetSwitchState()) &&
+           !wifi.IsLinkInProgress();
+}
+
+static void RetryConnection() {
+    if (!NeedsReconnect() || s_retry_queued.exchange(true)) {
+        return;
+    }
+    const auto generation = s_connection_page.Generation();
+    if (!TaskExecutor::Schedule([generation] {
+            // 网络任务串行执行，出队即释放排队标志，异常退出也不阻塞下次重试。
+            s_retry_queued = false;
+            if (!s_connection_active || !s_connection_page.IsCurrent(generation) || !NeedsReconnect()) {
+                return;
+            }
+            if (SettingsNetworkTab_IsCellular()) {
+                PowerLifecycleResumeCellular();
+            } else {
+                Board::GetInstance().EnsureNetworkReady(500);
+            }
+        }, TaskDomain::Network)) {
+        s_retry_queued = false;
+        ESP_LOGW("SettingsNetwork", "Reconnect scheduling failed");
+    }
+}
+
+static void ReleaseConnection() {
+    s_connection_active = false;
+    s_connection_hold.reset();
+}
+
+static void KeepConnection() {
+    if (!s_connection_hold) {
+        s_connection_hold.emplace(PowerNeed::ForegroundNetwork);
+    }
+    s_connection_active = true;
+    RetryConnection();
+}
+
+static void OnConnectionPower(UiPagePowerEvent event) {
+    if (event == UiPagePowerEvent::PauseViews) {
+        ReleaseConnection();
+    } else if (event == UiPagePowerEvent::ResumeViews) {
+        KeepConnection();
+    }
 }
 
 // Valet: switching Wi-Fi ↔ 4G is live (DualNetworkBoard::SwitchToNetworkType), so a finished switch is not
@@ -481,6 +549,23 @@ const char* SettingsNetworkTab_CurrentName() {
     return IsCellNetwork() ? "4G" : "WiFi";
 }
 
+std::string SettingsNetworkTab_Status(bool cellular) {
+    if (cellular) {
+        return NetworkCellularIsEnabled() && Board::GetInstance().IsNetworkReady()
+                   ? LangString_QUICK_CONNECTED : LangString_SETTINGS_NOT_CONNECTED;
+    }
+    auto& wifi = WifiStation::GetInstance();
+    auto ssid = wifi.IsConnected() ? wifi.GetSsid() : std::string{};
+    if (ssid.empty()) {
+        return LangString_SETTINGS_NOT_CONNECTED;
+    }
+    return ssid;
+}
+
+bool SettingsNetworkTab_IsCellular() {
+    return NetworkSettingsCurrentType() == NetworkType::CELLULAR;
+}
+
 void SettingsNetworkTab_Build(lv_obj_t* page) {
     s_ui = {};
     s_tab_alive = true;
@@ -511,7 +596,6 @@ void SettingsNetworkTab_Build(lv_obj_t* page) {
                                          static_cast<intptr_t>(NetworkType::WIFI), false);
     s_ui.cell_btn = SettingsCreateListRow(modes, LangString_SETTINGS_NET_MODE_4G, "", OnNetworkOptionClicked,
                                          static_cast<intptr_t>(NetworkType::CELLULAR), false);
-    SettingsCreateSectionHint(mode_section, LangString_SETTINGS_NET_REBOOT_HINT);
 
     BuildSimSection(page);
     ScheduleSimSlotQuery();
@@ -519,4 +603,9 @@ void SettingsNetworkTab_Build(lv_obj_t* page) {
     #endif
     auto* info = SettingsCreateSection(page, std::strcmp(LangCode, "zh-CN") == 0 ? "网络信息" : "Network information");
     SettingsNetworkSignal_Build(info, true);
+}
+
+void SettingsNetworkTab_KeepConnected(lv_obj_t* owner) {
+    s_connection_page.Bind(owner, {RetryConnection, OnConnectionPower, ReleaseConnection, 10000}, true);
+    KeepConnection();
 }

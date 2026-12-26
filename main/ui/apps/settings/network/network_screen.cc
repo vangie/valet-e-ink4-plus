@@ -4,11 +4,7 @@
 #include <cstring>
 #include <string>
 #include <esp_log.h>
-#include <esp_system.h>
 #include <esp_wifi.h>
-#include <freertos/FreeRTOS.h>
-#include <freertos/task.h>
-#include "sysmgmt/system_control.h"
 #include "ui/apps/settings/network/network_screen.h"
 #include "assets/lang_config.h"
 #include "ui/apps/settings/network/network_keyboard.h"
@@ -74,11 +70,8 @@ void Network_OpenStatusOverlay(const char* msg) {
             }
         }
     }, LV_EVENT_DELETE, nullptr);
-    s_window_modal.Bind(mask, [](void*) {
-        if (!Network_State().restart_pending.load()) {
-            Network_CloseStatusOverlay();
-        }
-    }, nullptr, UiModalPolicy::Dismissible, [](void*) { Network_CloseStatusOverlay(); });
+    s_window_modal.Bind(mask, [](void*) { Network_CloseStatusOverlay(); }, nullptr,
+                        UiModalPolicy::Dismissible, [](void*) { Network_CloseStatusOverlay(); });
     lv_obj_update_layout(mask);
 
     lv_obj_t* card = lv_obj_create(mask);
@@ -101,38 +94,6 @@ void Network_OpenStatusOverlay(const char* msg) {
     lv_obj_set_style_text_align(lbl, LV_TEXT_ALIGN_CENTER, 0);
 }
 
-void Network_SetStatusOverlayText(const char* msg) {
-    if (Network_State().ui.status_msg != nullptr) {
-        lv_label_set_text(Network_State().ui.status_msg, msg != nullptr ? msg : "");
-    }
-}
-
-// 连上新的 Wi-Fi：说一声「已连接」，稍后回到上一页。离开网络页时配网会话收掉，
-// 系统的 Wi-Fi 重新起来、先连这个新网络。不重启。
-static lv_timer_t* s_finish_timer = nullptr;
-
-void Network_FinishConnected(const std::string& headline) {
-    Network_OpenStatusOverlay(headline.c_str());
-    // 这 1.5 秒里遮罩不让关，免得和自动返回撞在一起
-    Network_State().restart_pending.store(true);
-    if (s_finish_timer != nullptr) {
-        lv_timer_delete(s_finish_timer);
-    }
-    s_finish_timer = lv_timer_create([](lv_timer_t* timer) {
-        lv_timer_delete(timer);
-        s_finish_timer = nullptr;
-        Network_State().restart_pending.store(false);
-        if (!Network_ScreenAlive()) {
-            return;
-        }
-        if (Network_State().settings_mode) {
-            Network_CloseStatusOverlay();   // embedded in Settings: stay on the list
-        } else {
-            ScreenNavigateBack();
-        }
-    }, 1500, nullptr);
-}
-
 void Network_OnScreenUnload(lv_event_t* /*e*/) {
     ESP_LOGI(TAG, "unload");
     Network_State().screen_active = false;
@@ -140,10 +101,6 @@ void Network_OnScreenUnload(lv_event_t* /*e*/) {
     if (Network_State().transfer_scan_timer) {
         lv_timer_delete(Network_State().transfer_scan_timer);
         Network_State().transfer_scan_timer = nullptr;
-    }
-    if (s_finish_timer) {
-        lv_timer_delete(s_finish_timer);
-        s_finish_timer = nullptr;
     }
     Network_State().transfer_scan_pending = false;
     Network_State().transfer_scan_message.clear();

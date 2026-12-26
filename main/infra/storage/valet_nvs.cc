@@ -161,6 +161,33 @@ void LogUsage(const char* part) {
 
 }  // namespace
 
+// Copy every key of `from` into `to` in the shared partition; keys already in `to` win.
+// Returns the number of keys copied, or -1 when `from` could not be read.
+int ValetNvsCopySharedNamespace(const char* from, const char* to) {
+    nvs_handle_t src = 0;
+    if (nvs_open(from, NVS_READONLY, &src) != ESP_OK) return -1;   // nothing stored there
+    nvs_handle_t dst = 0;
+    if (nvs_open(to, NVS_READWRITE, &dst) != ESP_OK) {
+        nvs_close(src);
+        return -1;
+    }
+    int copied = 0;
+    nvs_iterator_t it = nullptr;
+    for (esp_err_t err = nvs_entry_find(NVS_DEFAULT_PART_NAME, from, NVS_TYPE_ANY, &it); err == ESP_OK;
+         err = nvs_entry_next(&it)) {
+        nvs_entry_info_t info;
+        if (nvs_entry_info(it, &info) != ESP_OK) continue;
+        nvs_type_t existing;
+        if (nvs_find_key(dst, info.key, &existing) == ESP_OK) continue;
+        if (CopyKey(src, dst, info.key, info.type) == ESP_OK) ++copied;
+    }
+    nvs_release_iterator(it);
+    if (copied > 0) (void)nvs_commit(dst);
+    nvs_close(dst);
+    nvs_close(src);
+    return copied;
+}
+
 void ValetNvsInit() {
     if (esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS, kValetNvsPartition) ==
         nullptr) {

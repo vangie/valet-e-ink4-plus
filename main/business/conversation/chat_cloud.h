@@ -11,6 +11,7 @@
 #include "config.h"
 #include "custom_chat_config.h"
 #include "assistant_profiles.h"
+#include "sysmgmt/storage/user_config.h"
 
 // Valet：第四个云服务「自建」接自己的助理（OpenClaw / Hermes）。换云服务不重启，所以正在用的云服务是原子变量。
 // 2.0.90 起官方去掉了小智（1）；存着 1 的设备按默认云服务处理。
@@ -42,7 +43,7 @@ inline const char* ChatCloudTtsKey(ChatCloudProvider provider) {
 /** @brief 在内部 RAM 启动任务中加载云服务配置，须先于界面和网络任务执行 */
 inline void ChatCloudInitializeFromNvs() {
     valet::InitializeAssistantProfiles();
-    Settings settings("chat_cloud");
+    Settings settings(kChatCloudNvsNamespace);
     const int stored = settings.GetInt("provider", static_cast<int>(kChatCloudDefaultProvider));
     const auto provider = ChatCloudProviderSupported(stored) ? static_cast<ChatCloudProvider>(stored)
                                                              : kChatCloudDefaultProvider;
@@ -69,7 +70,7 @@ inline ChatCloudProvider ChatCloudActiveProvider() {
  * @note 只在会话线程上调（读 NVS），且旧的对话通道已经拆掉之后。
  */
 inline void ChatCloudActivateProvider(ChatCloudProvider provider) {
-    Settings settings("chat_cloud");
+    Settings settings(kChatCloudNvsNamespace);
     chat_cloud_detail_local_tts.store(
         settings.GetBool(ChatCloudTtsKey(provider), chat_cloud_detail_local_tts.load(std::memory_order_acquire)),
         std::memory_order_release);

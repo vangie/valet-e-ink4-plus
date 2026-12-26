@@ -1921,6 +1921,10 @@ void ConversationPresentation::RefreshStatusBar(bool force) {
     }
 }
 
+void ConversationPresentation::NotifyBinding() {
+    BindingPromptIfNeeded();
+}
+
 void ConversationPresentation::Notify(const char* text) {
     ScreenShowToast(text);
 }

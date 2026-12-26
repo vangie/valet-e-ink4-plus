@@ -521,6 +521,7 @@ set(VALET_APP_SRCS
         "business/diagnostics/cell_diagnostic.cc"
         "business/diagnostics/camera_diagnostic.cc"
         "business/mcp_tool/mcp_tools.cc"
+        "business/device_profile.cc"
         "business/yunxin_binding/yunxin_binding.cc"
         "infra/storage/settings.cc"
         "infra/storage/valet_nvs.cc"

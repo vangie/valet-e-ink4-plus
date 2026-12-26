@@ -13,6 +13,7 @@
 #include "infra/network/http/http_download_file.h"
 #include "sysmgmt/application.h"
 #include "sysmgmt/power/power_lifecycle.h"
+#include "sysmgmt/storage/user_config.h"
 
 #define TAG "Main"
 
@@ -34,6 +35,7 @@ extern "C" void app_main(void) {
     }
     ESP_ERROR_CHECK(ret);
     ValetNvsInit();  // Valet settings move to their own partition before anything reads them
+    UserConfigMigrateOfficialNamespaces();  // 2.0.94 renamed the official language / chat namespaces
 
     ESP_LOGI(TAG, "Board bring-up");
     if (!Application::GetInstance().Start()) {

@@ -65,7 +65,7 @@ const SIM=pathToFileURL(path.resolve(__dirname,'../../sim/index.html')).href;
   await page.click('[data-design="classic"]');
   const ev=(f,a)=>page.evaluate(f,a);
   const text=()=>page.locator('#panel').innerText();
-  assert.deepEqual(await ev(()=>({...UPSTREAM})),{sourceVersion:'2.0.93',sourceCommit:'72f5531fdd5e9a30fecb3559c438a1bcbcf5b03d',releaseVersion:'2.0.93',prototypeVersion:'2.0.93',prototypeBasis:'source-verified',awaitingSource:[]});
+  assert.deepEqual(await ev(()=>({...UPSTREAM})),{sourceVersion:'2.0.94',sourceCommit:'8c3359f45a3ce88080d84ea584dce69afa112ff4',releaseVersion:'2.0.95',prototypeVersion:'2.0.94',prototypeBasis:'source-verified',awaitingSource:['2.0.95']});
   // 设置首页：四组、十八项，顺序照 ShowHome()；整屏翻，顶上再按上页离开设置
   await ev(()=>jumpTo('settings'));
   assert.deepEqual(await page.locator('.u-cap').allInnerTexts(),['连接','显示','使用偏好','系统']);
@@ -337,6 +337,6 @@ const SIM=pathToFileURL(path.resolve(__dirname,'../../sim/index.html')).href;
   assert.equal(await page.evaluate(()=>ImeViewer.current),'assoc');
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('Upstream prototype 2.0.93 (2.0.91–2.0.93 merged): both tabs share providers/VCOM, date & time, incoming-call settings/call page, audiobook tab, store feedback/update, font guide; classic settings home, power auto-off, key customisation + bindings, gestures, system font, reader typesetting/footer, upload progress, shelf back + search IME, IME viewer PASS');
+ console.log('Upstream prototype 2.0.94 (source 2.0.94, 2.0.95 awaiting source): both tabs share providers/VCOM, date & time, incoming-call settings/call page, audiobook tab, store feedback/update, font guide; classic settings home, power auto-off, key customisation + bindings, gestures, system font, reader typesetting/footer, upload progress, shelf back + search IME, IME viewer PASS');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -118,7 +118,6 @@ struct NetworkUiState {
     wifi_auth_mode_t pending_authmode = WIFI_AUTH_OPEN;
     char password[kMaxPasswordLen + 1] = {};
     lv_timer_t* fail_close_timer = nullptr;
-    std::atomic<bool> restart_pending{false};
 };
 
 /** @brief 网络屏 UI 单例（先清 in-progress，再投递 UI） */
@@ -145,8 +144,6 @@ void Network_CloseStatusOverlay();
 /** @brief 打开状态遮罩 */
 void Network_OpenStatusOverlay(const char* msg);
 
-/** @brief 连上新 Wi-Fi 后：显示「已连接」，稍后返回上一页，系统 Wi-Fi 接着连（不重启） */
-void Network_FinishConnected(const std::string& headline);
 
 /** @brief 设置 Tab 按钮选中样式 */
 void Network_StyleTabBtn(lv_obj_t* btn, bool selected);
@@ -208,9 +205,6 @@ lv_coord_t Network_NearbyRowHEstimate();
 
 /** @brief 获取已保存网络行的预计高度。 */
 lv_coord_t Network_SavedRowHEstimate();
-
-/** @brief 更新状态遮罩的提示内容。 */
-void Network_SetStatusOverlayText(const char* text);
 
 /** @brief 获取网络页面的正文字高。 */
 lv_coord_t Network_UiLineH();

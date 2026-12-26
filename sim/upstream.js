@@ -1,12 +1,12 @@
 // Generated baseline identity is checked by tools/upstream/validate.py.
 const UPSTREAM = Object.freeze({
-  sourceVersion: "2.0.93",
-  sourceCommit: "72f5531fdd5e9a30fecb3559c438a1bcbcf5b03d",
-  releaseVersion: "2.0.93",
-  prototypeVersion: "2.0.93",
+  sourceVersion: "2.0.94",
+  sourceCommit: "8c3359f45a3ce88080d84ea584dce69afa112ff4",
+  releaseVersion: "2.0.95",
+  prototypeVersion: "2.0.94",
   prototypeBasis: "source-verified",
-  // 2.0.91–2.0.93 合入同一个源码提交（72f5531f）；awaitingSource 现在为空。
-  awaitingSource: Object.freeze([]),
+  // 源码合到 2.0.94（8c3359f）；2.0.95 只有固件和更新说明，源码未公开。
+  awaitingSource: Object.freeze(["2.0.95"]),
 });
 // 官方设计里的云服务：官方固件只有官方那一家（百问 / 网易，看版本），没有自建。
 // 新设计里选了自建再切回官方设计，按百问画。

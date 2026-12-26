@@ -9,7 +9,6 @@
 #include <esp_heap_caps.h>
 #include <esp_log.h>
 #include <esp_netif.h>
-#include <esp_timer.h>
 #include <esp_wifi.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/event_groups.h>
@@ -27,7 +26,6 @@
 #include "infra/network/wifi_radio.h"
 #include "sysmgmt/power/policy/power_policy.h"
 #include "sysmgmt/power/power_lifecycle.h"
-#include "sysmgmt/system_control.h"
 
 static constexpr const char* TAG = "WifiSetup";
 static constexpr uint32_t kStackBytes = 8192;
@@ -201,6 +199,9 @@ static bool EnsureDriver(WifiSetupSession& session, bool temporary) {
         return SetupFailure("register_events", error);
     }
     error = esp_wifi_set_mode(WIFI_MODE_STA);
+    if (error == ESP_OK && !temporary && !session.transfer) {
+        error = WifiStation::ApplyWifiProfile();
+    }
     if (error == ESP_OK) {
         error = esp_wifi_start();
     }
@@ -209,7 +210,7 @@ static bool EnsureDriver(WifiSetupSession& session, bool temporary) {
         return SetupFailure("start", error);
     }
     #if BOARD_WIFI_MAX_TX_POWER > 0
-    if (temporary) {
+    if (!session.transfer) {
         error = esp_wifi_set_max_tx_power(BOARD_WIFI_MAX_TX_POWER);
         if (error != ESP_OK) {
             TearDownDriver(session);
@@ -326,8 +327,25 @@ static void Connect(WifiSetupSession& session, WifiSetupWork& work) {
             std::snprintf(result.error, sizeof(result.error), "%s", LangString_COMMON_SAVE_FAILED);
             return;
         }
-        SsidManager::GetInstance().SetDefaultSsid(result.ssid);   // Valet：刚连上的网络放第一位，系统 Wi-Fi 接着连它
-        result.ok = !session.transfer || WifiTransferStart(&result.transfer);
+        SsidManager::GetInstance().SetDefaultSsid(result.ssid);   // Valet：刚连上的网络放第一位
+        if (!session.transfer) {
+            if (session.closing.load() || PowerLifecycleIsStandby()) {
+                return;
+            }
+            error = WifiStation::GetInstance().AdoptConnected(session.netif, result.ssid);
+            if (error != ESP_OK) {
+                SetupFailure("adopt_station", error);
+                return;
+            }
+            // 驱动与网口归常规 STA，仅注销配网回调并释放射频占用。
+            session.netif = nullptr;
+            session.driver_initialized = false;
+            session.station_was_active = false;
+            session.closing.store(true);
+            result.ok = true;
+            return;
+        }
+        result.ok = WifiTransferStart(&result.transfer);
         if (!result.ok) {
             std::snprintf(result.error, sizeof(result.error), "%s",
                           result.transfer.fail ? result.transfer.fail : LangString_CLOUD_AP_FAIL_HTTP);
@@ -393,10 +411,6 @@ static void RunSession(void* context) {
                     ESP_LOGE(TAG, "operation=execute kind=%u result=no_memory", unsigned(result->operation));
                 }
                 work.reset();
-            }
-            // Valet：连上新 Wi-Fi 不重启。界面显示「已连接」后关闭配网会话，系统 Wi-Fi 接着连（见 station_was_active）。
-            if (result->ok && result->operation == WifiSetupOperation::Connect && !session.transfer) {
-                session.station_was_active = true;
             }
             {
                 std::lock_guard<std::mutex> lock(session.mutex);

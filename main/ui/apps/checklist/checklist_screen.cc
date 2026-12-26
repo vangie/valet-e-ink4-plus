@@ -18,6 +18,7 @@
 #include "ui/apps/checklist/checklist_screen_priv.h"
 #include "ui/common/drawing/font/ui_fonts.h"
 #include "ui/common/runtime/haptic_feedback.h"
+#include "ui/common/widgets/binding_panel.h"
 #include "ui/common/widgets/screen_common.h"
 #include "ui/common/widgets/screen_layout.h"
 #include "ui/common/widgets/screen_options.h"
@@ -43,8 +44,8 @@ struct ChecklistScreenUiState {
     lv_obj_t* status_lbl = nullptr;  // 与标题同行，稍后显示完成中/已删除等
     lv_obj_t* list_host = nullptr;
     lv_obj_t* list_empty = nullptr;
-    lv_obj_t* list_frame = nullptr;  // 列表+操作外框（页码在框外）
-    lv_obj_t* footer = nullptr;      // 框内同步/批量操作区
+    lv_obj_t* list_frame = nullptr;  // 列表+页码+操作外框
+    lv_obj_t* footer = nullptr;      // 框内：页码 + 刷新/批量
     lv_obj_t* page_lbl = nullptr;
     lv_obj_t* sync_btn = nullptr;
     lv_obj_t* multi_bar = nullptr;           // 多选底栏（框内）
@@ -635,7 +636,7 @@ static void OnRowClicked(lv_event_t* e) {
 static void OnDialogDelete(lv_event_t* /*e*/) {
     const int idx = s_pending_action_idx;
     HideActionDialog();
-    if (idx < 0 || idx >= static_cast<int>(s_items.size())) {
+    if (idx < 0 || idx >= static_cast<int>(s_items.size()) || BindingPromptIfNeeded()) {
         return;
     }
     const std::string id = s_items[static_cast<size_t>(idx)].id;
@@ -651,7 +652,7 @@ static void OnDialogDelete(lv_event_t* /*e*/) {
 static void OnDialogComplete(lv_event_t* /*e*/) {
     const int idx = s_pending_action_idx;
     HideActionDialog();
-    if (idx < 0 || idx >= static_cast<int>(s_items.size())) {
+    if (idx < 0 || idx >= static_cast<int>(s_items.size()) || BindingPromptIfNeeded()) {
         return;
     }
     if (ItemIsDone(s_items[static_cast<size_t>(idx)])) {
@@ -701,7 +702,7 @@ static void RefreshChecklistUi() {
                 const char* fallback = remove ? LangString_TASK_DELETE_FAIL : LangString_TASK_COMPLETE_FAIL;
                 SetStatusText(result->error[0] ? result->error : fallback, true);
             } else {
-                SetStatusText(remove ? LangString_TASK_DELETED : LangString_TASK_COMPLETED, true);
+                SetStatusText(remove ? LangString_TASK_DELETED : LangString_COMMON_COMPLETED, true);
             }
         }
         if (result->batch) {
@@ -812,7 +813,7 @@ static void OnMultiSelectAll(lv_event_t* /*e*/) {
 }
 
 static void OnMultiDelete(lv_event_t* /*e*/) {
-    if (AnyWorkerBusy() || !s_multi) {
+    if (AnyWorkerBusy() || !s_multi || BindingPromptIfNeeded()) {
         return;
     }
     std::vector<std::string> ids;
@@ -836,17 +837,14 @@ static void OnMultiDelete(lv_event_t* /*e*/) {
 }
 
 static void OnMultiComplete(lv_event_t* /*e*/) {
-    if (s_tab == 1) {
+    if (s_tab == 1 || BindingPromptIfNeeded()) {
         return;
     }
     ScheduleBatch(ChecklistOperation::Complete);
 }
 
 static void OnSyncClicked(lv_event_t* e) {
-    if (lv_event_get_code(e) != LV_EVENT_CLICKED) {
-        return;
-    }
-    if (s_dialog_open) {
+    if (lv_event_get_code(e) != LV_EVENT_CLICKED || s_dialog_open || BindingPromptIfNeeded()) {
         return;
     }
     if (AnyWorkerBusy()) {
@@ -1304,7 +1302,7 @@ lv_obj_t* ChecklistScreen::Create() {
     lv_obj_clear_flag(s_ui.multi_bar, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(s_ui.multi_bar, LV_OBJ_FLAG_HIDDEN);
 
-    // 与「刷新」同款：下划线文字；多项间居中「·」
+    // 多选动作仍用下划线文字；多项间居中「·」
     auto make_multi_action = [](lv_obj_t* parent, const char* text, lv_event_cb_t cb) {
         lv_obj_t* btn = lv_obj_create(parent);
         lv_obj_remove_style_all(btn);
@@ -1333,7 +1331,7 @@ lv_obj_t* ChecklistScreen::Create() {
 
         lv_obj_t* lbl = lv_label_create(text_wrap);
         lv_label_set_text(lbl, text);
-        lv_obj_set_style_text_font(lbl, ChecklistFont(), 0);
+        lv_obj_set_style_text_font(lbl, UiFont(UiFontRole::Caption), 0);
         lv_obj_set_style_text_color(lbl, UiColorForeground(), 0);
         lv_obj_clear_flag(lbl, LV_OBJ_FLAG_CLICKABLE);
         return btn;
@@ -1370,6 +1368,7 @@ lv_obj_t* ChecklistScreen::Create() {
         }
     }, StopChecklistUi, 100});
     s_page_generation = s_page.Generation();
+    lv_obj_add_event_cb(scr, [](lv_event_t*) { BindingPromptIfNeeded(); }, LV_EVENT_SCREEN_LOADED, nullptr);
     return scr;
 }
 

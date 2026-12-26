@@ -7,7 +7,7 @@ bool ChatCloudSaveProvider(ChatCloudProvider provider) try {
     if (!ChatCloudProviderSupported(static_cast<int>(provider))) {
         return false;
     }
-    Settings settings("chat_cloud", true);
+    Settings settings(kChatCloudNvsNamespace, true);
     if (!settings.SetInt("provider", static_cast<int>(provider)) || !settings.Commit()) {
         return false;
     }
@@ -19,7 +19,7 @@ bool ChatCloudSaveProvider(ChatCloudProvider provider) try {
 }
 
 bool ChatCloudSaveBookAsk(ChatCloudBookAsk choice) try {
-    Settings settings("chat_cloud", true);
+    Settings settings(kChatCloudNvsNamespace, true);
     if (!settings.SetInt("book_ask", static_cast<int>(choice)) || !settings.Commit()) {
         return false;
     }
@@ -31,7 +31,7 @@ bool ChatCloudSaveBookAsk(ChatCloudBookAsk choice) try {
 }
 
 bool ChatCloudSaveLocalTtsEnabled(bool enabled) try {
-    Settings settings("chat_cloud", true);
+    Settings settings(kChatCloudNvsNamespace, true);
     bool ok = true;
     for (const char* key : {"bw_tts", "agent_tts", "yx_tts"}) ok = settings.SetBool(key, enabled) && ok;
     if (!ok || !settings.Commit()) {

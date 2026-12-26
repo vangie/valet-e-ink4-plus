@@ -20,6 +20,7 @@ build-devtest/
 .cursor/
 .devcontainer/
 dependencies.lock
+/sdkconfig
 /sdkconfig.old
 .env
 releases/

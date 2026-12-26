@@ -22,13 +22,6 @@ static constexpr SettingsLangOption kLangOptions[] = {
     {"zh-CN", &LangString_SETTINGS_LANG_ZH_CN},
     {"en-US", &LangString_SETTINGS_LANG_EN_US},
 };
-static constexpr int kLangOptionCount = sizeof(kLangOptions) / sizeof(kLangOptions[0]);
-
-struct SettingsLangUi {
-    lv_obj_t* rows[kLangOptionCount] = {};  // 语言选项行
-};
-
-static SettingsLangUi s_ui;
 
 // ── 所在城市（用户 2026-12-09）：自动定位 / 手动设定，首页天气前写不写城市 ──
 static const char* Zh(const char* zh, const char* en) { return std::strcmp(LangCurrent(), "zh-CN") == 0 ? zh : en; }
@@ -165,15 +158,6 @@ static void BuildPlace(lv_obj_t* page) {
     RefreshPlace();
 }
 
-static void RefreshLangOptions() {
-    for (int i = 0; i < kLangOptionCount; ++i) {
-        if (s_ui.rows[i] != nullptr) {
-            SettingsSetListRowCurrent(s_ui.rows[i],
-                                  std::strcmp(LangCode, kLangOptions[i].code) == 0);
-        }
-    }
-}
-
 static void OnLangOptionClicked(lv_event_t* e) {
     const char* code = static_cast<const char*>(lv_event_get_user_data(e));
     if (code == nullptr || std::strcmp(LangCode, code) == 0) {
@@ -184,8 +168,26 @@ static void OnLangOptionClicked(lv_event_t* e) {
     ScreenNavigateReplace(SettingsScreen::CreateCurrent);
 }
 
+const char* SettingsLanguageName() {
+    for (const auto& option : kLangOptions) {
+        if (std::strcmp(LangCode, option.code) == 0) {
+            return *option.title;
+        }
+    }
+    return LangCode;
+}
+
+void SettingsCreateLanguageList(lv_obj_t* parent, lv_event_cb_t select) {
+    auto* group = SettingsCreateListGroup(parent);
+    for (const auto& option : kLangOptions) {
+        const bool current = std::strcmp(LangCode, option.code) == 0;
+        auto* row = SettingsCreateListRow(group, *option.title, "", current ? nullptr : select,
+                                          reinterpret_cast<intptr_t>(option.code), false);
+        SettingsSetListRowCurrent(row, current);
+    }
+}
+
 void SettingsLanguageTab_Build(lv_obj_t* page) {
-    s_ui = {};
     #if !CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL
     {
         // Valet layout: one choice. The selected segment says which is current.
@@ -199,18 +201,11 @@ void SettingsLanguageTab_Build(lv_obj_t* page) {
         return;
     }
     #endif
-
     auto* section = SettingsCreateSection(page, LangString_SETTINGS_LANG_TITLE);
-
-    auto* group = SettingsCreateListGroup(section);
-    for (int i = 0; i < kLangOptionCount; ++i) {
-        s_ui.rows[i] = SettingsCreateListRow(group, *kLangOptions[i].title, "", OnLangOptionClicked,
-                                               reinterpret_cast<intptr_t>(kLangOptions[i].code), false);
-    }
-
-    RefreshLangOptions();
+    SettingsCreateLanguageList(section, [](lv_event_t* event) {
+        LangSetLanguage(static_cast<const char*>(lv_event_get_user_data(event)), true);
+        ScreenNavigateReplace(SettingsScreen::CreateCurrent);
+    });
 }
 
-void SettingsLanguageTab_Reset() {
-    s_ui = {};
-}
+void SettingsLanguageTab_Reset() {}

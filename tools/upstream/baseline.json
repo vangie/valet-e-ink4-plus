@@ -3,10 +3,10 @@
   "repository": "https://github.com/CloudZao/Metalio-E-INK4-Plus.git",
   "mirror": "https://gitee.com/cloudzao/metalio-e-ink4-plus.git",
   "branch": "main",
-  "commit": "72f5531fdd5e9a30fecb3559c438a1bcbcf5b03d",
-  "sourceVersion": "2.0.93",
+  "commit": "8c3359f45a3ce88080d84ea584dce69afa112ff4",
+  "sourceVersion": "2.0.94",
   "firmwareId": "32b9b8d0790fe483d8b24a9909c5bdac",
   "registryApi": "https://admin.metalio.world/xiaozhi/api/firmwares?page=1&limit=100",
   "policy": "merge-all-add-valet",
-  "reviewedRelease": "2.0.93"
+  "reviewedRelease": "2.0.95"
 }

@@ -14,6 +14,12 @@ inline constexpr const char* kValetNvsPartition = "valet";
  */
 void ValetNvsInit();
 
+/**
+ * @brief Copy every key of namespace `from` into `to` in the shared partition; keys already in `to` win.
+ * @return keys copied, or -1 when `from` has nothing stored or cannot be opened
+ */
+int ValetNvsCopySharedNamespace(const char* from, const char* to);
+
 /** @brief True when the Valet partition is mounted. */
 bool ValetNvsMounted();
 
