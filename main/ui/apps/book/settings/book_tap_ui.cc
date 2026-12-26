@@ -1,3 +1,4 @@
+#include "sdkconfig.h"
 #include "assets/lang_reader.h"
 
 
@@ -79,6 +80,12 @@ static void OnTapZoneActionPicked(lv_event_t* e) {
     RebuildSettingsSheet();
 }
 
+#if CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL
+static constexpr int kTapRadius = 8;
+#else
+static constexpr int kTapRadius = 0;  // Valet：直角
+#endif
+
 void OnTapZoneReset(lv_event_t* e) {
     lv_event_stop_bubbling(e);
     BookTapZonesResetDefaults();
@@ -110,7 +117,7 @@ void BuildTapZoneSettings(lv_obj_t* body, int content_h) {
             lv_obj_set_width(row, lv_pct(100));
             lv_obj_set_height(row, 0);
             lv_obj_set_flex_grow(row, 1);
-            lv_obj_set_style_radius(row, 8, 0);
+            lv_obj_set_style_radius(row, kTapRadius, 0);
             lv_obj_set_style_border_width(row, 2, 0);
             lv_obj_set_style_border_color(row, UiColorForeground(), 0);
             lv_obj_set_style_bg_color(row, selected ? UiColorForeground() : UiColorBackground(), 0);
@@ -191,7 +198,7 @@ void BuildTapZoneSettings(lv_obj_t* body, int content_h) {
             lv_obj_set_height(cell_obj, lv_pct(100));
             lv_obj_set_style_border_width(cell_obj, 2, 0);
             lv_obj_set_style_border_color(cell_obj, UiColorForeground(), 0);
-            lv_obj_set_style_radius(cell_obj, 4, 0);
+            lv_obj_set_style_radius(cell_obj, kTapRadius / 2, 0);
             lv_obj_add_flag(cell_obj, LV_OBJ_FLAG_CLICKABLE);
             Book_DisableScroll(cell_obj);
             HapticAttachClick(cell_obj);

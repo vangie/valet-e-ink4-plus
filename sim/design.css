@@ -1575,3 +1575,21 @@ div.v-row { box-sizing: border-box; }
 .v-callpage .sim-phone-keys small { color: var(--g1); font-size: 8px; }
 .v-callpage .sim-phone-keys button:active { background: var(--ink); color: var(--paper); }
 .v-callpage .sim-phone-keys button:active small { color: inherit; }
+/* 排版首页「更多」：方格线分开的九格，上面名字，下面现在的值（固件 BuildValetSettingsGrid） */
+.v-type-grid { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1.4px solid var(--ink); border-left: 1.4px solid var(--ink); }
+.v-type-grid button { position: relative; height: 40px; padding: 4px 6px; border: 0; border-right: 1.4px solid var(--ink); border-bottom: 1.4px solid var(--ink); background: none; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; text-align: left; }
+.v-type-grid span { font-size: 9px; }
+.v-type-grid b { font-size: 9.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 10px); }
+.v-type-grid .chev { position: absolute; right: 5px; bottom: 6px; width: 7px; height: 7px; }
+.v-type-tap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.v-type-tap button { height: 40px; border: 1.2px solid var(--ink); background: none; font-size: 10px; }
+.v-font-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 5px; border: 1.2px solid var(--ink); }
+.v-font-grid button { height: 42px; border: 1.2px solid var(--ink); background: none; display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 4px 2px; }
+.v-font-grid button b { font-size: 10px; font-weight: 500; }
+.v-font-grid button span { font-size: 9px; }
+.v-font-grid button.on { background: var(--ink); color: var(--paper); }
+.v-tool-head .v-tool-reset { width: auto; height: 20px; padding: 0 6px; margin-right: 2px; border: 1px solid var(--paper); font-size: 9px; }
+.v-type .v-slant-stack .v-slant + .v-slant { margin-top: 0; }
+/* 排版首页内容多：卡片和设备上一样差不多通屏，放不下就在卡片里滚 */
+.v-tool:has(.v-type-grid), .v-tool:has(.v-font-grid) { max-height: 94%; }
+.v-tool-body:has(.v-type) { overflow-y: auto; scrollbar-width: none; }

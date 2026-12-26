@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <initializer_list>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -573,6 +574,39 @@ void BookReaderPrefsSetMarginPreset(int preset) {
     }
     arg->ival = s_margin_preset;
     StartPersist(arg);
+}
+
+static void ClearTextValues(std::initializer_list<BookTextOption> options) {
+    bool changed = false;
+    for (const auto option : options) {
+        const int index = static_cast<int>(option);
+        if (index >= 0 && index < kTextOptionCount && s_text_values[index] != -1) {
+            s_text_values[index] = -1;
+            changed = true;
+        }
+    }
+    if (changed) {
+        SaveTextValues();
+    }
+}
+
+void BookReaderPrefsUseMarginPreset(int preset) {
+    BookReaderPrefsEnsureLoaded();
+    ClearTextValues({BookTextOption::Margin, BookTextOption::MarginTop, BookTextOption::MarginBottom,
+                     BookTextOption::MarginLeft, BookTextOption::MarginRight});
+    BookReaderPrefsSetMarginPreset(preset);
+}
+
+void BookReaderPrefsUseSpacingPreset(int preset) {
+    BookReaderPrefsEnsureLoaded();
+    ClearTextValues({BookTextOption::LineGap});
+    BookReaderPrefsSetSpacingPreset(preset);
+}
+
+void BookReaderPrefsUseParaGapPreset(int preset) {
+    BookReaderPrefsEnsureLoaded();
+    ClearTextValues({BookTextOption::ParaGap});
+    BookReaderPrefsSetParaGapPreset(preset);
 }
 
 int BookReaderPrefsMarginLeft(void) {

@@ -1,3 +1,4 @@
+#include "sdkconfig.h"
 #include <algorithm>
 #include <cstring>
 #include <optional>
@@ -38,6 +39,12 @@
 #include "ui/common/runtime/input/vk_key_handler.h"
 #include "ui/common/runtime/input/vk_page_repeat.h"
 #include "ui/common/runtime/lvgl/ui_dispatch.h"
+
+#if CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL
+static constexpr bool kValetFontsInType = false;
+#else
+static constexpr bool kValetFontsInType = true;  // Valet：字体列表从排版页点进去，返回也回排版
+#endif
 
 bool BookScreen::IsReadScreenActive() {
     return std::strcmp(VkKey_ActiveScreen(), kScreenRead) == 0;
@@ -193,6 +200,9 @@ bool BookScreen::OnVkKey(const char* key_name) {
                     BookLvAsync([](void*) { BookAudiobookCloseCustomTimerPicker(); });
                 } else if (st.settings.reader_tab == 4 && st.settings.reader_settings_page != 0) {
                     BookLvAsync([](void*) { SelectReadingSheetTab(4); });
+                } else if (kValetFontsInType && st.settings.reader_tab == 1 &&
+                           st.ttf.ttf_mode == BookUiState::TtfMode::kNone && !st.settings.font_multi) {
+                    BookLvAsync([](void*) { SelectReadingSheetTab(4); });  // 字体列表回排版
                 } else if (st.settings.reader_tab != 5 && st.ttf.ttf_mode == BookUiState::TtfMode::kNone) {
                     // 工具子页先回到问 / 目录 / 书签 / 排版 / 听书，再按一次才收起。
                     BookLvAsync([](void*) { SelectReadingSheetTab(5); });
@@ -231,6 +241,8 @@ bool BookScreen::OnVkKey(const char* key_name) {
                     BookLvAsync([](void*) { BookAudiobookCloseCustomTimerPicker(); });
                 } else if (st.settings.reader_tab == 4 && st.settings.reader_settings_page != 0) {
                     BookLvAsync([](void*) { SelectReadingSheetTab(4); });
+                } else if (kValetFontsInType && st.settings.reader_tab == 1 && !st.settings.font_multi) {
+                    BookLvAsync([](void*) { SelectReadingSheetTab(4); });  // 字体列表回排版
                 } else if (st.settings.reader_tab != 5) {
                     BookLvAsync([](void*) { SelectReadingSheetTab(5); });
                 } else {

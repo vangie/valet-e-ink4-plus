@@ -200,6 +200,15 @@ void BookReaderPrefsSetMarginPreset(int preset);
 
 
 
+/** @brief Valet 排版页：选一档成套边距，同时清掉四边单独调过的值（否则单独值盖住档位，选了不生效） */
+void BookReaderPrefsUseMarginPreset(int preset);
+
+/** @brief Valet 排版页：选一档行距，同时清掉手动行距 */
+void BookReaderPrefsUseSpacingPreset(int preset);
+
+/** @brief Valet 排版页：选一档段距，同时清掉手动段距 */
+void BookReaderPrefsUseParaGapPreset(int preset);
+
 /** @brief 左边距 */
 int BookReaderPrefsMarginLeft(void);
 

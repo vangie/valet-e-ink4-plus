@@ -81,6 +81,11 @@ static constexpr int kDurationTab = 5;
 static constexpr int kNavTabCount = 5;
 static constexpr int kReadingCardSideInset = 4;    // 主卡片左右内收的物理像素
 static constexpr int kReadingCardBorderWidth = 2;  // 顶部及导航横向分隔线宽度
+#if CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL
+static constexpr bool kValetSheet = false;  // 官方版：圆角卡片
+#else
+static constexpr bool kValetSheet = true;   // Valet：黑页眉 + 斜切条（同模拟器 新设计）
+#endif
 
 struct BookSettingsSheetSheetBinding {
     lv_obj_t* button;
@@ -144,7 +149,8 @@ static bool ReadingSheetToolMulti() {
 
 static bool ReadingSheetBlackHeader() {
     const int tab = Book_State().settings.reader_tab;
-    return !ReadingSheetToolMulti() && (tab == kDurationTab || tab == 0 || tab == 1 || tab == kTabBookmark || tab == kTabAudiobook);
+    return !ReadingSheetToolMulti() && (tab == kDurationTab || tab == 0 || tab == 1 || tab == kTabBookmark ||
+                                        tab == kTabAudiobook || (kValetSheet && tab == kTabSettings));
 }
 
 static int ReadingSheetNavHeight() {
@@ -240,6 +246,137 @@ static lv_obj_t* SheetButton(lv_obj_t* parent, const char* text, int w, int h, l
         lv_obj_center(label);
     }
     return btn;
+}
+
+// ── Valet 新设计（同模拟器 新设计 v2SheetType / v2SheetListen）：小字标题在上，每项一条斜切选择条，直角。
+static constexpr int kValetSheetBarH = 72;
+
+static const char* ValetZh(const char* zh, const char* en) {
+    return std::strcmp(LangCurrent(), "zh-CN") == 0 ? zh : en;
+}
+
+static lv_obj_t* ValetSheetCaption(lv_obj_t* body, const char* text, int width) {
+    auto* label = SheetLabel(body, text, UiFont(UiFontRole::Caption));
+    lv_obj_set_width(label, width);
+    lv_obj_set_style_margin_top(label, 18, 0);
+    lv_obj_set_style_margin_bottom(label, 8, 0);
+    return label;
+}
+
+// 一条斜切条对应的设置：选项（SettingsRow 那套回调 + 值）、开关（关 | 开），或自带取值函数的档位。
+struct ValetSheetSlant {
+    lv_obj_t* slant = nullptr;
+    lv_event_cb_t event = nullptr;
+    int values[8] = {};
+    int count = 0;
+    bool mask = false;
+    bool toggle = false;
+    uint32_t (*fill)() = nullptr;
+};
+static std::vector<ValetSheetSlant> s_valet_slants;
+static bool SheetChoiceSelection(lv_event_cb_t event, int value, int* selected);
+static bool SettingsSwitchOn(lv_event_cb_t event);
+
+static uint32_t ValetSheetSlantFill(const ValetSheetSlant& item) {
+    if (item.fill) {
+        return item.fill();
+    }
+    if (item.toggle) {
+        return SettingsSwitchOn(item.event) ? 0b10u : 0b01u;
+    }
+    uint32_t bits = 0;
+    for (int i = 0; i < item.count; ++i) {
+        int selected = -1;
+        if (SheetChoiceSelection(item.event, item.values[i], &selected) &&
+            (item.mask ? (selected & item.values[i]) != 0 : selected == item.values[i])) {
+            bits |= 1u << i;
+        }
+    }
+    return bits;
+}
+
+static void RefreshValetSlants() {
+    for (const auto& item : s_valet_slants) {
+        if (item.slant && lv_obj_is_valid(item.slant)) {
+            ValetSlantSetFill(item.slant, ValetSheetSlantFill(item));
+        }
+    }
+}
+
+// 斜切选择条：点哪格就用那格的值调原来的回调（回调里自己读 user_data）。
+static lv_obj_t* ValetChoiceSlant(lv_obj_t* parent, int width, const char* const* names, const int* values, int count,
+                                  lv_event_cb_t event, bool mask, bool flip = false, uint32_t (*fill)() = nullptr) {
+    count = std::clamp(count, 1, 8);
+    intptr_t cell_values[8] = {};
+    ValetSheetSlant item;
+    item.event = event;
+    item.count = count;
+    item.mask = mask;
+    item.fill = fill;
+    for (int i = 0; i < count; ++i) {
+        cell_values[i] = values[i];
+        item.values[i] = values[i];
+    }
+    item.slant = ValetSlantCreate(parent, width, kValetSheetBarH, names, count, 0, flip, event, nullptr, cell_values);
+    ValetSlantSetFill(item.slant, ValetSheetSlantFill(item));
+    s_valet_slants.push_back(item);
+    return item.slant;
+}
+
+// 标题 + 选择条；五项以上拆成两排（第二排斜线反过来，排与排共用一条线）。
+static lv_obj_t* ValetChoiceRow(lv_obj_t* parent, const char* title, int count, const char* const* names,
+                                lv_event_cb_t event, const int* values, bool mask, int first_row_count) {
+    const int width = ScreenContentSize(parent).width;
+    auto* box = SheetBox(parent, width, 1);
+    lv_obj_set_height(box, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
+    if (title && *title) {
+        ValetSheetCaption(box, title, width);
+    }
+    if (count <= 4) {
+        ValetChoiceSlant(box, width, names, values, count, event, mask);
+        return box;
+    }
+    const int first = first_row_count > 0 && first_row_count < count ? first_row_count : (count + 1) / 2;
+    auto* stack = SheetBox(box, width, 2 * kValetSheetBarH + 11);
+    lv_obj_t* rows[2] = {ValetChoiceSlant(stack, width, names, values, first, event, mask),
+                         ValetChoiceSlant(stack, width, names + first, values + first, count - first, event, mask, true)};
+    lv_obj_set_height(stack, ValetSlantStack(rows, 2, 0, 0));
+    return box;
+}
+
+// 开关：「关 | 开」，点已选中的那格什么也不做（原来的回调是切换，不是设置）。
+static void ValetToggleEvent(lv_event_t* e) {
+    const intptr_t code = reinterpret_cast<intptr_t>(lv_event_get_user_data(e));
+    const size_t slot = static_cast<size_t>(code >> 1);
+    lv_event_stop_bubbling(e);
+    if (slot >= s_valet_slants.size()) {
+        return;
+    }
+    const auto event = s_valet_slants[slot].event;
+    if (SettingsSwitchOn(event) != ((code & 1) != 0)) {
+        event(e);
+    }
+}
+
+static void ValetToggleRow(lv_obj_t* parent, const char* title, lv_event_cb_t event) {
+    const int width = ScreenContentSize(parent).width;
+    auto* box = SheetBox(parent, width, 1);
+    lv_obj_set_height(box, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
+    if (title && *title) {
+        ValetSheetCaption(box, title, width);
+    }
+    const intptr_t slot = static_cast<intptr_t>(s_valet_slants.size());
+    const intptr_t cells[] = {slot << 1, (slot << 1) | 1};
+    const char* labels[] = {LangString_COMMON_OFF, LangString_COMMON_ON};
+    ValetSheetSlant item;
+    item.event = event;
+    item.count = 2;
+    item.toggle = true;
+    item.slant = ValetSlantCreate(box, width, kValetSheetBarH, labels, 2, 0, false, ValetToggleEvent, nullptr, cells);
+    ValetSlantSetFill(item.slant, ValetSheetSlantFill(item));
+    s_valet_slants.push_back(item);
 }
 
 static void SheetTabEvent(lv_event_t* e) {
@@ -423,6 +560,9 @@ static void PlaceSettingsCaption(lv_obj_t* label, int column) {
 static lv_obj_t* SettingsRow(lv_obj_t* parent, const char* title, int count, const char* const* names,
                              lv_event_cb_t event, const int* values, int selected, bool mask = false, int slots = 0,
                              int column = 0, int row_height = 0, int first_row_count = 0) {
+    if (kValetSheet) {
+        return ValetChoiceRow(parent, title, count, names, event, values, mask, first_row_count);
+    }
     const int w = ScreenContentSize(parent).width;
     const int h = std::max<int>(row_height, SettingsRowHeight());
     const int start = column > 0 ? column : SettingsColumn(parent, {title});
@@ -499,6 +639,8 @@ struct BookSettingsSheetNumericRow {
     bool active = false;                                                          // 按住期间不重建控件
     lv_obj_t *unit = nullptr, *decrease = nullptr, *increase = nullptr;           // 数值单位和调节按钮
     bool adjustable = true;                                                       // EF 字体不允许改变字号
+    lv_obj_t* slant = nullptr;                                                    // Valet：减 | 数 | 加 斜切条
+    const char* suffix = "";                                                      // Valet：数后面的单位
 };
 
 static std::vector<BookSettingsSheetNumericRow> s_numeric_rows;
@@ -509,6 +651,12 @@ static bool NumericAdjustmentActive() {
 }
 
 static void UpdateNumericValue(BookSettingsSheetNumericRow& row) {
+    if (row.slant) {
+        char value[24];
+        std::snprintf(value, sizeof(value), "%d%s%s", row.value, *row.suffix ? " " : "", row.suffix);
+        ValetSlantSetText(row.slant, 1, value);
+        return;
+    }
     char text[24];
     std::snprintf(text, sizeof(text), "%d", row.value);
     const char* previous = row.label ? lv_label_get_text(row.label) : nullptr;
@@ -538,6 +686,9 @@ static void UpdateNumericValue(BookSettingsSheetNumericRow& row) {
 }
 
 static void UpdateNumericBounds(BookSettingsSheetNumericRow& row) {
+    if (row.slant) {
+        return;  // Valet：两头一直能点，到头了数不再变（虚线框画不出斜边）
+    }
     if (!row.decrease || !row.increase) {
         return;
     }
@@ -570,7 +721,7 @@ static const char* SettingsPageTitle(int page) {
         case kSettingsAntialias:
             return LangString_BOOK_ANTIALIAS;
         case kSettingsSpacing:
-            return LangString_BOOK_SPACING_TITLE;
+            return kValetSheet ? ValetZh("细调间距", "Fine spacing") : LangString_BOOK_SPACING_TITLE;
         case kSettingsUnderline:
             return LangString_BOOK_UNDERLINE;
         case kSettingsTurning:
@@ -688,11 +839,20 @@ static void NumericEvent(lv_event_t* event) {
     auto& row = s_numeric_rows[index];
     const auto code = lv_event_get_code(event);
     auto* button = static_cast<lv_obj_t*>(lv_event_get_target(event));
+    if (row.slant && code == LV_EVENT_PRESSED && !row.adjustable) {
+        ScreenShowToast(ValetZh("这款字体只有这一个字号，换一款 TTF 字体才能调大小",
+                                "This font has one size; pick a TTF font to resize"));
+        return;
+    }
     if (code == LV_EVENT_PRESSED) {
         row.original = row.value;
         row.active = true;
-        lv_obj_set_style_bg_color(button, UiColorForeground(), 0);
-        lv_obj_set_style_text_color(lv_obj_get_child(button, 0), UiColorBackground(), 0);
+        if (row.slant) {
+            ValetSlantSetFill(row.slant, button == row.decrease ? 0b001u : 0b100u);
+        } else {
+            lv_obj_set_style_bg_color(button, UiColorForeground(), 0);
+            lv_obj_set_style_text_color(lv_obj_get_child(button, 0), UiColorBackground(), 0);
+        }
         EpdRequestBlackEqualization();
     }
     if (row.active && (code == LV_EVENT_PRESSED || code == LV_EVENT_LONG_PRESSED_REPEAT)) {
@@ -700,8 +860,12 @@ static void NumericEvent(lv_event_t* event) {
         UpdateNumericValue(row);
     }
     if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
-        lv_obj_set_style_bg_color(button, UiColorBackground(), 0);
-        lv_obj_set_style_text_color(lv_obj_get_child(button, 0), UiColorForeground(), 0);
+        if (row.slant) {
+            ValetSlantSetFill(row.slant, 0);
+        } else {
+            lv_obj_set_style_bg_color(button, UiColorBackground(), 0);
+            lv_obj_set_style_text_color(lv_obj_get_child(button, 0), UiColorForeground(), 0);
+        }
         CommitNumeric(row);
         UpdateNumericBounds(row);
         EpdRequestBlackEqualization();
@@ -713,14 +877,56 @@ static void NumericEvent(lv_event_t* event) {
 }
 
 #if CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL
-static constexpr lv_coord_t kValetAudiobookRadius = UiSx(7);   // 官方版保持圆角
+static constexpr lv_coord_t kValetSheetRadius = UiSx(7);   // 官方版保持圆角
 #else
-static constexpr lv_coord_t kValetAudiobookRadius = 0;         // Valet：直角
+static constexpr lv_coord_t kValetSheetRadius = 0;         // Valet：直角
 #endif
+
+// Valet：标题 + 「减 | 数 | 加」斜切条；按住连续调，松手才保存（同官方的数值行）。
+static void AddValetNumericRow(lv_obj_t* parent, const char* title, int option, int value, int minimum, int maximum,
+                               int step, bool enabled, const char* unit_text) {
+    const int width = ScreenContentSize(parent).width;
+    auto* box = SheetBox(parent, width, 1);
+    lv_obj_set_height(box, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(box, LV_FLEX_FLOW_COLUMN);
+    if (title && *title) {
+        ValetSheetCaption(box, title, width);
+    }
+    const bool font = option == kAdjustFont;
+    const char* labels[] = {font ? ValetZh("小一点", "Smaller") : LangString_BOOK_DECREASE, "",
+                            font ? ValetZh("大一点", "Larger") : LangString_BOOK_INCREASE};
+    auto* slant = ValetSlantCreate(box, width, kValetSheetBarH, labels, 3, 0, false, nullptr);
+    auto* dec = ValetSlantCell(slant, 0);
+    auto* inc = ValetSlantCell(slant, 2);
+    const int index = static_cast<int>(s_numeric_rows.size());
+    for (auto* cell : {dec, inc}) {
+        lv_obj_add_flag(cell, LV_OBJ_FLAG_CLICKABLE);
+        HapticAttachClick(cell);
+        const intptr_t binding = cell == dec ? -index - 1 : index + 1;
+        lv_obj_add_event_cb(cell, NumericEvent, LV_EVENT_ALL, reinterpret_cast<void*>(binding));
+    }
+    BookSettingsSheetNumericRow row{option, value, value, minimum, maximum, step,
+                                    lv_obj_get_child(ValetSlantCell(slant, 1), 0), false, nullptr, dec, inc, enabled};
+    row.slant = slant;
+    row.suffix = unit_text;
+    s_numeric_rows.push_back(row);
+    UpdateNumericValue(s_numeric_rows.back());
+}
 
 static void AddNumericRow(lv_obj_t* parent, const char* title, int option, int value, int minimum, int maximum,
                           int step, bool enabled = true, int column = 0, int row_height = 0,
                           lv_coord_t radius = UiSx(7)) {
+    const char* unit_text = "px";
+    if (option == kAdjustShake || option == kAdjustAudiobookSpeed || option == kAdjustAudiobookTimerHours ||
+        option == kAdjustAudiobookTimerMinutes) {
+        unit_text = "";
+    } else if (option == kAdjustAutoTurn) {
+        unit_text = "s";
+    }
+    if (kValetSheet) {
+        AddValetNumericRow(parent, title, option, value, minimum, maximum, step, enabled, unit_text);
+        return;
+    }
     lv_obj_update_layout(parent);
     const int width = lv_obj_get_content_width(parent);
     const int height = std::max(row_height, SettingsRowHeight());
@@ -751,13 +957,6 @@ static void AddNumericRow(lv_obj_t* parent, const char* title, int option, int v
                             button_width, button_height, NumericEvent, index + 1, false, radius);
     lv_obj_set_pos(inc, start + button_width + value_width + 2 * gap, (height - button_height) / 2);
     auto* label = lv_obj_get_child(val, 0);
-    const char* unit_text = "px";
-    if (option == kAdjustShake || option == kAdjustAudiobookSpeed || option == kAdjustAudiobookTimerHours ||
-        option == kAdjustAudiobookTimerMinutes) {
-        unit_text = "";
-    } else if (option == kAdjustAutoTurn) {
-        unit_text = "s";
-    }
     auto* unit = SheetLabel(val, unit_text, Book_ItemFont());
     lv_obj_set_style_text_color(unit, UiColorBackground(), 0);
     s_numeric_rows.push_back({option, value, value, minimum, maximum, step, label, false, unit, dec, inc, enabled});
@@ -813,6 +1012,8 @@ static void SettingsBack(lv_event_t* event) {
         }
         st.settings.reader_scroll[kTabSettings] = 0;
         RebuildSettingsSheet();
+    } else if (kValetSheet && st.settings.reader_tab == 1) {
+        SelectReadingSheetTab(kTabSettings);  // 字体列表是从排版页点进来的
     } else if (st.settings.reader_tab != kDurationTab) {
         // 目录、书签、排版先回到工具首页，再按一次才收起。
         SelectReadingSheetTab(kDurationTab);
@@ -850,6 +1051,10 @@ static void SettingsReset(lv_event_t* event) {
             ScheduleLayoutApply(false);
         }
         SyncFooterClockTimer();
+        if (kValetSheet) {
+            RebuildSettingsSheet();  // 排版首页方格里的值都要跟着变
+            return;
+        }
     }
     RequestSettingsSheetPaint();
 }
@@ -1099,6 +1304,10 @@ static void RefreshSwitchRows() {
 }
 
 static void AddSwitchRow(lv_obj_t* body, const char* title, lv_event_cb_t event, int column = 0) {
+    if (kValetSheet) {
+        ValetToggleRow(body, title, event);
+        return;
+    }
     lv_obj_update_layout(body);
     const int width = lv_obj_get_content_width(body), height = SettingsRowHeight();
     const int start = column > 0 ? column : SettingsColumn(body, {title});
@@ -1245,7 +1454,7 @@ static void BuildFooterCustom(lv_obj_t* body, int width) {
     auto* preview = SheetBox(body, width, preview_height);
     lv_obj_set_style_border_width(preview, 1, 0);
     lv_obj_set_style_border_color(preview, UiColorForeground(), 0);
-    lv_obj_set_style_radius(preview, UiSx(7), 0);
+    lv_obj_set_style_radius(preview, kValetSheetRadius, 0);
     for (int row = 0; row < 2; ++row) {
         widgets.preview.rows[row] = SheetBox(preview, width - 2, preview_font->line_height);
         lv_obj_set_pos(widgets.preview.rows[row], 1, row == 0 ? UiSy(8) : preview_height - preview_font->line_height - UiSy(8));
@@ -1282,24 +1491,170 @@ static void BuildFooterCustom(lv_obj_t* body, int width) {
                                LangString_BOOK_POSITION_BOTTOM_CENTER, LangString_BOOK_POSITION_BOTTOM_RIGHT};
     for (int i = 0; i < kBookInformationCount; ++i) {
         const int y = i * (board_height - row_height) / (kBookInformationCount - 1);
-        widgets.items[i] = SheetButton(board, items[i], button_width, row_height, FooterCustomSelect, i, false, UiSx(7));
+        widgets.items[i] = SheetButton(board, items[i], button_width, row_height, FooterCustomSelect, i, false, kValetSheetRadius);
         lv_obj_set_pos(widgets.items[i], 0, y);
     }
     for (int i = 0; i < 6; ++i) {
         widgets.positions[i] = SheetButton(board, positions[i], button_width, row_height, FooterCustomPlace, i + 1,
-                                           false, UiSx(7));
+                                           false, kValetSheetRadius);
         lv_obj_set_pos(widgets.positions[i], width - button_width, i * (row_height + row_gap));
     }
     auto* actions = SheetBox(body, width, row_height + section_gap);
     auto* apply = SheetButton(actions, LangString_BOOK_APPLY_SETTINGS, button_width, row_height, FooterCustomApply, 0,
-                              true, UiSx(7));
+                              true, kValetSheetRadius);
     lv_obj_set_pos(apply, width - button_width, section_gap);
     RefreshFooterCustom();
+}
+
+// ── Valet 排版首页（同模拟器 新设计 v2SheetType）：字号、字体、边距、行距直接改，其余九项在下面方格里点进去。
+static uint32_t ValetMarginFill() {
+    for (const auto option : {BookTextOption::Margin, BookTextOption::MarginTop, BookTextOption::MarginBottom,
+                              BookTextOption::MarginLeft, BookTextOption::MarginRight}) {
+        if (BookReaderPrefsTextValue(option) >= 0) {
+            return 0;  // 四边单独调过：哪一档都不是
+        }
+    }
+    return 1u << BookReaderPrefsMarginPreset();
+}
+
+static uint32_t ValetSpacingFill() {
+    return BookReaderPrefsTextValue(BookTextOption::LineGap) >= 0 ? 0 : 1u << BookReaderPrefsSpacingPreset();
+}
+
+static void OnValetMarginPreset(lv_event_t* e) {
+    lv_event_stop_bubbling(e);
+    const int preset = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    if (ValetMarginFill() == (1u << preset)) {
+        return;
+    }
+    BookReaderPrefsUseMarginPreset(preset);
+    RequestSettingsSheetPaint();
+    if (DeferComicTextSetting()) {
+        return;
+    }
+    ScheduleLayoutApply(false);
+}
+
+static void OnValetSpacingPreset(lv_event_t* e) {
+    lv_event_stop_bubbling(e);
+    const int preset = static_cast<int>(reinterpret_cast<intptr_t>(lv_event_get_user_data(e)));
+    if (ValetSpacingFill() == (1u << preset)) {
+        return;
+    }
+    BookReaderPrefsUseSpacingPreset(preset);
+    RequestSettingsSheetPaint();
+    if (DeferComicTextSetting()) {
+        return;
+    }
+    ScheduleLayoutApply(false);
+}
+
+static void OnValetOpenFonts(lv_event_t* e) {
+    lv_event_stop_bubbling(e);
+    SelectReadingSheetTab(1);
+}
+
+// 现在的字号，和字体页底下那条一样算：TTF 存在偏好里；位图字体看字体列表，没扫过就用正文字体的行高。
+static int ValetFontSize(bool* adjustable) {
+    *adjustable = BookReaderPrefsFontSize() > 0;
+    if (*adjustable) {
+        return BookReaderPrefsFontSize();
+    }
+    const int index = CurrentFontIndex();
+    return index >= 0 ? Book_State().settings.font_entries[index].size_px : BookFont()->line_height;
+}
+
+static lv_obj_t* ValetLinkRow(lv_obj_t* parent, int width, const char* text, lv_event_cb_t event) {
+    auto* row = SheetBox(parent, width, kValetSheetBarH);
+    lv_obj_set_style_border_width(row, kValetSlantBorder, 0);
+    lv_obj_set_style_border_color(row, UiColorForeground(), 0);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+    HapticAttachClick(row);
+    lv_obj_add_event_cb(row, event, LV_EVENT_CLICKED, nullptr);
+    auto* name = SheetLabel(row, text, Book_ItemFont());
+    lv_obj_set_width(name, width - 80);
+    lv_label_set_long_mode(name, LV_LABEL_LONG_DOT);
+    lv_obj_align(name, LV_ALIGN_LEFT_MID, 18, 0);
+    static const lv_point_precise_t chevron[] = {{0, 0}, {8, 8}, {0, 16}};
+    auto* mark = lv_line_create(row);
+    lv_line_set_points(mark, chevron, 3);
+    lv_obj_set_style_line_width(mark, 2, 0);
+    lv_obj_set_style_line_color(mark, UiColorForeground(), 0);
+    lv_obj_align(mark, LV_ALIGN_RIGHT_MID, -18, 0);
+    lv_obj_clear_flag(mark, LV_OBJ_FLAG_CLICKABLE);
+    return row;
+}
+
+// 九个子页：方格线分开，格里上面是名字，下面是现在的值，右下角一个箭头。
+static void BuildValetSettingsGrid(lv_obj_t* body, int width, const int* pages, const char* const* titles,
+                                   const char* const* values, int count) {
+    ValetSheetCaption(body, ValetZh("更多", "More"), width);
+    const int columns = 3, rows = (count + columns - 1) / columns;
+    const int cell_h = SettingsCardHeight();
+    auto* grid = SheetBox(body, width, rows * cell_h);
+    for (int i = 0; i < count; ++i) {
+        const int column = i % columns, row = i / columns;
+        const int x = width * column / columns, w = width * (column + 1) / columns - x;
+        auto* cell = SheetBox(grid, w, cell_h);
+        lv_obj_set_pos(cell, x, row * cell_h);
+        lv_obj_set_style_border_color(cell, UiColorForeground(), 0);
+        lv_obj_set_style_border_width(cell, kValetSlantBorder, 0);
+        lv_border_side_t sides = static_cast<lv_border_side_t>(LV_BORDER_SIDE_TOP | LV_BORDER_SIDE_LEFT);
+        if (column == columns - 1 || i == count - 1) sides = static_cast<lv_border_side_t>(sides | LV_BORDER_SIDE_RIGHT);
+        if (row == rows - 1) sides = static_cast<lv_border_side_t>(sides | LV_BORDER_SIDE_BOTTOM);
+        lv_obj_set_style_border_side(cell, sides, 0);
+        lv_obj_add_flag(cell, LV_OBJ_FLAG_CLICKABLE);
+        HapticAttachClick(cell);
+        lv_obj_add_event_cb(cell, SettingsNavigate, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<intptr_t>(pages[i])));
+        auto* title = SheetLabel(cell, titles[i], Book_ItemFont());
+        lv_obj_set_width(title, w - 30);
+        lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
+        lv_obj_align(title, LV_ALIGN_TOP_LEFT, 14, 10);
+        auto* value = SheetLabel(cell, values[i], UiFont(UiFontRole::Emphasis));
+        lv_obj_set_width(value, w - 48);
+        lv_label_set_long_mode(value, LV_LABEL_LONG_DOT);
+        lv_obj_align(value, LV_ALIGN_BOTTOM_LEFT, 14, -10);
+        static const lv_point_precise_t chevron[] = {{0, 0}, {7, 7}, {0, 14}};
+        auto* mark = lv_line_create(cell);
+        lv_line_set_points(mark, chevron, 3);
+        lv_obj_set_style_line_width(mark, 2, 0);
+        lv_obj_set_style_line_color(mark, UiColorForeground(), 0);
+        lv_obj_align(mark, LV_ALIGN_BOTTOM_RIGHT, -14, -16);
+        lv_obj_clear_flag(mark, LV_OBJ_FLAG_CLICKABLE);
+    }
+}
+
+static void BuildValetSettingsHome(lv_obj_t* body, int width, const int* pages, const char* const* titles,
+                                   const char* const* values, int count) {
+    bool adjustable = false;
+    const int size = ValetFontSize(&adjustable);
+    AddNumericRow(body, ValetZh("字号", "Size"), kAdjustFont, size, BOARD_READER_FONT_MIN, BOARD_READER_FONT_MAX, 1,
+                  adjustable);
+    ValetSheetCaption(body, ValetZh("字体", "Font"), width);
+    char font_name[SD_FILE_NAME_CAPACITY];
+    const char* file = BookReaderPrefsFontFile();
+    const char* base = file ? std::strrchr(file, '/') : nullptr;
+    FormatFontListName(base ? base + 1 : (file ? file : ""), font_name, sizeof(font_name));
+    ValetLinkRow(body, width, font_name, OnValetOpenFonts);
+    ValetSheetCaption(body, LangString_BOOK_MARGIN, width);
+    const char* margins[] = {ValetZh("窄", "Narrow"), ValetZh("标准", "Standard"), ValetZh("宽", "Wide"),
+                             ValetZh("很宽", "Wider")};
+    const int presets[] = {0, 1, 2, 3};
+    ValetChoiceSlant(body, width, margins, presets, 4, OnValetMarginPreset, false, false, ValetMarginFill);
+    ValetSheetCaption(body, LangString_BOOK_LINE_GAP, width);
+    const char* gaps[] = {ValetZh("紧", "Tight"), ValetZh("标准", "Standard"), ValetZh("松", "Loose"),
+                          ValetZh("很松", "Looser")};
+    ValetChoiceSlant(body, width, gaps, presets, 4, OnValetSpacingPreset, false, false, ValetSpacingFill);
+    BuildValetSettingsGrid(body, width, pages, titles, values, count);
 }
 
 static void BuildSheetSettings(lv_obj_t* body) {
     auto& settings = Book_State().settings;
     const int page = settings.reader_settings_page;
+    if (kValetSheet && page != kSettingsFooterCustom) {
+        lv_obj_set_style_pad_hor(body, kValetPageSide - kReadingCardSideInset, 0);
+        lv_obj_set_style_pad_bottom(body, 24, 0);
+    }
     lv_obj_update_layout(body);
     const int width = lv_obj_get_content_width(body);
     if (page == kSettingsFooterCustom) {
@@ -1311,7 +1666,7 @@ static void BuildSheetSettings(lv_obj_t* body) {
         BuildTapZoneSettings(body, SettingsGridContentHeight());
         return;
     }
-    lv_obj_set_style_pad_row(body, page == kSettingsHome ? 0 : UiSy(8), 0);
+    lv_obj_set_style_pad_row(body, page == kSettingsHome || kValetSheet ? 0 : UiSy(8), 0);
     if (page == kSettingsHome) {
         const int pages[] = {kSettingsRotation,   kSettingsFooter,    kSettingsTapZones,
                              kSettingsBackground, kSettingsWriting,   kSettingsAntialias,
@@ -1346,6 +1701,14 @@ static void BuildSheetSettings(lv_obj_t* body) {
             : BookReaderPrefsUnderlineMode() == 1 ? LangString_BOOK_UNDERLINE_SOLID
                                                   : LangString_BOOK_UNDERLINE_DASHED,
             SheetTurnSummary()};
+        if (kValetSheet) {
+            ConfigureSheetScroll(body);
+            lv_obj_update_layout(body);
+            titles[6] = ValetZh("细调间距", "Fine spacing");
+            values[6] = ValetZh("段距 · 缩进", "Gaps · indent");
+            BuildValetSettingsHome(body, lv_obj_get_content_width(body), pages, titles, values, 9);
+            return;
+        }
         const int gap = UiSx(10), card_w = (width - 2 * gap) / 3, card_h = SettingsCardHeight();
         lv_obj_set_layout(body, LV_LAYOUT_NONE);
         for (int i = 0; i < 9; ++i) {
@@ -1380,6 +1743,11 @@ static void BuildSheetSettings(lv_obj_t* body) {
         const auto* values = background ? background_values : orientation_values;
         const auto event = background ? SheetBackground : OnSheetOrientMode;
         const int selected = background ? BookReaderPrefsBackground() : BookReaderPrefsOrient();
+        if (kValetSheet) {
+            SettingsRow(body, background ? LangString_BOOK_BACKGROUND_TITLE : LangString_BOOK_ORIENT_TITLE, 4, labels,
+                        event, values, selected);
+            return;
+        }
         const int gap = UiSx(8), w = (width - 3 * gap) / 4;
         auto* row = SheetBox(body, width, SettingsPreviewButtonHeight() + UiSy(20));
         for (int i = 0; i < 4; ++i) {
@@ -1445,9 +1813,14 @@ static void BuildSheetSettings(lv_obj_t* body) {
         auto* margin = SheetBox(body, width, row_height * 2);
         lv_obj_set_height(margin, LV_SIZE_CONTENT);
         lv_obj_set_flex_flow(margin, LV_FLEX_FLOW_COLUMN);
-        auto* caption = SheetLabel(margin, LangString_BOOK_MARGIN);
-        lv_obj_add_flag(caption, LV_OBJ_FLAG_FLOATING);
-        PlaceSettingsCaption(caption, column);
+        if (kValetSheet) {
+            ValetSheetCaption(margin, LangString_BOOK_MARGIN, width);
+            lv_obj_set_style_pad_row(margin, 11, 0);
+        } else {
+            auto* caption = SheetLabel(margin, LangString_BOOK_MARGIN);
+            lv_obj_add_flag(caption, LV_OBJ_FLAG_FLOATING);
+            PlaceSettingsCaption(caption, column);
+        }
         SettingsRow(margin, "", 4, sides, OnMarginSide, options, static_cast<int>(s_margin_option), false, 0, column,
                     row_height);
         AddNumericRow(margin, "", static_cast<int>(s_margin_option), TextValue(s_margin_option),
@@ -1622,7 +1995,7 @@ static int FontGridCardHeight() {
 }
 
 static int FontSizeAdjustHeight() {
-    return SettingsRowHeight();
+    return kValetSheet ? kValetSheetBarH + 26 + UiFont(UiFontRole::Caption)->line_height : SettingsRowHeight();
 }
 
 static int FontGridBodyHeight() {
@@ -1634,6 +2007,9 @@ static int FontGridBodyHeight() {
 static void BuildSheetFonts(lv_obj_t* body) {
     auto& st = Book_State();
     s_live_font_revision = st.settings.font_list_revision;
+    if (kValetSheet) {
+        lv_obj_set_style_pad_hor(body, kValetPageSide - kReadingCardSideInset, 0);
+    }
     lv_obj_update_layout(body);
     const int width = lv_obj_get_content_width(body), gap = UiSx(10);
     const int adjust_height = st.settings.font_multi ? 0 : FontSizeAdjustHeight();
@@ -1642,7 +2018,7 @@ static void BuildSheetFonts(lv_obj_t* body) {
     lv_obj_set_style_border_width(frame, 2, 0);
     lv_obj_set_style_border_color(frame, UiColorForeground(), 0);
     lv_obj_set_style_border_post(frame, true, 0);
-    lv_obj_set_style_radius(frame, UiSx(8), 0);
+    lv_obj_set_style_radius(frame, kValetSheet ? 0 : UiSx(8), 0);
     lv_obj_set_style_clip_corner(frame, true, 0);
     auto* list = SheetBox(frame, width - 4, height - 8);
     lv_obj_set_style_pad_all(list, gap, 0);
@@ -1669,7 +2045,7 @@ static void BuildSheetFonts(lv_obj_t* body) {
         for (int i = 0; i < static_cast<int>(st.settings.font_entries.size()); ++i) {
             const auto& entry = st.settings.font_entries[i];
             const bool active = st.settings.font_multi ? FontItemSelected(i) : entry.file == BookReaderPrefsFontFile();
-            auto* card = SheetButton(list, "", card_w, card_h, OnSheetFontSelect, 0, active, UiSx(7));
+            auto* card = SheetButton(list, "", card_w, card_h, OnSheetFontSelect, 0, active, kValetSheetRadius);
             lv_obj_set_user_data(card, reinterpret_cast<void*>(static_cast<intptr_t>(i)));
             lv_obj_add_event_cb(card, OnSheetFontLongPressed, LV_EVENT_LONG_PRESSED, nullptr);
             lv_obj_set_pos(card, (i % 3) * (card_w + gap), (i / 3) * (card_h + gap));
@@ -1718,7 +2094,8 @@ static void BuildSheetFonts(lv_obj_t* body) {
         const int size = vector       ? BookReaderPrefsFontSize()
                          : index >= 0 ? st.settings.font_entries[index].size_px
                                       : BookFont()->line_height;
-        AddNumericRow(body, "", kAdjustFont, size, 20, 80, 1, vector, 0, FontSizeAdjustHeight());
+        AddNumericRow(body, kValetSheet ? ValetZh("字号", "Size") : "", kAdjustFont, size, 20, 80, 1, vector, 0,
+                      FontSizeAdjustHeight());
     }
 }
 
@@ -2456,7 +2833,8 @@ static void BuildValetToolHome(lv_obj_t* body) {
         lv_obj_clear_flag(mark, LV_OBJ_FLAG_CLICKABLE);
     }
 }
-static void BuildBlackToolHeader(lv_obj_t* header, const char* title, bool back, const char* meta = nullptr) {
+static void BuildBlackToolHeader(lv_obj_t* header, const char* title, bool back, const char* meta = nullptr,
+                                 lv_event_cb_t reset = nullptr) {
     const int header_h = ToolHeaderHeight();
     lv_obj_set_style_bg_color(header, UiColorForeground(), 0);
     lv_obj_set_style_bg_opa(header, LV_OPA_COVER, 0);
@@ -2487,6 +2865,15 @@ static void BuildBlackToolHeader(lv_obj_t* header, const char* title, bool back,
     lv_obj_set_style_bg_opa(close, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(close, 0, 0);
     lv_obj_align(close, LV_ALIGN_RIGHT_MID, -4, 0);
+    if (reset != nullptr) {
+        // 「恢复默认」：黑底上一个白框小按钮，放在关闭左边
+        const int text_w = static_cast<int>(ScreenMeasureTextWidth(Book_ItemFont(), LangString_BOOK_TAP_ZONES_RESET));
+        auto* button = SheetButton(header, LangString_BOOK_TAP_ZONES_RESET, text_w + 24, header_h - 16, reset, 0, false, 0);
+        lv_obj_set_style_bg_opa(button, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_color(button, UiColorBackground(), 0);
+        lv_obj_set_style_text_color(lv_obj_get_child(button, 0), UiColorBackground(), 0);
+        lv_obj_align(button, LV_ALIGN_RIGHT_MID, -UiSx(44) - 16, 0);
+    }
     static const lv_point_precise_t x0[] = {{2, 2}, {16, 16}};
     static const lv_point_precise_t x1[] = {{16, 2}, {2, 16}};
     auto* a = lv_line_create(close);
@@ -2657,7 +3044,7 @@ static void BuildSheetAudiobookCustomTimer(lv_obj_t* body) {
     const int minutes = std::clamp(AudiobookPrefsCustomTimerMinutes(), 1, kAudiobookTimerMaxMinutes);
     const int column =
         SettingsColumn(body, {LangString_DURATION_PICKER_HOURS, LangString_DURATION_PICKER_MINUTES});
-    const lv_coord_t radius = kValetAudiobookRadius;
+    const lv_coord_t radius = kValetSheetRadius;
     AddNumericRow(body, LangString_DURATION_PICKER_HOURS, kAdjustAudiobookTimerHours, minutes / 60, 0, 23, 1, true,
                   column, 0, radius);
     AddNumericRow(body, LangString_DURATION_PICKER_MINUTES, kAdjustAudiobookTimerMinutes, minutes % 60, 0, 59, 1, true,
@@ -2668,11 +3055,6 @@ static void BuildSheetAudiobookCustomTimer(lv_obj_t* body) {
 static lv_obj_t* s_valet_listen_on = nullptr;     // 关 | 开
 static lv_obj_t* s_valet_listen_speed = nullptr;  // 慢一点 | 数 | 快一点
 static lv_obj_t* s_valet_listen_timer = nullptr;  // 关 | 30 分钟 | 1 小时 | 自定义
-static constexpr int kValetListenBarH = 72;
-
-static const char* ListenZh(const char* zh, const char* en) {
-    return std::strcmp(LangCurrent(), "zh-CN") == 0 ? zh : en;
-}
 
 static int ValetListenTimerIndex() {
     if (AudiobookPrefsTimerCustom()) return 3;
@@ -2693,17 +3075,9 @@ static void RefreshValetListen() {
         ValetSlantSetFill(s_valet_listen_timer, 1u << ValetListenTimerIndex());
         // 第四格：选了自定义时写时长，否则就写「自定义」
         const std::string custom = AudiobookPrefsTimerCustom()
-            ? FormatAudiobookCustomTimerText(AudiobookPrefsCustomTimerMinutes()) : std::string(ListenZh("自定义", "Custom"));
+            ? FormatAudiobookCustomTimerText(AudiobookPrefsCustomTimerMinutes()) : std::string(ValetZh("自定义", "Custom"));
         ValetSlantSetText(s_valet_listen_timer, 3, custom.c_str());
     }
-}
-
-static lv_obj_t* ValetListenCaption(lv_obj_t* body, const char* text, int width) {
-    auto* label = SheetLabel(body, text, UiFont(UiFontRole::Caption));
-    lv_obj_set_width(label, width);
-    lv_obj_set_style_margin_top(label, 18, 0);
-    lv_obj_set_style_margin_bottom(label, 8, 0);
-    return label;
 }
 
 static void BuildValetListen(lv_obj_t* body) {
@@ -2714,18 +3088,18 @@ static void BuildValetListen(lv_obj_t* body) {
     lv_obj_update_layout(body);
     const int width = std::max<int>(1, lv_obj_get_content_width(body));
 
-    ValetListenCaption(body, ListenZh("听书", "Read aloud"), width);
-    const char* on_labels[] = {ListenZh("关", "Off"), ListenZh("开", "On")};
-    s_valet_listen_on = ValetSlantCreate(body, width, kValetListenBarH, on_labels, 2, 0, false, [](lv_event_t* e) {
+    ValetSheetCaption(body, ValetZh("听书", "Read aloud"), width);
+    const char* on_labels[] = {ValetZh("关", "Off"), ValetZh("开", "On")};
+    s_valet_listen_on = ValetSlantCreate(body, width, kValetSheetBarH, on_labels, 2, 0, false, [](lv_event_t* e) {
         lv_event_stop_bubbling(e);
         const bool want = ValetSlantIndex(e) == 1;
         if (want != AudiobookPrefsEnabled()) BookAudiobookApplyEnabled(want);
         RefreshValetListen();
     });
 
-    ValetListenCaption(body, ListenZh("语速", "Speed"), width);
-    const char* speed_labels[] = {ListenZh("慢一点", "Slower"), "", ListenZh("快一点", "Faster")};
-    s_valet_listen_speed = ValetSlantCreate(body, width, kValetListenBarH, speed_labels, 3, 0, false, [](lv_event_t* e) {
+    ValetSheetCaption(body, ValetZh("语速", "Speed"), width);
+    const char* speed_labels[] = {ValetZh("慢一点", "Slower"), "", ValetZh("快一点", "Faster")};
+    s_valet_listen_speed = ValetSlantCreate(body, width, kValetSheetBarH, speed_labels, 3, 0, false, [](lv_event_t* e) {
         lv_event_stop_bubbling(e);
         const int index = ValetSlantIndex(e);
         if (index == 1) return;
@@ -2739,8 +3113,8 @@ static void BuildValetListen(lv_obj_t* body) {
         RefreshValetListen();
     });
 
-    ValetListenCaption(body, ListenZh("音色", "Voice"), width);
-    auto* voice = SheetBox(body, width, kValetListenBarH);
+    ValetSheetCaption(body, ValetZh("音色", "Voice"), width);
+    auto* voice = SheetBox(body, width, kValetSheetBarH);
     lv_obj_set_style_border_width(voice, kValetSlantBorder, 0);
     lv_obj_set_style_border_color(voice, UiColorForeground(), 0);
     lv_obj_add_flag(voice, LV_OBJ_FLAG_CLICKABLE);
@@ -2758,12 +3132,12 @@ static void BuildValetListen(lv_obj_t* body) {
     lv_obj_align(mark, LV_ALIGN_RIGHT_MID, -18, 0);
     lv_obj_clear_flag(mark, LV_OBJ_FLAG_CLICKABLE);
 
-    ValetListenCaption(body, ListenZh("定时停止", "Stop after"), width);
+    ValetSheetCaption(body, ValetZh("定时停止", "Stop after"), width);
     const std::string custom = AudiobookPrefsTimerCustom()
-        ? FormatAudiobookCustomTimerText(AudiobookPrefsCustomTimerMinutes()) : std::string(ListenZh("自定义", "Custom"));
-    const char* timer_labels[] = {ListenZh("关", "Off"), ListenZh("30 分钟", "30 min"), ListenZh("1 小时", "1 h"), custom.c_str()};
+        ? FormatAudiobookCustomTimerText(AudiobookPrefsCustomTimerMinutes()) : std::string(ValetZh("自定义", "Custom"));
+    const char* timer_labels[] = {ValetZh("关", "Off"), ValetZh("30 分钟", "30 min"), ValetZh("1 小时", "1 h"), custom.c_str()};
     static const intptr_t kTimerValues[] = {0, 30, 60, -1};
-    s_valet_listen_timer = ValetSlantCreate(body, width, kValetListenBarH, timer_labels, 4, 0, false, [](lv_event_t* e) {
+    s_valet_listen_timer = ValetSlantCreate(body, width, kValetSheetBarH, timer_labels, 4, 0, false, [](lv_event_t* e) {
         SheetAudiobookTimer(e);   // 自定义（-1）打开时长选择
         RefreshValetListen();
     }, nullptr, kTimerValues);
@@ -2966,7 +3340,7 @@ static void BuildSheetAudiobookVoices(lv_obj_t* body) {
     const int preview_w = std::max<int>(
         UiSx(72), static_cast<int>(ScreenMeasureTextWidth(Book_ItemFont(), LangString_BOOK_AUDIOBOOK_PREVIEW)) +
                       UiSx(24));
-    const lv_coord_t btn_radius = kValetAudiobookRadius;
+    const lv_coord_t btn_radius = kValetSheetRadius;
     for (int i = 0; i < voice_count; ++i) {
         const auto& voice = catalog->voices[static_cast<size_t>(i)];
         const bool on = voice.per == selected;
@@ -3071,11 +3445,21 @@ void BuildReadingBottomSheet() {
         const bool voice_picker = st.settings.reader_tab == kTabAudiobook && st.settings.audiobook_voice_picker;
         const bool custom_timer_picker =
             st.settings.reader_tab == kTabAudiobook && st.settings.audiobook_custom_timer_picker;
+        const bool settings_tab = st.settings.reader_tab == kTabSettings;
+        const int settings_page = st.settings.reader_settings_page;
+        const bool tap_pick = settings_tab && settings_page == kSettingsTapZones && TapZonePickOpen();
         const char* title = duration                      ? (zh ? "这一页" : "This page")
-                            : st.settings.reader_tab == 1 ? (zh ? "排版" : "Type")
+                            : st.settings.reader_tab == 1 ? (kValetSheet ? LangString_BOOK_FONT_SELECT : (zh ? "排版" : "Type"))
                             : voice_picker               ? LangString_BOOK_AUDIOBOOK_SELECT_VOICE
                             : custom_timer_picker        ? LangString_BOOK_CUSTOM
+                            : tap_pick                   ? LangString_BOOK_TAP_ZONES_PICK
+                            : settings_tab && settings_page != kSettingsHome ? SettingsPageTitle(settings_page)
+                            : settings_tab               ? (zh ? "排版" : "Type")
                                                           : titles[st.settings.reader_tab];
+        lv_event_cb_t reset = !settings_tab                        ? nullptr
+                              : settings_page == kSettingsHome     ? SettingsReset
+                              : settings_page == kSettingsTapZones && !tap_pick ? OnTapZoneReset
+                                                                   : nullptr;
         auto* header = SheetBox(sheet, sheet_width, header_h);
         char count[32] = "";
         if (voice_picker) {
@@ -3084,7 +3468,7 @@ void BuildReadingBottomSheet() {
                               static_cast<unsigned>(catalog->voices.size()));
             }
         }
-        BuildBlackToolHeader(header, title, !duration, count[0] ? count : nullptr);
+        BuildBlackToolHeader(header, title, !duration, count[0] ? count : nullptr, reset);
     } else if (!duration) {
         auto* header = SheetBox(sheet, sheet_width, header_h);
         const char* titles[] = {LangString_BOOK_TOC, LangString_BOOK_FONT_SELECT, LangString_BOOK_AUDIOBOOK,
@@ -3559,6 +3943,40 @@ int ReadingSheetNavReserve() {
     return SheetNavHeight() + 4;
 }
 
+// 某个选项回调现在选中的值（多选位图时返回位图）；不认识的回调返回 false。
+static bool SheetChoiceSelection(lv_event_cb_t event, int value, int* selected) {
+    if (event == OnSheetOrientMode) {
+        *selected = BookReaderPrefsOrient();
+    } else if (event == SheetAutoTurnToggle) {
+        *selected = BookReaderPrefsAutoTurn() ? 1 : 0;
+    } else if (event == SheetWritingMode) {
+        *selected = BookReaderPrefsWritingMode();
+    } else if (event == SheetTextAlign) {
+        *selected = BookReaderPrefsTextAlign();
+    } else if (event == SheetTextDirection) {
+        *selected = BookReaderPrefsTextDirection();
+    } else if (event == SheetPageTurn) {
+        *selected = BookReaderPrefsPageTurn();
+    } else if (event == SheetBackground) {
+        *selected = BookReaderPrefsBackground();
+    } else if (event == SheetAntialias) {
+        *selected = BookReaderPrefsAntialias();
+    } else if (event == OnSheetFooterBitToggle) {
+        *selected = BookReaderPrefsFooterMask();
+    } else if (event == OnSheetFooterLayout) {
+        *selected = BookReaderPrefsFooterLayout();
+    } else if (event == OnSheetUnderlineMode) {
+        *selected = BookReaderPrefsUnderlineMode();
+    } else if (event == OnMarginSide) {
+        *selected = static_cast<int>(s_margin_option);
+    } else if (event == TextChoice) {
+        *selected = value >= 10 ? 10 + TextValue(BookTextOption::AaStrength) : TextValue(BookTextOption::Indent);
+    } else {
+        return false;
+    }
+    return true;
+}
+
 bool RefreshReadingSheetInPlace() {
     auto& st = Book_State();
     if (!s_live_body || s_live_body != st.settings.reader_sheet_body || !lv_obj_is_valid(s_live_body) ||
@@ -3639,7 +4057,8 @@ bool RefreshReadingSheetInPlace() {
         return false;
     }
     if (s_live_tab == kTabSettings &&
-        (st.settings.reader_settings_page == kSettingsHome || st.settings.reader_settings_page == kSettingsWriting ||
+        ((!kValetSheet && st.settings.reader_settings_page == kSettingsHome) ||
+         st.settings.reader_settings_page == kSettingsWriting ||
          st.settings.reader_settings_page == kSettingsTapZones)) {
         return false;
     }
@@ -3666,36 +4085,12 @@ bool RefreshReadingSheetInPlace() {
     }
     for (const auto& binding : s_sheet_bindings) {
         int selected = -1;
-        if (binding.event == OnSheetOrientMode) {
-            selected = BookReaderPrefsOrient();
-        } else if (binding.event == SheetAutoTurnToggle) {
-            selected = BookReaderPrefsAutoTurn() ? 1 : 0;
-        } else if (binding.event == SheetWritingMode) {
-            selected = BookReaderPrefsWritingMode();
-        } else if (binding.event == SheetTextDirection) {
-            selected = BookReaderPrefsTextDirection();
-        } else if (binding.event == SheetPageTurn) {
-            selected = BookReaderPrefsPageTurn();
-        } else if (binding.event == SheetBackground) {
-            selected = BookReaderPrefsBackground();
-        } else if (binding.event == SheetAntialias) {
-            selected = BookReaderPrefsAntialias();
-        } else if (binding.event == OnSheetFooterBitToggle) {
-            selected = BookReaderPrefsFooterMask();
-        } else if (binding.event == OnSheetFooterLayout) {
-            selected = BookReaderPrefsFooterLayout();
-        } else if (binding.event == OnSheetUnderlineMode) {
-            selected = BookReaderPrefsUnderlineMode();
-        } else if (binding.event == OnMarginSide) {
-            selected = static_cast<int>(s_margin_option);
-        } else if (binding.event == TextChoice) {
-            selected =
-                binding.value >= 10 ? 10 + TextValue(BookTextOption::AaStrength) : TextValue(BookTextOption::Indent);
-        } else {
+        if (!SheetChoiceSelection(binding.event, binding.value, &selected)) {
             continue;
         }
         SetLiveSheetButton(binding.button, binding.mask ? (selected & binding.value) != 0 : selected == binding.value);
     }
+    RefreshValetSlants();
     if (st.reader.session && s_bookmark_button) {
         const bool ready = SheetNavigationReady();
         const bool active = ready && st.reader.session->CurrentPageBookmarkId() != 0;
@@ -3746,6 +4141,7 @@ void ResetReadingSheetLiveRefs() {
     s_audiobook_custom_timer_value = nullptr;
     s_numeric_rows.clear();
     s_switch_rows.clear();
+    s_valet_slants.clear();
     s_toc_list = nullptr;
     s_toc_previous = s_toc_next = nullptr;
     s_toc_rows.clear();

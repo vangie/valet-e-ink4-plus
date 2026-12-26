@@ -590,8 +590,12 @@ function v2Back() {
   if (state.screen === "wgen" && state.wgen.picking) { state.wgen.picking = false; render(); return true; }
   if (state.screen === "wgen") { cancel("wgen"); if (state.wgen.phase === "drawing") log("返回：不画了。"); state.wgen.phase = "idle"; }
   if (state.screen === "transfer" && state.xferView) { state.xferView = null; render(); return true; }
+  // 同固件：排版子页先回排版首页，字体列表回排版，其余回工具首页
+  if (state.screen === "reader" && state.sheet && state.sheetTab === "type" && state.typePage) { state.typePage = null; render(); return true; }
+  if (state.screen === "reader" && state.sheet && state.sheetTab === "fonts") { state.sheetTab = "type"; render(); return true; }
   if (state.screen === "reader" && state.sheet && state.sheetTab !== "home") {
     state.sheetTab = "home";
+    state.typePage = null;
     log("返回：回到工具首页。");
     render();
     return true;
@@ -1020,34 +1024,82 @@ function v2SheetMarks() {
     : `<p class="v-tool-empty">${L("还没有书签。夹上这一页，下次从首页接着读。", "None yet. Mark this page to resume from Home.")}</p>`;
   return `${rows}<button class="v-tool-add" data-addmark>${here ? L("去掉这一页的书签", "Remove this bookmark") : L("夹上这一页", "Bookmark this page")}</button>`;
 }
+// 排版（固件 book_settings_sheet.cc BuildValetSettingsHome）：字号、字体、边距、行距直接改，其余九项在「更多」方格里点进去。
+// 选择都是斜切条（选中的那格填黑），数值是「减 | 数 | 加」，开关是「关闭 | 开启」。
+const V2_TYPE_PAGES = [["orient", "阅读方向", "Orientation"], ["footer", "底栏信息", "Footer info"], ["tap", "触摸分区", "Tap zones"],
+  ["bg", "阅读背景", "Background"], ["writing", "文字排版", "Text layout"], ["aa", "抗锯齿", "Anti-aliasing"],
+  ["spacing", "细调间距", "Fine spacing"], ["underline", "下划线", "Underline"], ["turn", "翻页设置", "Page turn settings"]];
+const v2TypeSeg = (items, isOn, attr) => v2Slant(items.map(([v, n]) => [`${attr}="${v}"`, n]), items.map(([v], i) => (isOn(v) ? i : -1)).filter((i) => i >= 0));
+const v2TypeNum = (key, value, unit = "px", minus = L("减小", "Decrease"), plus = L("增加", "Increase")) =>
+  `<div class="v-type-row">${v2Slant([[`data-rs-num="${key}:-"`, minus], ["data-num-now", `<b>${value}${unit ? ` ${unit}` : ""}</b>`], [`data-rs-num="${key}:+"`, plus]])}</div>`;
+const v2TypeSwitch = (on, attr) => v2Slant([[`${attr}="off"`, L("关闭", "Off")], [`${attr}="on"`, L("开启", "On")]], on ? 1 : 0);
+function v2TypeGrid() {
+  const vals = { ...Object.fromEntries(V2_TYPE_PAGES.map(([id]) => [id, rsSummary(id)])), spacing: L("段距 · 缩进", "Gaps · indent") };
+  return `<div class="v-type-grid">${V2_TYPE_PAGES.map(([id, zh, en]) => `<button data-type-page="${id}"><span>${L(zh, en)}</span><b>${vals[id]}</b>${ic("go", "chev")}</button>`).join("")}</div>`;
+}
 function v2SheetType() {
   const miss = missingGlyphs(state.page);
-  // 排版里的每一行都是斜切框，选中的那格填黑（同壁纸、社区的切换）
-  const fontList = ["MiSans", "Source Han", "Song"];
+  const r = state.rs;
+  const p = state.typePage;
   const fontLabel = { MiSans: "MiSans", "Source Han": L("思源黑体", "Source Han"), Song: L("宋体", "Song") };
-  // 字号一行（中间是现在的字号，不填黑），字体一行（选中的填黑）；挤在一行时字被斜线压住
-  const sizeRow = v2Slant([['data-size="-"', "A−"], ["data-size-now", `<b>${state.fontSize}</b>`], ['data-size="+"', "A+"]]);
-  const fontRow = v2Slant(fontList.map((name) => [`data-font="${name}"`, fontLabel[name]]), fontList.indexOf(state.fontName));
-  const seg = (items, current, attr) => v2Slant(items.map(([id, name]) => [`${attr}="${id}"`, name]), items.findIndex(([id]) => id === current));
-  const margins = [["narrow", L("窄", "Narrow")], ["standard", L("标准", "Std")], ["wide", L("宽", "Wide")], ["very", L("很宽", "Wider")]];
-  const gaps = [["compact", L("紧", "Tight")], ["standard", L("标准", "Std")], ["relaxed", L("松", "Loose")], ["very", L("很松", "Looser")]];
-  return `<div class="v-type">
-    <label>${L("字号", "Size")}</label><div class="v-type-row">${sizeRow}</div>
-    <label>${L("字体", "Font")}</label>${fontRow}
-    <label>${L("边距", "Margins")}</label>${seg(margins, state.margin, "data-margin")}
-    <label>${L("行距", "Line spacing")}</label>${seg(gaps, state.spacing, "data-spacing")}
-    <label>${L("段距", "Paragraphs")}</label>${seg(gaps, state.para, "data-para")}
-    <label>${L("阅读背景（只列阅读背景，不混壁纸）", "Background (reading backgrounds only)")}</label>${(() => {
-      const opts = [["none", L("无", "None")], ...WALLS.map((w, i) => [String(i), w]).filter(([, w]) => w[0] !== "空" && wallKind(w) === "reading").slice(0, 3).map(([i, w]) => [i, w[0]])];
-      const cur = String(WALLS.findIndex((w) => w[1] === "reading")).replace("-1", "none");
-      return v2Slant(opts.map(([id, n]) => [`data-rbg="${id}"`, n]), opts.findIndex(([id]) => id === cur));
-    })()}
-    <label>${L("对齐方式", "Alignment")}</label>${seg([["justify", L("两端对齐", "Justified")], ["left", L("左对齐", "Left")]], state.textAlign || "justify", "data-v2-align")}
-    <label>${L("页内插图", "Inline images")}</label>${seg([["on", L("显示", "Show")], ["off", L("隐藏", "Hide")]], state.inlineImages === false ? "off" : "on", "data-v2-img")}
-    <label>${L("底栏布局", "Footer")}</label>${seg([["bottom", L("全部底部", "Bottom")], ["split", L("上下分栏", "Split")], ["custom", L("自定义", "Custom")]], state.footerLayout || "bottom", "data-v2-flayout")}
-    ${state.footerLayout === "custom" ? readerFooterSelectors() : ""}
-    <button class="v-pack" data-setting="read"><span>${L("扩展字库", "Extended fonts")}：${state.fontpack ? L("已安装", "installed") : L(miss ? `未安装，这一页缺 ${miss} 个字` : "未安装", "not installed")}</span>${ic("go")}</button>
-  </div>`;
+  if (!p) {
+    const margins = [["narrow", L("窄", "Narrow")], ["standard", L("标准", "Std")], ["wide", L("宽", "Wide")], ["very", L("很宽", "Wider")]];
+    const gaps = [["compact", L("紧", "Tight")], ["standard", L("标准", "Std")], ["relaxed", L("松", "Loose")], ["very", L("很松", "Looser")]];
+    return `<div class="v-type">
+      <label>${L("字号", "Size")}</label><div class="v-type-row">${v2Slant([['data-size="-"', L("小一点", "Smaller")], ["data-size-now", `<b>${state.fontSize} px</b>`], ['data-size="+"', L("大一点", "Larger")]])}</div>
+      <label>${L("字体", "Font")}</label><button class="v-pack" data-tool="fonts"><span>${fontLabel[state.fontName] || state.fontName}</span>${ic("go")}</button>
+      <label>${L("边距", "Margins")}</label>${v2TypeSeg(margins, (v) => v === state.margin, "data-margin")}
+      <label>${L("行距", "Line spacing")}</label>${v2TypeSeg(gaps, (v) => v === state.spacing, "data-spacing")}
+      <label>${L("更多", "More")}</label>${v2TypeGrid()}
+      <button class="v-pack" data-setting="read"><span>${L("扩展字库", "Extended fonts")}：${state.fontpack ? L("已安装", "installed") : L(miss ? `未安装，这一页缺 ${miss} 个字` : "未安装", "not installed")}</span>${ic("go")}</button>
+    </div>`;
+  }
+  let body = "";
+  if (p === "orient") body = `<label>${L("阅读方向", "Orientation")}</label>${v2TypeSeg([["portrait", L("竖屏", "Port.")], ["left", L("左横", "Left")], ["right", L("右横", "Right")], ["auto", L("自动", "Auto")]], (v) => r.orient === v, "data-rs-orient")}`;
+  else if (p === "bg") body = `<label>${L("阅读背景", "Background")}</label>${v2TypeSeg([[0, L("关闭", "Off")], [1, L("方格", "Grid")], [2, L("点阵", "Dots")], [3, L("自定义", "Custom")]], (v) => r.bg === v, "data-rs-bg")}`;
+  else if (p === "footer") {
+    // 五项拆两排：第二排斜线反过来，排与排共用一条线
+    const bits = [[1, L("章节名", "Chapter")], [16, L("百分比进度", "Percentage")], [32, L("页码", "Page number")], [8, L("时间", "Time")], [4, L("电量", "Battery")]];
+    const on = (v) => (state.footerMask & v) !== 0;
+    const row = (items, flip) => v2Slant(items.map(([v, n]) => [`data-rs-footbit="${v}"`, n]), items.map(([v], i) => (on(v) ? i : -1)).filter((i) => i >= 0), false, flip);
+    body = `<label>${L("底栏信息", "Footer info")}</label><div class="v-slant-stack">${row(bits.slice(0, 2), false)}${row(bits.slice(2), true)}</div>
+      <label>${L("信息布局", "Information layout")}</label>${v2TypeSeg([["bottom", L("全部底部", "All at bottom")], ["split", L("上下分栏", "Top and bottom")], ["custom", L("自定义布局", "Custom layout")]], (v) => (state.footerLayout || "bottom") === v, "data-rs-footlayout")}
+      ${state.footerLayout === "custom" ? readerFooterSelectors() : ""}`;
+  } else if (p === "writing") {
+    body = `<label>${L("对齐方式", "Alignment")}</label>${v2TypeSeg([["left", L("左对齐", "Left")], ["justify", L("两端对齐", "Justified")]], (v) => (state.textAlign || "justify") === v, "data-rs-align")}
+      <label>${L("文字排版", "Text layout")}</label>${v2TypeSeg([["horizontal", L("横排", "Horizontal")], ["vertical", L("竖排", "Vertical")]], (v) => (state.writing || "horizontal") === v, "data-writing")}
+      ${state.writing === "vertical" ? `<label>${L("文字方向", "Text direction")}</label>${v2TypeSeg([["ltr", L("从左往右", "Left to right")], ["rtl", L("从右往左", "Right to left")]], (v) => r.textDir === v, "data-rs-dir")}` : ""}
+      <label>${L("页内插图", "Illustrations")}</label>${v2TypeSwitch(state.inlineImages !== false, "data-v2-img")}`;
+  } else if (p === "aa") {
+    body = `<label>${L("抗锯齿", "Anti-aliasing")}</label>${v2TypeSwitch(r.aa, "data-type-aa")}
+      <label>${L("强度", "Strength")}</label>${v2TypeSeg([[0, L("弱", "Low")], [1, L("中", "Medium")], [2, L("强", "High")]], (v) => r.aaStrength === v, "data-rs-aastr")}`;
+  } else if (p === "spacing") {
+    body = `<label>${L("段距设置", "Paragraph gap")}</label>${v2TypeNum("paraGap", r.paraGap)}
+      <label>${L("字间距", "Letter spacing")}</label>${v2TypeNum("letterGap", r.letterGap)}
+      <label>${L("行距", "Line spacing")}</label>${v2TypeNum("lineGap", r.lineGap)}
+      <label>${L("边距", "Margin")}</label><div class="v-slant-stack">${v2TypeSeg([["top", L("上", "Top")], ["bottom", L("下", "Bottom")], ["left", L("左", "Left")], ["right", L("右", "Right")]], (v) => r.marginSide === v, "data-rs-side")}${v2TypeNum("margin", r.margin[r.marginSide])}</div>
+      <label>${L("首行缩进", "First-line indent")}</label>${v2TypeSeg([[0, L("无", "None")], [1, L("1字", "1 char")], [2, L("2字", "2 chars")], [3, L("3字", "3 chars")]], (v) => r.indent === v, "data-rs-indent")}`;
+  } else if (p === "underline") {
+    body = `<label>${L("下划线", "Underline")}</label>${v2TypeSeg([[0, L("无", "None")], [1, L("实线", "Solid")], [2, L("虚线", "Dashed")]], (v) => r.underline === v, "data-rs-underline")}
+      <label>${L("上下位置", "Line position")}</label>${v2TypeNum("underlineOffset", r.underlineOffset)}`;
+  } else if (p === "turn") {
+    body = `<label>${L("翻页设置", "Page turn settings")}</label>${v2TypeSeg([["slide", L("直接刷新", "Direct refresh")], ["wipe", L("推白翻页", "Wipe")]], (v) => (state.turnStyle || "slide") === v, "data-turnstyle")}
+      <label>${L("晃动翻页", "Shake to turn")}</label>${v2TypeSwitch(state.shakeTurn, "data-type-shake")}
+      <label>${L("灵敏度", "Sensitivity")}</label>${v2TypeNum("shakeLevel", state.shakeLevel, "")}
+      <label>${L("定时翻页", "Auto turn")}</label>${v2TypeSwitch(r.autoTurn, "data-type-auto")}
+      <label>${L("间隔", "Interval")}</label>${v2TypeNum("autoTurnSec", r.autoTurnSec, "s")}`;
+  } else if (p === "tap") {
+    // 触摸分区：九格，点一格换动作（直角，同固件 book_tap_ui.cc）
+    const acts = [L("上一页", "Previous"), L("菜单", "Menu"), L("下一页", "Next")];
+    body = `<div class="v-type-tap">${[0, 1, 2].flatMap(() => acts).map((n) => `<button data-fake>${n}</button>`).join("")}</div>`;
+  }
+  return `<div class="v-type">${body}</div>`;
+}
+// 选择字体（固件 BuildSheetFonts）：直角方格，选中的填黑；底下一条字号
+function v2SheetFonts() {
+  const fonts = [["MiSans", "MiSans", "EF 40px"], ["Source Han", L("思源黑体", "Source Han"), "TTF"], ["Song", L("宋体", "Song"), "EF 37px"]];
+  return `<div class="v-type"><div class="v-font-grid">${fonts.map(([id, n, meta]) => `<button data-font="${id}"${state.fontName === id ? ' class="on"' : ""}><b>${n}</b><span>${meta}</span></button>`).join("")}</div>
+    <label>${L("字号", "Size")}</label><div class="v-type-row">${v2Slant([['data-size="-"', L("小一点", "Smaller")], ["data-size-now", `<b>${state.fontSize} px</b>`], ['data-size="+"', L("大一点", "Larger")]])}</div></div>`;
 }
 // 听书（固件 book_settings_sheet.cc BuildSheetAudiobook）：每一项都是斜切选择条，音色是一行带箭头
 const V2_VOICES = ["度有为-磁性男声", "度小新-播音女声", "度小鹿-甜美女声", "度灵儿-清澈女声", "度小乔-活泼女声", "度晴岚-甜美女声"];
@@ -1072,11 +1124,15 @@ function v2SheetVoices() {
 }
 function v2Sheet() {
   const id = state.sheetTab;
-  const titles = { home: L("这一页", "This page"), toc: L("目录", "Contents"), marks: L("书签", "Bookmarks"), type: L("排版", "Type"), listen: L("听书", "Listen"), voices: `${L("选择音色", "Choose voice")}<small> ${L("共 77 种", "77 voices")}</small>` };
-  const body = id === "toc" ? v2SheetToc() : id === "marks" ? v2SheetMarks() : id === "type" ? v2SheetType() : id === "listen" ? v2SheetListen() : id === "voices" ? v2SheetVoices() : v2SheetHome();
-  const back = id === "home" ? "" : `<button data-tool="${id === "voices" ? "listen" : "home"}" aria-label="${L("返回", "Back")}">${ic("back")}</button>`;
+  const typePage = id === "type" && state.typePage ? V2_TYPE_PAGES.find(([p]) => p === state.typePage) : null;
+  const titles = { home: L("这一页", "This page"), toc: L("目录", "Contents"), marks: L("书签", "Bookmarks"), type: typePage ? L(typePage[1], typePage[2]) : L("排版", "Type"), fonts: L("选择字体", "Choose font"), listen: L("听书", "Listen"), voices: `${L("选择音色", "Choose voice")}<small> ${L("共 77 种", "77 voices")}</small>` };
+  const body = id === "toc" ? v2SheetToc() : id === "marks" ? v2SheetMarks() : id === "type" ? v2SheetType() : id === "fonts" ? v2SheetFonts() : id === "listen" ? v2SheetListen() : id === "voices" ? v2SheetVoices() : v2SheetHome();
+  const backTo = id === "voices" ? "listen" : id === "fonts" ? "type" : "home";
+  const back = id === "home" ? "" : typePage ? `<button data-type-page="" aria-label="${L("返回", "Back")}">${ic("back")}</button>` : `<button data-tool="${backTo}" aria-label="${L("返回", "Back")}">${ic("back")}</button>`;
+  // 排版首页和触摸分区：页眉上有「恢复默认」
+  const reset = id === "type" && (!state.typePage || state.typePage === "tap") ? `<button class="v-tool-reset" data-type-reset>${L("恢复默认", "Reset")}</button>` : "";
   return `<div class="v-tool">
-    <div class="v-tool-head">${back}<b>${titles[id] || titles.home}</b><button data-sheet-shade aria-label="${L("收起", "Close")}">${ic("x")}</button></div>
+    <div class="v-tool-head">${back}<b>${titles[id] || titles.home}</b>${reset}<button data-sheet-shade aria-label="${L("收起", "Close")}">${ic("x")}</button></div>
     <div class="v-tool-body">${body}</div></div>`;
 }
 function v2Reader() {
@@ -2561,12 +2617,49 @@ panel.addEventListener("click", (e) => {
   if (hit("[data-ab-voices]")) { state.sheetTab = "voices"; return render(); }
   if ((el = hit("[data-ab-pick]"))) { state.audiobookVoice = el.dataset.abPick; state.sheetTab = "listen"; log(`音色：${state.audiobookVoice}。`); return render(); }
   if ((el = hit("[data-ab-try]"))) { log(`试听：${el.dataset.abTry}。`); return toast(L("试听一句（假壳子不出声）", "Preview (silent in the mock-up)")); }
+  // 排版子页（固件 BuildSheetSettings）：「更多」方格进子页，返回回排版首页
+  if ((el = hit("[data-type-page]"))) { state.typePage = el.dataset.typePage || null; return render(); }
+  if (hit("[data-type-reset]")) {
+    if (state.typePage !== "tap") {
+      Object.assign(state, { margin: "standard", spacing: "standard", textAlign: "justify", inlineImages: true, footerMask: 49, footerLayout: "bottom", writing: "horizontal", turnStyle: "slide", shakeTurn: false, shakeLevel: 3 });
+      state.rs = { ...state.rs, orient: "portrait", bg: 0, aa: false, aaStrength: 1, underline: 0, underlineOffset: 0, autoTurn: false, autoTurnSec: 10, paraGap: 56, letterGap: 0, lineGap: 6, margin: { top: 24, bottom: 16, left: 24, right: 24 }, indent: 2, textDir: "ltr" };
+    }
+    log(state.typePage === "tap" ? "触摸分区恢复默认。" : "排版恢复默认。");
+    return render();
+  }
+  if (state.screen === "reader" && state.sheet && state.sheetTab === "type") {
+    const r = state.rs;
+    const pick = (sel, fn) => { const x = hit(sel); if (!x) return false; fn(x.getAttribute(sel.slice(1, -1))); render(); return true; };
+    if (pick("[data-rs-orient]", (v) => { r.orient = v; })) return;
+    if (pick("[data-rs-bg]", (v) => { r.bg = Number(v); })) return;
+    if (pick("[data-rs-footbit]", (v) => { state.footerMask ^= Number(v); })) return;
+    if (pick("[data-rs-footlayout]", (v) => { state.footerLayout = v; })) return;
+    if (pick("[data-rs-align]", (v) => { state.textAlign = v; })) return;
+    if (pick("[data-writing]", (v) => { state.writing = v; })) return;
+    if (pick("[data-rs-dir]", (v) => { r.textDir = v; })) return;
+    if (pick("[data-rs-aastr]", (v) => { r.aaStrength = Number(v); })) return;
+    if (pick("[data-rs-side]", (v) => { r.marginSide = v; })) return;
+    if (pick("[data-rs-indent]", (v) => { r.indent = Number(v); })) return;
+    if (pick("[data-rs-underline]", (v) => { r.underline = Number(v); })) return;
+    if (pick("[data-type-aa]", (v) => { r.aa = v === "on"; })) return;
+    if (pick("[data-type-shake]", (v) => { state.shakeTurn = v === "on"; })) return;
+    if (pick("[data-type-auto]", (v) => { r.autoTurn = v === "on"; })) return;
+    if (pick("[data-rs-num]", (v) => {
+      const [key, sign] = v.split(":");
+      const [mn, mx, st] = RS_LIMITS[key];
+      const clamp = (x) => Math.max(mn, Math.min(mx, x + (sign === "+" ? st : -st)));
+      if (key === "margin") r.margin[r.marginSide] = clamp(r.margin[r.marginSide]);
+      else if (key === "shakeLevel") state.shakeLevel = clamp(state.shakeLevel);
+      else r[key] = clamp(r[key]);
+    })) return;
+  }
   if ((el = hit("[data-tool]"))) {
     const id = el.dataset.tool;
+    if (id === "type" || id === "home") state.typePage = null;
     if (id === "ask") return v2Ask();
     if (id === "talk") return v2OpenFloat(true);
     state.sheetTab = id;
-    log(id === "home" ? "回到工具首页。" : `打开${{ toc: "目录", marks: "书签", type: "排版", listen: "听书" }[id]}。`);
+    log(id === "home" ? "回到工具首页。" : `打开${{ toc: "目录", marks: "书签", type: "排版", fonts: "字体", listen: "听书" }[id]}。`);
     return render();
   }
   if ((el = hit("[data-pager-auto]"))) { state.pagerAuto = el.dataset.pagerAuto === "on"; return render(); }
