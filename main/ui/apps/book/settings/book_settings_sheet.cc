@@ -67,6 +67,7 @@
 #include "business/conversation/chat_cloud.h"
 #include "business/conversation/valet_protocol.h"
 #include "valet_reading_context.h"
+#include "ui/home/valet_page.h"
 
 void BuildReadingBottomSheet();
 static void OnSheetFooterLayout(lv_event_t* event);
@@ -143,7 +144,7 @@ static bool ReadingSheetToolMulti() {
 
 static bool ReadingSheetBlackHeader() {
     const int tab = Book_State().settings.reader_tab;
-    return !ReadingSheetToolMulti() && (tab == kDurationTab || tab == 0 || tab == 1 || tab == kTabBookmark);
+    return !ReadingSheetToolMulti() && (tab == kDurationTab || tab == 0 || tab == 1 || tab == kTabBookmark || tab == kTabAudiobook);
 }
 
 static int ReadingSheetNavHeight() {
@@ -711,8 +712,15 @@ static void NumericEvent(lv_event_t* event) {
     }
 }
 
+#if CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL
+static constexpr lv_coord_t kValetAudiobookRadius = UiSx(7);   // 官方版保持圆角
+#else
+static constexpr lv_coord_t kValetAudiobookRadius = 0;         // Valet：直角
+#endif
+
 static void AddNumericRow(lv_obj_t* parent, const char* title, int option, int value, int minimum, int maximum,
-                          int step, bool enabled = true, int column = 0, int row_height = 0) {
+                          int step, bool enabled = true, int column = 0, int row_height = 0,
+                          lv_coord_t radius = UiSx(7)) {
     lv_obj_update_layout(parent);
     const int width = lv_obj_get_content_width(parent);
     const int height = std::max(row_height, SettingsRowHeight());
@@ -734,13 +742,13 @@ static void AddNumericRow(lv_obj_t* parent, const char* title, int option, int v
     }
     const int index = static_cast<int>(s_numeric_rows.size());
     auto* dec = SheetButton(row, option == kAdjustFont ? LangString_BOOK_FONT_DECREASE : LangString_BOOK_DECREASE,
-                            button_width, button_height, NumericEvent, -index - 1, false, UiSx(7));
-    auto* val = SheetButton(row, "", value_width, button_height, nullptr, 0, true, UiSx(7));
+                            button_width, button_height, NumericEvent, -index - 1, false, radius);
+    auto* val = SheetButton(row, "", value_width, button_height, nullptr, 0, true, radius);
     lv_obj_clear_flag(val, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_pos(dec, start, (height - button_height) / 2);
     lv_obj_set_pos(val, start + button_width + gap, (height - button_height) / 2);
     auto* inc = SheetButton(row, option == kAdjustFont ? LangString_BOOK_FONT_INCREASE : LangString_BOOK_INCREASE,
-                            button_width, button_height, NumericEvent, index + 1, false, UiSx(7));
+                            button_width, button_height, NumericEvent, index + 1, false, radius);
     lv_obj_set_pos(inc, start + button_width + value_width + 2 * gap, (height - button_height) / 2);
     auto* label = lv_obj_get_child(val, 0);
     const char* unit_text = "px";
@@ -2448,7 +2456,7 @@ static void BuildValetToolHome(lv_obj_t* body) {
         lv_obj_clear_flag(mark, LV_OBJ_FLAG_CLICKABLE);
     }
 }
-static void BuildBlackToolHeader(lv_obj_t* header, const char* title, bool back) {
+static void BuildBlackToolHeader(lv_obj_t* header, const char* title, bool back, const char* meta = nullptr) {
     const int header_h = ToolHeaderHeight();
     lv_obj_set_style_bg_color(header, UiColorForeground(), 0);
     lv_obj_set_style_bg_opa(header, LV_OPA_COVER, 0);
@@ -2468,6 +2476,13 @@ static void BuildBlackToolHeader(lv_obj_t* header, const char* title, bool back)
     auto* label = SheetLabel(header, title, Book_ListFont());
     lv_obj_set_style_text_color(label, UiColorBackground(), 0);
     lv_obj_align(label, LV_ALIGN_LEFT_MID, back ? UiSx(48) : UiSx(16), 0);
+    if (meta != nullptr) {
+        const int title_x = back ? UiSx(48) : UiSx(16);
+        const int title_w = static_cast<int>(ScreenMeasureTextWidth(Book_ListFont(), title));
+        auto* extra = SheetLabel(header, meta, Book_ItemFont());
+        lv_obj_set_style_text_color(extra, UiColorBackground(), 0);
+        lv_obj_align(extra, LV_ALIGN_LEFT_MID, title_x + title_w + UiSx(12), 0);
+    }
     auto* close = SheetButton(header, "", UiSx(44), header_h - 8, SheetClose);
     lv_obj_set_style_bg_opa(close, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(close, 0, 0);
@@ -2642,13 +2657,127 @@ static void BuildSheetAudiobookCustomTimer(lv_obj_t* body) {
     const int minutes = std::clamp(AudiobookPrefsCustomTimerMinutes(), 1, kAudiobookTimerMaxMinutes);
     const int column =
         SettingsColumn(body, {LangString_DURATION_PICKER_HOURS, LangString_DURATION_PICKER_MINUTES});
+    const lv_coord_t radius = kValetAudiobookRadius;
     AddNumericRow(body, LangString_DURATION_PICKER_HOURS, kAdjustAudiobookTimerHours, minutes / 60, 0, 23, 1, true,
-                  column);
+                  column, 0, radius);
     AddNumericRow(body, LangString_DURATION_PICKER_MINUTES, kAdjustAudiobookTimerMinutes, minutes % 60, 0, 59, 1, true,
-                  column);
+                  column, 0, radius);
+}
+
+// ── Valet 听书（同模拟器 新设计 v2SheetListen）：小字标题在上，每项一条斜切选择条，音色一行带箭头。
+static lv_obj_t* s_valet_listen_on = nullptr;     // 关 | 开
+static lv_obj_t* s_valet_listen_speed = nullptr;  // 慢一点 | 数 | 快一点
+static lv_obj_t* s_valet_listen_timer = nullptr;  // 关 | 30 分钟 | 1 小时 | 自定义
+static constexpr int kValetListenBarH = 72;
+
+static const char* ListenZh(const char* zh, const char* en) {
+    return std::strcmp(LangCurrent(), "zh-CN") == 0 ? zh : en;
+}
+
+static int ValetListenTimerIndex() {
+    if (AudiobookPrefsTimerCustom()) return 3;
+    const int minutes = AudiobookPrefsTimerMinutes();
+    return minutes == 30 ? 1 : minutes == 60 ? 2 : 0;
+}
+
+static void RefreshValetListen() {
+    if (s_valet_listen_on && lv_obj_is_valid(s_valet_listen_on)) {
+        ValetSlantSetFill(s_valet_listen_on, AudiobookPrefsEnabled() ? 0b10u : 0b01u);
+    }
+    if (s_valet_listen_speed && lv_obj_is_valid(s_valet_listen_speed)) {
+        char text[8];
+        std::snprintf(text, sizeof(text), "%d", AudiobookPrefsSpeed());
+        ValetSlantSetText(s_valet_listen_speed, 1, text);
+    }
+    if (s_valet_listen_timer && lv_obj_is_valid(s_valet_listen_timer)) {
+        ValetSlantSetFill(s_valet_listen_timer, 1u << ValetListenTimerIndex());
+        // 第四格：选了自定义时写时长，否则就写「自定义」
+        const std::string custom = AudiobookPrefsTimerCustom()
+            ? FormatAudiobookCustomTimerText(AudiobookPrefsCustomTimerMinutes()) : std::string(ListenZh("自定义", "Custom"));
+        ValetSlantSetText(s_valet_listen_timer, 3, custom.c_str());
+    }
+}
+
+static lv_obj_t* ValetListenCaption(lv_obj_t* body, const char* text, int width) {
+    auto* label = SheetLabel(body, text, UiFont(UiFontRole::Caption));
+    lv_obj_set_width(label, width);
+    lv_obj_set_style_margin_top(label, 18, 0);
+    lv_obj_set_style_margin_bottom(label, 8, 0);
+    return label;
+}
+
+static void BuildValetListen(lv_obj_t* body) {
+    AudiobookPrefsEnsureLoaded();
+    Book_DisableScroll(body);
+    lv_obj_set_scrollbar_mode(body, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_set_style_pad_hor(body, kValetPageSide - kReadingCardSideInset, 0);
+    lv_obj_update_layout(body);
+    const int width = std::max<int>(1, lv_obj_get_content_width(body));
+
+    ValetListenCaption(body, ListenZh("听书", "Read aloud"), width);
+    const char* on_labels[] = {ListenZh("关", "Off"), ListenZh("开", "On")};
+    s_valet_listen_on = ValetSlantCreate(body, width, kValetListenBarH, on_labels, 2, 0, false, [](lv_event_t* e) {
+        lv_event_stop_bubbling(e);
+        const bool want = ValetSlantIndex(e) == 1;
+        if (want != AudiobookPrefsEnabled()) BookAudiobookApplyEnabled(want);
+        RefreshValetListen();
+    });
+
+    ValetListenCaption(body, ListenZh("语速", "Speed"), width);
+    const char* speed_labels[] = {ListenZh("慢一点", "Slower"), "", ListenZh("快一点", "Faster")};
+    s_valet_listen_speed = ValetSlantCreate(body, width, kValetListenBarH, speed_labels, 3, 0, false, [](lv_event_t* e) {
+        lv_event_stop_bubbling(e);
+        const int index = ValetSlantIndex(e);
+        if (index == 1) return;
+        const int next = std::clamp(AudiobookPrefsSpeed() + (index == 2 ? 1 : -1), kAudiobookSpeedMin, kAudiobookSpeedMax);
+        if (next == AudiobookPrefsSpeed()) return;
+        if (!AudiobookPrefsSetSpeed(next)) {
+            ScreenShowToast(LangString_COMMON_SAVE_FAILED);
+            return;
+        }
+        BookAudiobookOnSettingsChanged();   // 正在念的话从这一句换语速重念
+        RefreshValetListen();
+    });
+
+    ValetListenCaption(body, ListenZh("音色", "Voice"), width);
+    auto* voice = SheetBox(body, width, kValetListenBarH);
+    lv_obj_set_style_border_width(voice, kValetSlantBorder, 0);
+    lv_obj_set_style_border_color(voice, UiColorForeground(), 0);
+    lv_obj_add_flag(voice, LV_OBJ_FLAG_CLICKABLE);
+    HapticAttachClick(voice);
+    lv_obj_add_event_cb(voice, SheetAudiobookOpenVoices, LV_EVENT_CLICKED, nullptr);
+    auto* voice_name = SheetLabel(voice, AudiobookPrefsVoiceName().c_str(), Book_ItemFont());
+    lv_obj_set_width(voice_name, width - 80);
+    lv_label_set_long_mode(voice_name, LV_LABEL_LONG_DOT);
+    lv_obj_align(voice_name, LV_ALIGN_LEFT_MID, 18, 0);
+    static const lv_point_precise_t chevron[] = {{0, 0}, {8, 8}, {0, 16}};
+    auto* mark = lv_line_create(voice);
+    lv_line_set_points(mark, chevron, 3);
+    lv_obj_set_style_line_width(mark, 2, 0);
+    lv_obj_set_style_line_color(mark, UiColorForeground(), 0);
+    lv_obj_align(mark, LV_ALIGN_RIGHT_MID, -18, 0);
+    lv_obj_clear_flag(mark, LV_OBJ_FLAG_CLICKABLE);
+
+    ValetListenCaption(body, ListenZh("定时停止", "Stop after"), width);
+    const std::string custom = AudiobookPrefsTimerCustom()
+        ? FormatAudiobookCustomTimerText(AudiobookPrefsCustomTimerMinutes()) : std::string(ListenZh("自定义", "Custom"));
+    const char* timer_labels[] = {ListenZh("关", "Off"), ListenZh("30 分钟", "30 min"), ListenZh("1 小时", "1 h"), custom.c_str()};
+    static const intptr_t kTimerValues[] = {0, 30, 60, -1};
+    s_valet_listen_timer = ValetSlantCreate(body, width, kValetListenBarH, timer_labels, 4, 0, false, [](lv_event_t* e) {
+        SheetAudiobookTimer(e);   // 自定义（-1）打开时长选择
+        RefreshValetListen();
+    }, nullptr, kTimerValues);
+    lv_obj_add_event_cb(s_valet_listen_on, [](lv_event_t*) {
+        s_valet_listen_on = s_valet_listen_speed = s_valet_listen_timer = nullptr;
+    }, LV_EVENT_DELETE, nullptr);
+    RefreshValetListen();
 }
 
 static void BuildSheetAudiobook(lv_obj_t* body) {
+#if !CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL
+    BuildValetListen(body);
+    return;
+#endif
     AudiobookPrefsEnsureLoaded();
     // 听书首页固定单页，不启用纵向滚动。
     Book_DisableScroll(body);
@@ -2837,6 +2966,7 @@ static void BuildSheetAudiobookVoices(lv_obj_t* body) {
     const int preview_w = std::max<int>(
         UiSx(72), static_cast<int>(ScreenMeasureTextWidth(Book_ItemFont(), LangString_BOOK_AUDIOBOOK_PREVIEW)) +
                       UiSx(24));
+    const lv_coord_t btn_radius = kValetAudiobookRadius;
     for (int i = 0; i < voice_count; ++i) {
         const auto& voice = catalog->voices[static_cast<size_t>(i)];
         const bool on = voice.per == selected;
@@ -2854,7 +2984,7 @@ static void BuildSheetAudiobookVoices(lv_obj_t* body) {
         // 未选中：浅底深字；选中行：描边反色，贴近稿面白框白字。
         auto* preview =
             SheetButton(row, LangString_BOOK_AUDIOBOOK_PREVIEW, preview_w, preview_h, OnAudiobookVoicePreview,
-                        static_cast<intptr_t>(i), on, UiSx(7));
+                        static_cast<intptr_t>(i), on, btn_radius);
         if (on) {
             lv_obj_set_style_bg_opa(preview, LV_OPA_TRANSP, 0);
             lv_obj_set_style_border_color(preview, UiColorBackground(), 0);
@@ -2938,11 +3068,23 @@ void BuildReadingBottomSheet() {
         const char* titles[] = {LangString_BOOK_TOC, LangString_BOOK_FONT_SELECT, LangString_BOOK_AUDIOBOOK,
                                 LangString_BOOK_BOOKMARKS, LangString_BOOK_READING_SETTINGS};
         const bool zh = std::strcmp(LangCurrent(), "zh-CN") == 0;
+        const bool voice_picker = st.settings.reader_tab == kTabAudiobook && st.settings.audiobook_voice_picker;
+        const bool custom_timer_picker =
+            st.settings.reader_tab == kTabAudiobook && st.settings.audiobook_custom_timer_picker;
         const char* title = duration                      ? (zh ? "这一页" : "This page")
                             : st.settings.reader_tab == 1 ? (zh ? "排版" : "Type")
+                            : voice_picker               ? LangString_BOOK_AUDIOBOOK_SELECT_VOICE
+                            : custom_timer_picker        ? LangString_BOOK_CUSTOM
                                                           : titles[st.settings.reader_tab];
         auto* header = SheetBox(sheet, sheet_width, header_h);
-        BuildBlackToolHeader(header, title, !duration);
+        char count[32] = "";
+        if (voice_picker) {
+            if (auto catalog = AudiobookVoiceGetCatalog(); catalog && !catalog->voices.empty()) {
+                std::snprintf(count, sizeof(count), LangString_BOOK_AUDIOBOOK_VOICE_COUNT_FMT,
+                              static_cast<unsigned>(catalog->voices.size()));
+            }
+        }
+        BuildBlackToolHeader(header, title, !duration, count[0] ? count : nullptr);
     } else if (!duration) {
         auto* header = SheetBox(sheet, sheet_width, header_h);
         const char* titles[] = {LangString_BOOK_TOC, LangString_BOOK_FONT_SELECT, LangString_BOOK_AUDIOBOOK,
@@ -3438,6 +3580,13 @@ bool RefreshReadingSheetInPlace() {
         return RefreshSheetFontControls();
     }
     if (s_live_tab == kTabAudiobook) {
+#if !CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL
+        if (s_valet_listen_on && !Book_State().settings.audiobook_voice_picker &&
+            !Book_State().settings.audiobook_custom_timer_picker) {
+            RefreshValetListen();
+            return true;
+        }
+#endif
         RefreshSwitchRows();
         const int custom_minutes = std::clamp(AudiobookPrefsCustomTimerMinutes(), 1, kAudiobookTimerMaxMinutes);
         for (auto& row : s_numeric_rows) {

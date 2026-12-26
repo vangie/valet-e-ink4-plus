@@ -302,6 +302,13 @@ body { font-family: "PingFang SC", "Avenir Next", "Helvetica Neue", sans-serif; 
 .v-type-size .v-seg { flex: 1; border: 0; }
 .v-type-size .v-seg button { height: auto; font-size: 9px; border-left: 1px solid var(--ink); }
 .v-type .v-pack { margin-top: 2px; }
+.v-voice { padding: 0; align-items: stretch; }
+.v-tool-head small { font-size: 10px; font-weight: 400; }
+.v-voice > button:first-child { flex: 1; border: 0; background: none; text-align: left; padding: 8px 14px; font-size: 11px; }
+.v-voice.on { background: var(--ink); }
+.v-voice.on b { color: var(--paper); }
+.v-voice-try { flex: none; margin: 5px 10px; padding: 0 10px; border: 1.2px solid var(--ink); background: var(--paper); font-size: 10px; }
+.v-voice.on .v-voice-try { border-color: var(--paper); background: none; color: var(--paper); }
 .panel.v2 .sheet { padding: 10px 12px 12px; background: var(--paper); border-top: 1.2px solid var(--ink); display: flex; flex-direction: column; gap: 6px; }
 .v-sheet-ai { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 2px; }
 .v-sheet-ai button { height: 32px; border: 1.2px solid var(--ink); background: none; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 10.8px; font-weight: 600; }

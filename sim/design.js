@@ -999,6 +999,7 @@ function v2SheetHome() {
     ["toc", "shelf", L("目录", "Contents"), `${hui}　${title}`],
     ["marks", "book", L("书签", "Bookmarks"), here ? L("这一页夹着", "This page is marked") : L(`${state.bookmarks.length} 处`, `${state.bookmarks.length}`)],
     ["type", "sentence", L("排版", "Type"), `${state.fontName} ${state.fontSize}`],
+    ["listen", "speaker", L("听书", "Listen"), state.audiobookOn ? `${L("正在念", "Reading aloud")} · ${state.audiobookVoice || V2_VOICES[0]}` : state.audiobookVoice || V2_VOICES[0]],
   ];
   if (callEntry()) items.splice(1, 0, ["talk", "wave", L("聊这一页", "Talk about it"), L("边读边说，不离开书", "Stay on the page")]);
   return `<div class="v-tool-home">${items.map(([id, icon, name, sub]) =>
@@ -1048,11 +1049,32 @@ function v2SheetType() {
     <button class="v-pack" data-setting="read"><span>${L("扩展字库", "Extended fonts")}：${state.fontpack ? L("已安装", "installed") : L(miss ? `未安装，这一页缺 ${miss} 个字` : "未安装", "not installed")}</span>${ic("go")}</button>
   </div>`;
 }
+// 听书（固件 book_settings_sheet.cc BuildSheetAudiobook）：每一项都是斜切选择条，音色是一行带箭头
+const V2_VOICES = ["度有为-磁性男声", "度小新-播音女声", "度小鹿-甜美女声", "度灵儿-清澈女声", "度小乔-活泼女声", "度晴岚-甜美女声"];
+function v2SheetListen() {
+  const speed = state.audiobookLevel ?? 5;
+  const voice = state.audiobookVoice || V2_VOICES[0];
+  const timer = state.audiobookTimer || 0;
+  // 第四格：选了自定义时写时长（同固件 RefreshValetListen）
+  const timers = [[0, L("关", "Off")], [30, L("30 分钟", "30 min")], [60, L("1 小时", "1 h")], ["custom", state.audiobookTimerCustom ? L(`${state.audiobookCustomMin || 45} 分钟 >`, `${state.audiobookCustomMin || 45} min >`) : L("自定义", "Custom")]];
+  const ti = state.audiobookTimerCustom ? 3 : Math.max(0, timers.findIndex(([v]) => v === timer));
+  return `<div class="v-type">
+    <label>${L("听书", "Read aloud")}</label>${v2Slant([['data-ab-on="off"', L("关", "Off")], ['data-ab-on="on"', L("开", "On")]], state.audiobookOn ? 1 : 0)}
+    <label>${L("语速", "Speed")}</label><div class="v-type-row">${v2Slant([['data-ab-level="-"', L("慢一点", "Slower")], ["data-ab-level-now", `<b>${speed}</b>`], ['data-ab-level="+"', L("快一点", "Faster")]])}</div>
+    <label>${L("音色", "Voice")}</label><button class="v-pack" data-ab-voices><span>${esc(voice)}</span>${ic("go")}</button>
+    <label>${L("定时停止", "Stop after")}</label>${v2Slant(timers.map(([v, n]) => [`data-ab-timer2="${v}"`, n]), ti)}
+  </div>`;
+}
+function v2SheetVoices() {
+  const cur = state.audiobookVoice || V2_VOICES[0];
+  return V2_VOICES.map((v) => `<div class="v-tool-row v-voice${v === cur ? " on" : ""}"><button data-ab-pick="${esc(v)}"><b>${esc(v)}</b></button><button class="v-voice-try" data-ab-try="${esc(v)}">${L("试听", "Preview")}</button></div>`).join("")
+    + `<p class="v-tool-empty">1 / 13</p>`;
+}
 function v2Sheet() {
   const id = state.sheetTab;
-  const titles = { home: L("这一页", "This page"), toc: L("目录", "Contents"), marks: L("书签", "Bookmarks"), type: L("排版", "Type") };
-  const body = id === "toc" ? v2SheetToc() : id === "marks" ? v2SheetMarks() : id === "type" ? v2SheetType() : v2SheetHome();
-  const back = id === "home" ? "" : `<button data-tool="home" aria-label="${L("返回", "Back")}">${ic("back")}</button>`;
+  const titles = { home: L("这一页", "This page"), toc: L("目录", "Contents"), marks: L("书签", "Bookmarks"), type: L("排版", "Type"), listen: L("听书", "Listen"), voices: `${L("选择音色", "Choose voice")}<small> ${L("共 77 种", "77 voices")}</small>` };
+  const body = id === "toc" ? v2SheetToc() : id === "marks" ? v2SheetMarks() : id === "type" ? v2SheetType() : id === "listen" ? v2SheetListen() : id === "voices" ? v2SheetVoices() : v2SheetHome();
+  const back = id === "home" ? "" : `<button data-tool="${id === "voices" ? "listen" : "home"}" aria-label="${L("返回", "Back")}">${ic("back")}</button>`;
   return `<div class="v-tool">
     <div class="v-tool-head">${back}<b>${titles[id] || titles.home}</b><button data-sheet-shade aria-label="${L("收起", "Close")}">${ic("x")}</button></div>
     <div class="v-tool-body">${body}</div></div>`;
@@ -2526,12 +2548,25 @@ panel.addEventListener("click", (e) => {
     log("点了页脚的缺字提示：打开排版。");
     return render();
   }
+  // 听书页
+  if ((el = hit("[data-ab-on]"))) { state.audiobookOn = el.dataset.abOn === "on"; log(state.audiobookOn ? "听书：开始念这一页。" : "听书：停了。"); return render(); }
+  if ((el = hit("[data-ab-level]"))) { const v = (state.audiobookLevel ?? 5) + (el.dataset.abLevel === "+" ? 1 : -1); state.audiobookLevel = Math.max(0, Math.min(15, v)); return render(); }
+  if ((el = hit("[data-ab-timer2]"))) {
+    const v = el.dataset.abTimer2;
+    state.audiobookTimerCustom = v === "custom";
+    state.audiobookTimer = v === "custom" ? 0 : Number(v);
+    if (v === "custom") state.audiobookCustomMin = state.audiobookCustomMin || 45;
+    return render();
+  }
+  if (hit("[data-ab-voices]")) { state.sheetTab = "voices"; return render(); }
+  if ((el = hit("[data-ab-pick]"))) { state.audiobookVoice = el.dataset.abPick; state.sheetTab = "listen"; log(`音色：${state.audiobookVoice}。`); return render(); }
+  if ((el = hit("[data-ab-try]"))) { log(`试听：${el.dataset.abTry}。`); return toast(L("试听一句（假壳子不出声）", "Preview (silent in the mock-up)")); }
   if ((el = hit("[data-tool]"))) {
     const id = el.dataset.tool;
     if (id === "ask") return v2Ask();
     if (id === "talk") return v2OpenFloat(true);
     state.sheetTab = id;
-    log(id === "home" ? "回到工具首页。" : `打开${{ toc: "目录", marks: "书签", type: "排版" }[id]}。`);
+    log(id === "home" ? "回到工具首页。" : `打开${{ toc: "目录", marks: "书签", type: "排版", listen: "听书" }[id]}。`);
     return render();
   }
   if ((el = hit("[data-pager-auto]"))) { state.pagerAuto = el.dataset.pagerAuto === "on"; return render(); }
