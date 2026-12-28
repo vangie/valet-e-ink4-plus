@@ -36,6 +36,7 @@ static constexpr uint32_t kNetworkWaitTimeoutMs = 60 * 1000;
 static constexpr uint32_t kCellularBootSettleMs = 1000;  // P14 上升沿后模组冷启动 settle（再 AT）
 static constexpr uint32_t kCellularRecoverStack = 6144;
 static constexpr int kRecoverWaitMs = 45000;
+static constexpr int kSimSwitchLockWaitMs = 20000;  // 切卡时等正在进行的模组启动收尾
 
 static bool Nt26HasIndicationLine(const std::string& response, std::string_view marker, bool exact = false) {
     size_t pos = 0;
@@ -740,9 +741,15 @@ const char* Nt26Board::ApplySimSlot(int slot, SimSlotMode mode, const std::atomi
     std::unique_lock<std::timed_mutex> start_lock(start_mu_, std::defer_lock);
     if (mode == SimSlotMode::Temporary) {
         start_lock.lock();
-    } else if (!start_lock.try_lock() || recover_busy_.load()) {
-        ESP_LOGW(TAG, "operation=sim stage=prepare result=network_busy");
-        return LangString_SETTINGS_TEST_CELL_MODEM_NOT_READY;
+    } else if (!start_lock.try_lock()) {
+        // Valet：当前卡槽没卡或注册不上时，模组在反复重启、一直占着启动锁，切卡就永远轮不到。
+        // 打断这一轮启动（等待方马上返回并放锁），再等锁，换卡后重新拉起。
+        ESP_LOGW(TAG, "operation=sim stage=prepare result=start_in_progress action=interrupt");
+        TearDownModem();
+        if (!start_lock.try_lock_for(std::chrono::milliseconds(kSimSwitchLockWaitMs))) {
+            ESP_LOGW(TAG, "operation=sim stage=prepare result=network_busy");
+            return LangString_SETTINGS_TEST_CELL_MODEM_NOT_READY;
+        }
     }
     if (!IsUserEnabled()) {
         return LangString_CELLULAR_DISABLED;
@@ -750,10 +757,14 @@ const char* Nt26Board::ApplySimSlot(int slot, SimSlotMode mode, const std::atomi
     if (slot != 0 && slot != 1) {
         return LangString_SETTINGS_TEST_CELL_SLOT_FAIL;
     }
-    const bool paused = mode == SimSlotMode::Reconnect && policy_paused_.load() && powered_.load();
+    // 模组没在跑（省电关掉、没卡起不来、刚被打断）：只建控制通道切卡，不在旧卡上等注册。
+    const bool paused = mode == SimSlotMode::Reconnect && powered_.load() && (policy_paused_.load() || !IsModemReady());
     if (!paused && !IsModemReady()) {
         ESP_LOGW(TAG, "operation=sim stage=prepare result=modem_not_ready");
         return LangString_SETTINGS_TEST_CELL_MODEM_NOT_READY;
+    }
+    if (paused) {
+        TearDownModem();   // 控制通道和会话不能同时占着串口
     }
     if (cancelled && cancelled->load()) {
         return LangString_SETTINGS_TEST_CELL_CANCELLED;
