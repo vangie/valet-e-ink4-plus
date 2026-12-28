@@ -1,3 +1,4 @@
+#include "sdkconfig.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -46,6 +47,13 @@
 
 static constexpr const char* TAG = "UserConfig";
 static_assert(HomeStyleSupported(BOARD_HOME_STYLE_DEFAULT));
+// Valet：首页和全部应用默认斜切（同 home_screen_priv.h HOME_APP_CARD_STYLE_DEFAULT）；恢复出厂也写回斜切。
+// 官方版保持板级默认（黑色描边）。
+#if CONFIG_BOARD_TYPE_METALIO_E_INK4_PLUS_GLOBAL
+static constexpr int kCardStyleDefault = BOARD_HOME_STYLE_DEFAULT;
+#else
+static constexpr int kCardStyleDefault = kHomeStyleSlash;
+#endif
 static constexpr int kFullRefreshOptions[] = BOARD_DISPLAY_FULL_REFRESH_OPTIONS;
 static constexpr size_t kInternalWorkingBytes = 4 * 1024; // 文件与 NVS 操作的内部 RAM 工作余量
 static constexpr uint8_t kResetFilesPending = 3; // 系统配置与阅读摘要的待恢复位
@@ -90,7 +98,7 @@ static const ConfigField kFields[] = {
     {kBoardUiNvsNamespace, "language", ConfigKind::String, ConfigScope::Board, 0, 0, 5, LANG_DEFAULT_CODE},
     {kBoardUiNvsNamespace, "setup_done", ConfigKind::Integer, ConfigScope::Board, -1, -1, 0},
     CFG_BOOL("display", "dark", BOARD_THEME_DARK_DEFAULT),
-    CFG_INT("display", "card_style", BOARD_HOME_STYLE_DEFAULT, kHomeStyleWhite, kHomeStyleCount - 1),
+    CFG_INT("display", "card_style", kCardStyleDefault, kHomeStyleWhite, kHomeStyleCount - 1),
     CFG_TEXT("display", "system_font", "", SD_FILE_NAME_MAX_BYTES),
     CFG_BOOL("display", "haptic", true),
     CFG_INT("display", "haptic_lvl", 0, 0, 2),
