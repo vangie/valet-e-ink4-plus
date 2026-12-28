@@ -31,3 +31,16 @@ esp_err_t ValetNvsOpen(const char* ns, nvs_open_mode_t mode, nvs_handle_t* handl
 
 /** @brief Erase every Valet setting (factory reset). ESP_OK when there is no Valet partition. */
 esp_err_t ValetNvsErase();
+
+/**
+ * @brief Factory reset: on the next start, rewrite the shared NVS partition from its live entries.
+ * NVS only marks erased entries; without this the old Wi-Fi passwords and tokens stay readable on the chip.
+ */
+esp_err_t ValetNvsRequestScrub();
+
+/**
+ * @brief Call right after nvs_flash_init(), before ValetNvsInit() and before anything else opens NVS.
+ * When a scrub was requested (or one was cut short), copy the live entries aside, erase the whole
+ * shared partition, write them back, and clear the core dump.
+ */
+void ValetNvsScrubIfRequested();

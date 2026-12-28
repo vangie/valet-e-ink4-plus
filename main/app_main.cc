@@ -34,6 +34,7 @@ extern "C" void app_main(void) {
         ret = nvs_flash_init();
     }
     ESP_ERROR_CHECK(ret);
+    ValetNvsScrubIfRequested();  // after a factory reset: rewrite the shared partition so erased secrets are gone
     ValetNvsInit();  // Valet settings move to their own partition before anything reads them
     UserConfigMigrateOfficialNamespaces();  // 2.0.94 renamed the official language / chat namespaces
 

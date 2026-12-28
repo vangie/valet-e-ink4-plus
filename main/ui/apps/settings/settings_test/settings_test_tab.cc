@@ -37,7 +37,10 @@ static void RestoreDefaults(unsigned generation) {
     ScreenShowToast(LangString_SETTINGS_FACTORY_RESETTING);
     if (!TaskExecutor::Schedule([generation] {
             // Valet: also clear assistants, Muse pairing, proxy and the rest of the Valet partition.
-            if (UserConfigRestoreDefaults(generation) && ValetNvsErase() == ESP_OK && SystemRequestReboot()) {
+            // ValetNvsRequestScrub first (its flag sits outside every namespace the reset clears): the next
+            // start rewrites the shared partition so the erased values are really gone from the chip.
+            if (ValetNvsRequestScrub() == ESP_OK && UserConfigRestoreDefaults(generation) && ValetNvsErase() == ESP_OK &&
+                SystemRequestReboot()) {
                 return;
             }
             ScreenCompleteWork(&s_reset_completion);
