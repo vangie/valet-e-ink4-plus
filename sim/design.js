@@ -1518,7 +1518,9 @@ function v2SettingsPane(id) {
         L("记在 SD 卡的 metalio/e-ink/logs 里。<br>出了问题时上传，方便查原因。", "Kept on the SD card in metalio/e-ink/logs.<br>Upload it when something goes wrong."))}
       ${v2Slant(fake([L("上传日志", "Upload logs"), L("清除日志", "Clear logs")]), 0)}
       <div class="v-fld"><label>${L("测试", "Tests")}</label>${v2Block(fake([L("自动测试", "Auto test"), L("触摸测试", "Touch test"), L("电池测试", "Battery test"), L("老化测试", "Aging test"), L("显示测试", "Display test"), L("UI调节", "UI adjustment")]))}</div>
-      <div class="v-fld"><label>${L("设备操作", "Device")}</label>${v2Slant(fake([L("关机", "Power off"), L("重启", "Restart")]))}</div>`;
+      <div class="v-fld"><label>${L("设备操作", "Device")}</label>${v2Slant(fake([L("关机", "Power off"), L("重启", "Restart")]))}</div>
+      <div class="v-fld"><label>${L("恢复出厂", "Factory reset")}</label><button class="v-line" data-factory-reset>${L("恢复出厂设置", "Factory reset")}</button>
+        <p class="v-tip">${L("清掉账号、配对和个人记录，书和壁纸留着。", "Clears accounts, pairings and personal data; books stay.")}</p></div>`;
   }
   // 关于：先说这是什么，再是几行平实的信息。地址是假的。
   return `<div class="v-card">${ic("device")}<span><b>${L("Valet 随行", "Valet")}</b><em>${L("固件", "Firmware")} 2.0.82 · Nov 20 2026</em></span></div>
@@ -2663,6 +2665,11 @@ panel.addEventListener("click", (e) => {
     return render();
   }
   if ((el = hit("[data-pager-auto]"))) { state.pagerAuto = el.dataset.pagerAuto === "on"; return render(); }
+  // 恢复出厂（固件 settings_test_tab.cc）：先问一句，确定才清；模拟器里只提示，不真清
+  if (hit("[data-factory-reset]")) {
+    if (confirm(L("恢复出厂设置并重启？", "Restore factory settings and restart?"))) toast(L("正在恢复设置…（假壳子不真清）", "Restoring settings… (not in the mock-up)"));
+    return;
+  }
   if (hit("[data-fake]")) return toast(L("假壳子里这一步不做", "Not done in the mock-up"));
   // 代理页。设备上地址和账号用屏幕键盘输入（账号、密码各一个框）；这里点一下填上示例，再点一下清空。
   if ((el = hit("[data-proxy-wifi]")) || (el = hit("[data-proxy-cell]"))) {

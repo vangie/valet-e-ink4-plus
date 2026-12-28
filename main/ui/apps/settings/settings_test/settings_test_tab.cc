@@ -114,6 +114,13 @@ void SettingsTestTab_BuildValet(lv_obj_t* page) {
                 ESP_LOGE(TAG, "test page reboot request failed");
             }
         }));
+    // 恢复出厂（同官方测试页那一行，走同一套清理 + 清空 Valet 分区）：整行宽，确认后才清
+    SettingsValetGap(page, 30);
+    SettingsValetLabel(page, zh ? "恢复出厂" : "Factory reset");
+    SettingsValetButton(page, LangString_SETTINGS_FACTORY_RESET, OnFactoryResetClicked);
+    // 这一页不滚动：说明只放一行，细节在确认框里
+    SettingsValetNote(page, zh ? "清掉账号、配对和个人记录，书和壁纸留着。"
+                              : "Clears accounts, pairings and personal data; books stay.");
     SettingsValetGap(page);
 }
 

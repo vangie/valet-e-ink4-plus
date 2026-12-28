@@ -1593,3 +1593,5 @@ div.v-row { box-sizing: border-box; }
 /* 排版首页内容多：卡片和设备上一样差不多通屏，放不下就在卡片里滚 */
 .v-tool:has(.v-type-grid), .v-tool:has(.v-font-grid) { max-height: 94%; }
 .v-tool-body:has(.v-type) { overflow-y: auto; scrollbar-width: none; }
+/* 诊断页「恢复出厂设置」：整行宽的线框按钮（固件 SettingsValetButton） */
+[data-factory-reset].v-line { width: 100%; height: 32px; }
