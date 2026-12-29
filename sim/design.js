@@ -1335,7 +1335,11 @@ function v2SettingsPane(id) {
     const why = state.linkPending ? L(` · 挂断后换到 ${state.linkPending === "4G" ? "4G" : "Wi-Fi"}`, ` · switches to ${state.linkPending === "4G" ? "4G" : "Wi-Fi"} after the call`)
       : !auto ? "" : cell ? L(" · 附近没有存过的 Wi-Fi", " · no saved Wi-Fi nearby") : L(" · 自动选的", " · picked automatically");
     const lost = !cell && !state.wifiNearby;   // 只用 Wi-Fi，又不在它附近
-    const status = lost
+    // 换卡时（固件 settings_network_signal.cc kSwitchingSim）：黑格马上过去，卡片说正在切，大约半分钟后连上
+    const simName = state.sim === "ext" ? L("外置卡", "external SIM") : L("内置卡", "built-in SIM");
+    const status = cell && state.simSwitching
+      ? `<div class="v-card">${ic("check")}<span><b>4G · ${L("正在切到", "switching to ")}${simName}</b><em>${L("先关射频、换卡槽，再重新注册，大约半分钟", "Radio off, change slot, register again: about half a minute")}</em></span></div>`
+      : lost
       ? `<div class="v-card bad">${ic("x")}<span><b>Wi-Fi · ${L("没连上", "not connected")}</b><em>${L("附近没有存过的网络。出门也要用网就选「自动」", "No saved network nearby. Choose Auto to use 4G away from it")}</em></span></div>`
       : `<div class="v-card">${ic("check")}<span><b>${cell ? "4G" : "Wi-Fi"} · ${L("信号好", "good signal")}</b><em>${cell ? L("已连上 · 强度 24 / 31", "Connected · strength 24 / 31") : "Metalio-Home · -42 dBm"}${why}</em></span></div>`;
     const modeNote = auto ? L("有存过的 Wi-Fi 就用 Wi-Fi，没有就用 4G。通话中不换。", "Saved Wi-Fi when there is one, otherwise 4G. Not during a call.")

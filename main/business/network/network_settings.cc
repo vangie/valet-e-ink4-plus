@@ -209,14 +209,14 @@ static void SwitchSim(NetworkSettingsResult& result) {
     s_sim_slot.store(result.target_slot, std::memory_order_release);
     result.ok = true;
     result.sim_preference_saved = SaveSimSlot(result.target_slot);
-    // Valet：等新卡重新连上 4G，结果给设置页提示（暂未连上 / 已保存 / 未保存）
-    result.sim_reconnected = board->EnsureNetworkReady(30000);
+    // Valet：卡槽换好就交还设置页；新卡的注册由 ApplySimSlot 拉起的恢复任务在后台做，页面顶部卡片跟着状态走。
+    // 之前这里再等最多 30 秒连网，按钮一直不动，像死机。
+    result.sim_reconnected = board->IsNetworkReady();
 #ifdef VALET_TEST_CELL_REGISTRATION
     LogCellRegistration(*board, NetworkReadActiveSimSlot(*board, 3000));
 #endif
-    if (!result.sim_preference_saved || !result.sim_reconnected) {
-        ESP_LOGW(TAG, "operation=switch_sim target=%d saved=%d reconnected=%d",
-                 result.target_slot, result.sim_preference_saved, result.sim_reconnected);
+    if (!result.sim_preference_saved) {
+        ESP_LOGW(TAG, "operation=switch_sim target=%d saved=0", result.target_slot);
     }
     ESP_LOGI(TAG, "operation=switch_sim slot=%d result=confirmed", result.target_slot);
 }

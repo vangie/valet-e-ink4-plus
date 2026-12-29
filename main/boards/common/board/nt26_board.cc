@@ -243,6 +243,12 @@ void Nt26Board::OnNetworkEvent(NetworkEvent event, const std::string& data, uint
     }
     network_busy_.store(event == NetworkEvent::ModemDetecting || event == NetworkEvent::Connecting);
     if (event == NetworkEvent::Connected) {
+        link_failed_.store(false, std::memory_order_release);
+    } else if (event == NetworkEvent::ModemErrorTimeout || event == NetworkEvent::ModemErrorNoSim ||
+               event == NetworkEvent::ModemErrorRegDenied || event == NetworkEvent::ModemErrorInitFailed) {
+        link_failed_.store(true, std::memory_order_release);
+    }
+    if (event == NetworkEvent::Connected) {
         network_ready_.store(true, std::memory_order_release);
     } else if (event == NetworkEvent::Disconnected || event == NetworkEvent::ModemErrorTimeout ||
                event == NetworkEvent::ModemErrorNoSim || event == NetworkEvent::ModemErrorRegDenied ||
@@ -606,14 +612,18 @@ NetworkInterface* Nt26Board::GetNetwork() {
 }
 
 NetworkStatus Nt26Board::GetNetworkStatus() {
-    if (!powered_.load() || !IsUserEnabled() || policy_paused_.load()) {
+    if (!powered_.load() || !IsUserEnabled()) {
         return {NetworkKind::Cellular, NetworkPhase::Disabled, -1};
+    }
+    // Valet：省电断开（策略暂停，或上次连上后空闲断开）是「待命」，一用网就会连上，不是没注册上。
+    if (policy_paused_.load()) {
+        return {NetworkKind::Cellular, NetworkPhase::Asleep, -1};
     }
     if (network_busy_.load()) {
         return {NetworkKind::Cellular, NetworkPhase::Connecting, -1};
     }
     if (!IsNetworkReady()) {
-        return {NetworkKind::Cellular, NetworkPhase::Idle, -1};
+        return {NetworkKind::Cellular, link_failed_.load() ? NetworkPhase::Idle : NetworkPhase::Asleep, -1};
     }
     if (esp_timer_get_time() - signal_sample_us_.load() >= 5000000) {
         bool expected = false;

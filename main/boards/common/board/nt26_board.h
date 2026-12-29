@@ -39,6 +39,7 @@ protected:
     std::atomic<uint32_t> lifecycle_epoch_{0};
     std::atomic<bool> network_ready_{false};
     std::atomic<bool> network_busy_{false};
+    std::atomic<bool> link_failed_{false};   // 上次连网以错误收场（没卡、拒绝注册、超时）；空闲断开不算
     std::atomic<bool> recover_busy_{false};
     std::atomic<void (*)(const std::string&)> voice_urc_callback_{nullptr}; // 来电通知，不持有捕获状态
 

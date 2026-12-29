@@ -162,8 +162,11 @@ static void RefreshValet() {
     const auto mode = CurrentNetworkMode();
     // Segment order: 自动, 4G, Wi-Fi.
     SettingsValetSelect(s_ui.link_seg, mode == NetworkMode::AUTO ? 0 : mode == NetworkMode::CELLULAR ? 1 : 2);
-    // Segment order is built-in, external.
-    SettingsValetSelect(s_ui.sim_seg, NetworkSettingsSimSlot() == kSimSlotInternal ? 0 : 1);
+    // Segment order is built-in, external. While a switch runs the target is shown at once, so a tap answers
+    // right away; if the switch fails the page refreshes back to the slot in use.
+    const bool switching_sim = NetworkSettingsBusy() && s_request->operation == NetworkSettingsOperation::SwitchSim;
+    const int shown_slot = switching_sim ? s_request->target_slot : NetworkSettingsSimSlot();
+    SettingsValetSelect(s_ui.sim_seg, shown_slot == kSimSlotInternal ? 0 : 1);
     const int grace = PowerPolicy::GetInstance().GetNetGraceSec();
     int chosen = -1;
     for (int i = 0; i < 4; ++i) if (kGraceSeconds[i] == grace) chosen = i;
@@ -364,10 +367,8 @@ static void ScheduleSimSwitch(int target_slot) {
         return;
     }
     s_request = NetworkSettingsSwitchSim(target_slot);
-    RefreshNetworkOptions();
-    if (s_request) {
-        ScreenShowSimToast(LangString_SETTINGS_NET_SWITCH_SIM_FMT, target_slot);
-    } else {
+    RefreshNetworkOptions();   // 黑格马上移到新卡；顶部卡片改成「正在切到…」
+    if (!s_request) {
         ScreenShowToast(LangString_SETTINGS_NET_SIM_TASK_FAIL);
     }
 }
@@ -393,9 +394,8 @@ static void PollNetworkSettings() {
     } else if (!result->ok) {
         ScreenShowToast(result->error);
     } else if (result->operation == NetworkSettingsOperation::SwitchSim) {
-        if (!result->sim_reconnected) {
-            ScreenShowToast(ValetText("SIM 已切换，暂未连上 4G", "SIM switched. 4G is not connected yet"));
-        } else if (result->sim_preference_saved) {
+        // Valet：卡槽换好就算完成；之后的注册在顶部卡片上看（正在连 → 已连上 / 没连上）
+        if (result->sim_preference_saved) {
             ScreenShowSimToast(LangString_SETTINGS_NET_SWITCHED_FMT, result->target_slot);
         } else {
             ScreenShowToast(ValetText("SIM 已切换，但本机未能保存设置", "SIM switched, but the device could not save the setting"));

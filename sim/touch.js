@@ -282,7 +282,17 @@ panel.addEventListener("click", (e) => {
     render();
     return true;
   };
-  if (set("[data-sim]", "sim")) return;
+  // 换卡：黑格马上过去，卡片显示「正在切到…」几秒（模拟器里缩短），然后回到已连上（固件同）
+  { const el = t.closest("[data-sim]");
+    if (el) {
+      const to = el.getAttribute("data-sim");
+      if (to !== state.sim) {
+        state.sim = to; state.simSwitching = true; render();
+        clearTimeout(state.simSwitchTimer);
+        state.simSwitchTimer = setTimeout(() => { state.simSwitching = false; render(); toast(to === "ext" ? L("已切换到外置卡", "Switched to external SIM") : L("已切换到内置卡", "Switched to built-in SIM")); }, 2500);
+      }
+      return;
+    } }
   if (set("[data-bookask]", "bookAsk", "书里提问改了：选字和问这一页按这里找人，别处不变。")) return;
   if (set("[data-theme]", "theme", isV2() ? "应用页样式改了。首页第二屏能看到。" : "首页主题改了。返回首页就能看到。")) return;
   if (set("[data-lang]", "lang")) return;

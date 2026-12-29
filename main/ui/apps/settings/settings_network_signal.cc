@@ -36,6 +36,7 @@ enum class LinkState : uint8_t {
     kWifiOff,     // Wi-Fi switched off by the user
     kParked,      // Wi-Fi radio parked to save power; it comes back when something goes online
     kConnecting,  // Wi-Fi on but not associated / 4G registering
+    kSwitchingSim,// 4G: changing SIM slot (radio off, slot, radio on); `value` = target slot
 };
 struct CardSample {
     bool cell = false;
@@ -115,6 +116,7 @@ static const char* StrengthWord(const CardSample& sample) {
 
 static bool CardIsFine(const CardSample& sample) {
     return sample.state == LinkState::kOnline || sample.state == LinkState::kOnlineBlind || sample.state == LinkState::kParked ||
+           sample.state == LinkState::kSwitchingSim ||
            (sample.cell && sample.state == LinkState::kConnecting);
 }
 
@@ -149,6 +151,13 @@ static void CardTexts(const CardSample& sample, char* title, size_t title_len, c
         case LinkState::kParked:
             std::snprintf(title, title_len, "%s · %s", link, ValetText("省电待命", "parked to save power"));
             std::snprintf(detail, detail_len, "%s", ValetText("要用网时自动连上", "Reconnects when something goes online"));
+            break;
+        case LinkState::kSwitchingSim:
+            std::snprintf(title, title_len, "%s · %s%s", link, ValetText("正在切到", "switching to "),
+                          sample.value == BOARD_CELLULAR_INTERNAL_SIM_SLOT ? LangString_SETTINGS_NET_SIM_INT
+                                                                           : LangString_SETTINGS_NET_SIM_EXT);
+            std::snprintf(detail, detail_len, "%s", ValetText("先关射频、换卡槽，再重新注册，大约半分钟",
+                                                              "Radio off, change slot, register again: about half a minute"));
             break;
         case LinkState::kConnecting:
             if (sample.cell) {
@@ -217,6 +226,12 @@ static void PollNetworkSignal() {
             s_request.reset();
         }
         CardSample sample = SampleCard();
+        // 切卡进行中：卡片直接说在切哪张卡，不再显示「没连上」
+        if (const auto pending = NetworkSettingsCurrent();
+            s_cellular && pending && pending->operation == NetworkSettingsOperation::SwitchSim && pending->Pending()) {
+            sample.state = LinkState::kSwitchingSim;
+            sample.value = pending->target_slot;
+        }
         if (s_request && s_request->completed.load(std::memory_order_acquire)) {
             auto result = std::move(s_request);
             if ((sample.state == LinkState::kOnline || sample.state == LinkState::kOnlineBlind) &&
